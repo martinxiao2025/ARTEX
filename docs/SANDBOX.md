@@ -72,7 +72,7 @@ ARTEX_SANDBOX=off
 ### required 模式下的工具可用性
 
 任务命令使用 worker 镜像中安装的工具。标准 worker 包含 Bash、curl、DNS 工具、Git、jq、Nmap 与 Python。
-面板与 worker 在[面板 Dockerfile](../Dockerfile)与[worker Dockerfile](../Dockerfile.worker)中有各自的包列表。
+面板与 worker 在主 [Dockerfile](../Dockerfile) 中各有独立的 stage（runtime 与 worker target），包列表写在其 apt 安装指令里。
 任务出网策略同样适用于在 worker 内发起的任何运行时依赖下载。
 
 ### Android 模拟器（可选 KVM）

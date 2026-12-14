@@ -969,7 +969,7 @@ docker image prune -f            # 可选
 ```
 
 `--profile build-only` 构建能让按任务的沙箱镜像与检出保持同步，效果与 `./update.sh` 相同；
-若不加，当 pull 改动了 `Dockerfile.worker` 或 `Dockerfile.egress-proxy` 时，运行中的服务仍停留在旧镜像（#900）。
+若不加，当 pull 改动了 `Dockerfile` 中的 `worker` 或 `egress-proxy` target 时，运行中的服务仍停留在旧镜像（#900）。
 
 若直接运行预构建的 `ghcr.io/baarai/artex` 容器，请拉取新标签（`docker pull
 ghcr.io/baarai/artex:latest` 或固定的 `:v<version>`），并用相同的

@@ -93,7 +93,7 @@ MCP 容器只加入任务的内部网络，并继承其受限的出口代理。�
 
 ```sh
 docker build -f Dockerfile.mcp-rea --target runtime -t artex-mcp-runtime:test .
-docker build -f Dockerfile.egress-proxy -t artex-egress-proxy:local .
+docker build --target egress-proxy -t artex-egress-proxy:local .
 ARTEX_MCP_TEST_IMAGE=artex-mcp-runtime:test go test -race ./sandbox -run TestDockerMCPIsolation -count=1 -v
 ```
 

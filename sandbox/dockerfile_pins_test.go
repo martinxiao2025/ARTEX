@@ -10,22 +10,19 @@ import (
 
 // Every image the repository's Dockerfiles build from must be pinned by
 // digest (tag@sha256:...), so a rebuild runs the reviewed base and not
-// whatever the tag points to that day. Dependabot keeps the digests current.
+// whatever the tag points to that day. The runner, worker and egress-proxy
+// images are named targets of the root Dockerfile; Dockerfile.mcp-rea (the
+// optional MCP example) and egress-guard/Dockerfile (own build context) are
+// the only other Dockerfiles.
 func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "Dockerfile*"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	files = append(files, filepath.Join("..", "egress-guard", "Dockerfile"))
-	for _, want := range []string{"Dockerfile", "Dockerfile.runner", "Dockerfile.worker", "Dockerfile.egress-proxy"} {
-		found := false
-		for _, f := range files {
-			if filepath.Base(f) == want {
-				found = true
-			}
-		}
-		if !found {
-			t.Fatalf("%s not found next to the module root", want)
+	for _, want := range []string{filepath.Join("..", "Dockerfile"), filepath.Join("..", "egress-guard", "Dockerfile")} {
+		if _, err := os.Stat(want); err != nil {
+			t.Fatalf("%s not found next to the module root: %v", want, err)
 		}
 	}
 	digest := regexp.MustCompile(`^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$`)
@@ -64,61 +61,66 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 	}
 }
 
-// Dockerfile.worker must install the same pinned ffuf release and SHA-256
-// checksums as the main Dockerfile, verify sha256sum before extracting, and
-// place the binary on /usr/local/bin/ffuf alongside /opt/wordlists.
-func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
-	parseArgs := func(path string) (string, map[string]string) {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		text := strings.ReplaceAll(string(raw), "\r\n", "\n")
-		args := map[string]string{}
-		for _, line := range strings.Split(text, "\n") {
-			trimmed := strings.TrimSpace(line)
-			if !strings.HasPrefix(trimmed, "ARG ") {
-				continue
-			}
-			kv := strings.TrimSpace(strings.TrimPrefix(trimmed, "ARG "))
-			k, v, ok := strings.Cut(kv, "=")
-			if ok {
-				args[strings.TrimSpace(k)] = strings.TrimSpace(v)
-			}
-		}
-		return text, args
+// The ffuf release and its SHA-256 checksums are declared once, in the shared
+// pins ARG block at the top of the Dockerfile, and the release is downloaded
+// and verified exactly once, in the ffuf stage. The tools stage (panel image)
+// and the worker target then both COPY that one verified binary; before the
+// runner/worker/egress merge the worker carried a second copy of the pins in
+// its own Dockerfile and a cross-file test had to keep the two in sync.
+func TestFfufPinDeclaredOnceAndSharedByToolsAndWorker(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	_, mainArgs := parseArgs(filepath.Join("..", "Dockerfile"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "Dockerfile.worker"))
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"FFUF_VERSION", "FFUF_SHA256_AMD64", "FFUF_SHA256_ARM64"} {
-		want := mainArgs[key]
-		got := workerArgs[key]
+		needle := "ARG " + key + "="
+		if n := strings.Count(text, needle); n != 1 {
+			t.Errorf("Dockerfile contains %q %d times, want exactly 1 (the shared pins block)", needle, n)
+		}
+		want := parseArgValue(text, key)
 		if want == "" {
 			t.Fatalf("Dockerfile missing ARG %s", key)
 		}
-		if got == "" {
-			t.Fatalf("Dockerfile.worker missing ARG %s", key)
-		}
-		if got != want {
-			t.Errorf("Dockerfile.worker %s = %q, want %q (matching Dockerfile)", key, got, want)
-		}
-		if strings.Contains(key, "SHA256") && !sha256Re.MatchString(got) {
-			t.Errorf("Dockerfile.worker %s = %q is not a 64-hex SHA-256 digest", key, got)
+		if strings.Contains(key, "SHA256") && !sha256Re.MatchString(want) {
+			t.Errorf("Dockerfile %s = %q is not a 64-hex SHA-256 digest", key, want)
 		}
 	}
-	for _, needle := range []string{"sha256sum", "/usr/local/bin/ffuf", "FFUF_WORDLISTS_DIR=/opt/wordlists"} {
-		if !strings.Contains(workerText, needle) {
-			t.Errorf("Dockerfile.worker missing expected %q", needle)
+	if n := strings.Count(text, "ffuf/releases/download"); n != 1 {
+		t.Errorf("ffuf release is downloaded %d times, want exactly once (the ffuf stage)", n)
+	}
+	for _, needle := range []string{
+		"AS ffuf",
+		"sha256sum",
+		// tools stage (panel) and worker target share the verified binary:
+		"COPY --from=ffuf /out/ffuf /out/ffuf",
+		"COPY --from=ffuf /out/ffuf /usr/local/bin/ffuf",
+		"FFUF_WORDLISTS_DIR=/opt/wordlists",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Errorf("Dockerfile missing expected %q", needle)
 		}
 	}
 }
 
+// parseArgValue returns the value of the `ARG <key>=<value>` declaration.
+func parseArgValue(text, key string) string {
+	prefix := "ARG " + key + "="
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, prefix) {
+			return strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
+		}
+	}
+	return ""
+}
+
 // The Skill tool's base directory and ${SKILL_DIR} name the panel skill dir,
-// and in sandbox mode the agent's Bash runs in the worker, so the worker must
-// ship skills at the panel path for skill scripts/ and references/ to resolve.
+// and in sandbox mode the agent's Bash runs in the worker, so the worker target
+// must ship skills at the panel path for skill scripts/ and references/ to
+// resolve. Both the panel runtime and the worker target live in the Dockerfile.
 func TestWorkerImageShipsSkillsAtPanelPath(t *testing.T) {
 	read := func(f string) string {
 		raw, err := os.ReadFile(filepath.Join("..", f))
@@ -127,13 +129,11 @@ func TestWorkerImageShipsSkillsAtPanelPath(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(raw), "\r\n", "\n")
 	}
-	for _, f := range []string{"Dockerfile", "Dockerfile.worker"} {
-		if !strings.Contains(read(f), "\nCOPY skills/ /app/skills/\n") {
-			t.Errorf("%s does not COPY skills/ to /app/skills/", f)
-		}
+	if n := strings.Count(read("Dockerfile"), "\nCOPY skills/ /app/skills/\n"); n != 2 {
+		t.Errorf("Dockerfile COPYs skills/ to /app/skills/ %d times, want 2 (panel runtime and worker target)", n)
 	}
-	if !strings.Contains(read("Dockerfile.worker"), "\nRUN chmod -R a+rX /app/skills\n") {
-		t.Error("Dockerfile.worker does not make /app/skills readable by the worker user")
+	if !strings.Contains(read("Dockerfile"), "\nRUN chmod -R a+rX /app/skills\n") {
+		t.Error("Dockerfile does not make /app/skills readable by the worker user")
 	}
 
 	if _, err := os.Stat(filepath.Join("..", "skills", "api-recon", "wordlists", "api.txt")); err != nil {

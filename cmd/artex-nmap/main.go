@@ -1,6 +1,7 @@
 // Command artex-nmap is installed as /usr/local/bin/nmap in the task worker
-// image (Dockerfile.worker), ahead of the stock /usr/bin/nmap on the worker
-// PATH. The worker has no default route: its only way out is the task egress
+// image (the worker target of the root Dockerfile), ahead of the stock
+// /usr/bin/nmap on the worker PATH. The worker has no default route: its only
+// way out is the task egress
 // proxy, which applies the task scope, the never-list and the audit log. Stock
 // nmap ignores ALL_PROXY, so its connect scan fails with net-unreach and an
 // open port reads "filtered" (#1060).

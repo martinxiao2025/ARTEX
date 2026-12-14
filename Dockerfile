@@ -1,14 +1,45 @@
 # syntax=docker/dockerfile:1
 #
-# Multi-stage build: `docker compose up -d --build` (or `docker build .`) produces
-# the complete image from source. No prebuilt binary in the build context is needed,
-# so a fresh `git clone` builds — dist/ is git-ignored and is no longer required.
+# Multi-stage build for every image ARTEX ships from this checkout. The default
+# target (the last stage) is the complete panel image; the auxiliary images are
+# named targets:
+#
+#   docker build .                        # panel (docker-compose.yml: artex)
+#   docker build --target runner .        # sandbox runner, the ONLY component
+#                                         #   that mounts /var/run/docker.sock
+#   docker build --target worker .        # isolated per-task worker (CONTRACT.md §4)
+#   docker build --target egress-proxy .  # per-task egress allowlist proxy (§5)
+#   docker build --target devtools .      # development only (docker-compose.dev.yml)
+#
+# docker-compose.yml selects the target per service with build.target, so
+# install.sh / update.sh keep building every image by service name:
+#
+#   docker compose build artex artex-runner
+#   docker compose --profile build-only build artex-worker artex-egress-proxy
+#
+# BuildKit only builds the requested target and its ancestors, so building the
+# worker pays neither the panel's tool downloads nor the frontend build.
+# Dockerfile.mcp-rea (optional Node/Java MCP example) and egress-guard/Dockerfile
+# (its own minimal build context) stay separate files.
+#
+# No prebuilt binary in the build context is needed, so a fresh `git clone`
+# builds — dist/ is git-ignored and is no longer required.
 #
 #   frontend (web) -> Go binary with embedded UI (build) -> runtime image
 #
 # The Go binary is produced by build.sh with the same flags the release workflow's
 # binaries job uses, so the image binary and the published release binary come from
 # one source.
+
+# ------------------------------------------------------------ shared pins ---
+# The ffuf release and its SHA-256 digests, declared once: the tools stage
+# (panel image) and the worker target both need the same verified binary, and
+# before the merge the worker carried a second copy of these pins that a test
+# had to keep in sync with the main file. A stage consumes them with a bare
+# `ARG FFUF_VERSION` re-declaration.
+ARG FFUF_VERSION=v2.3.0
+ARG FFUF_SHA256_AMD64=b2a3c725fcb9da175159682f54d6e9149f2905b00d84d155e7efc5d599975ceb
+ARG FFUF_SHA256_ARM64=e2d712615d53da797ee929006e41f2df5a7960a5353133db9c150ddaa22ae4e8
 
 # ---------------------------------------------------------------- frontend ---
 # Pinned to the Node 22 line the CI/release workflows use. On the build platform
@@ -23,17 +54,24 @@ RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY web/ ./
 RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 
-# ------------------------------------------------------------- Go binary ---
-# Pinned to the exact Go release go.mod requires. The official image sets
-# GOTOOLCHAIN=local, so a floating 1.26 tag that lags go.mod fails the build;
-# bump this together with the go line in go.mod. The binary is CGO-free, so this
-# stage runs on the build platform and cross-compiles to $TARGETARCH without QEMU.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
+# --------------------------------------------------------------- Go base ---
+# Shared base of every Go build below (panel, runner, worker, egress proxy):
+# the exact Go release go.mod requires, the goproxy.cn mirror (proxy.golang.org
+# is unreachable from some networks) and the downloaded module set. Deriving
+# each build stage from this one keeps the module download to a single layer.
+# The official image sets GOTOOLCHAIN=local, so a floating 1.26 tag that lags
+# go.mod fails the build; bump this together with the go line in go.mod. The
+# binaries are CGO-free, so this stage runs on the build platform and
+# cross-compiles to $TARGETARCH without QEMU.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS gobase
 WORKDIR /src
-# proxy.golang.org is unreachable from some networks; use the goproxy.cn mirror.
 ENV GOPROXY=https://goproxy.cn,direct
 COPY go.mod go.sum ./
 RUN go mod download
+
+# ------------------------------------------------------------- Go binary ---
+FROM gobase AS build
+WORKDIR /src
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
 COPY --from=web /src/web/out ./server/webui/dist
@@ -51,6 +89,149 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     ARTEX_BUILD_VERSION="${ARTEX_VERSION}" \
     ARTEX_REVISION="${ARTEX_REVISION}" \
     bash ./build.sh --target "${TARGETOS:-linux}/${TARGETARCH:-amd64}"
+
+# --------------------------------------------------------------- dev tooling ---
+# Used only by docker-compose.dev.yml (build.target: devtools): the Go toolchain
+# of the build stage plus the headless debugger the dev overlay runs the backend
+# under when ARTEX_DEV_DEBUG=1 (IDE attach on :2345). Never part of a release
+# image: the deploy-mode stages above stop at the runtime image.
+FROM build AS devtools
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2 \
+    && dlv version
+
+# -------------------------------------------------------- sandbox runner ---
+# ARTEX sandbox runner service (CONTRACT.md §2). The ONLY component that mounts
+# /var/run/docker.sock.
+FROM gobase AS runner-build
+COPY sandbox/ ./sandbox/
+COPY internal/managementnet/ ./internal/managementnet/
+COPY cmd/artex-runner/ ./cmd/artex-runner/
+ARG ARTEX_VERSION=dev
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+    -ldflags="-s -w -X main.version=${ARTEX_VERSION}" \
+    -o /out/artex-runner ./cmd/artex-runner
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runner
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+COPY --from=runner-build /out/artex-runner /usr/local/bin/artex-runner
+EXPOSE 8789
+ENTRYPOINT ["/usr/local/bin/artex-runner"]
+
+# --------------------------------------------------------- egress proxy ---
+# ARTEX per-task egress allowlist proxy (HTTP/CONNECT :3128 + SOCKS5 :1080,
+# CONTRACT.md §5).
+FROM gobase AS egress-build
+COPY sandbox/ ./sandbox/
+COPY internal/managementnet/ ./internal/managementnet/
+COPY cmd/artex-egress-proxy/ ./cmd/artex-egress-proxy/
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" \
+    -o /out/artex-egress-proxy ./cmd/artex-egress-proxy
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS egress-proxy
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 exec && useradd -u 10001 -g 10001 -d /nonexistent -s /usr/sbin/nologin exec
+COPY --from=egress-build /out/artex-egress-proxy /usr/local/bin/artex-egress-proxy
+USER 10001:10001
+EXPOSE 3128 1080
+ENTRYPOINT ["/usr/local/bin/artex-egress-proxy"]
+
+# ------------------------------------------------------- per-task worker ---
+# ARTEX isolated per-task worker image (CONTRACT.md §4). Runs as uid/gid 10001,
+# read-only rootfs, cap_drop ALL, no-new-privileges, mounted ONLY with
+# /app/data/tasks/<id>:/workspace:rw and connected ONLY to the per-task
+# internal network artex-task-<id>.
+FROM gobase AS worker-build
+ARG TARGETOS=linux
+ARG TARGETARCH
+COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
+COPY cmd/artex-nmap/ ./cmd/artex-nmap/
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-exec-wrap ./cmd/artex-exec-wrap \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-nmap ./cmd/artex-nmap
+
+# Bundled ffuf binary, fetched and checksum-verified once from the shared pins
+# block at the top of this file. The tools stage (panel image) copies the same
+# verified binary from here, so the release and its digests are pinned in
+# exactly one place.
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ffuf
+ARG TARGETARCH
+ARG FFUF_VERSION FFUF_SHA256_AMD64 FFUF_SHA256_ARM64
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl; \
+    rm -rf /var/lib/apt/lists/*; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) FFUF_ARCH=amd64; FFUF_SUM="$FFUF_SHA256_AMD64" ;; \
+      arm64) FFUF_ARCH=arm64; FFUF_SUM="$FFUF_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /out /tmp/ffuf/x; \
+    asset="ffuf_${FFUF_VERSION#v}_linux_${FFUF_ARCH}.tar.gz"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+      "https://github.com/ffuf/ffuf/releases/download/${FFUF_VERSION}/${asset}" \
+      -o "/tmp/ffuf/${asset}"; \
+    got="$(sha256sum "/tmp/ffuf/${asset}" | cut -d' ' -f1)"; \
+    if [ "$FFUF_SUM" != "$got" ]; then \
+      echo "checksum mismatch for ${asset}: want ${FFUF_SUM} got ${got}" >&2; \
+      exit 1; \
+    fi; \
+    tar -xzf "/tmp/ffuf/${asset}" -C /tmp/ffuf/x; \
+    find /tmp/ffuf/x -type f -name ffuf -exec install -m 0755 {} /out/ffuf \; ; \
+    [ -x /out/ffuf ] || { echo "ffuf not found in ${asset}" >&2; exit 1; }; \
+    rm -rf /tmp/ffuf
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS worker
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      bash ca-certificates curl dnsutils git iputils-ping jq netcat-openbsd \
+      nmap openssh-client perl python3 procps tmux; \
+    rm -rf /var/lib/apt/lists/*; \
+    groupadd -g 10001 exec; \
+    useradd -u 10001 -g 10001 -d /home/exec -m -s /bin/bash exec; \
+    mkdir -p /workspace /home/exec /mnt/extra; \
+    chown -R 10001:10001 /workspace /home/exec; \
+    chown 0:0 /mnt/extra; \
+    chmod 0755 /mnt/extra; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+
+# artex-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
+# a __pycache__ shipped inside /workspace. Prebuilding the system modules here
+# keeps imports from recompiling the stdlib on every run.
+RUN python3 -X pycache_prefix=/usr/local/lib/artex-pycache -m compileall -q -j0 \
+      "$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" /usr/lib/python3/dist-packages
+
+COPY --from=worker-build /out/artex-exec-wrap /usr/local/bin/artex-exec-wrap
+RUN chmod 0755 /usr/local/bin/artex-exec-wrap
+
+# nmap on the worker PATH is the task-proxy TCP connect scan (cmd/artex-nmap):
+# /usr/local/bin comes before /usr/bin, and the stock /usr/bin/nmap has no route.
+COPY --from=worker-build /out/artex-nmap /usr/local/bin/nmap
+RUN chmod 0755 /usr/local/bin/nmap
+
+# Bundled ffuf binary + wordlists: the agent runs in this image, not in the
+# panel. The binary is the one the ffuf stage verified above, so the worker and
+# the panel carry the same pinned release.
+COPY --from=ffuf /out/ffuf /usr/local/bin/ffuf
+RUN chmod 0755 /usr/local/bin/ffuf
+COPY wordlists/ /opt/wordlists/
+RUN chmod -R a+rX /opt/wordlists
+
+# Panel's default skill dir, so ${SKILL_DIR} paths resolve for Bash run here.
+COPY skills/ /app/skills/
+RUN chmod -R a+rX /app/skills
+
+USER 10001:10001
+WORKDIR /workspace
+ENV HOME=/home/exec \
+    LANG=C.UTF-8 \
+    TERM=xterm \
+    WORDLISTS_DIR=/opt/wordlists \
+    FFUF_WORDLISTS_DIR=/opt/wordlists
+CMD ["sleep", "infinity"]
 
 # ------------------------------------------------------- third-party tools ---
 # Web-recon toolbox (drost-community take 1, #100): pinned release binaries, staged
@@ -73,7 +254,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # channel it downloads from.
 #
 # sqlmap has no release binaries: it is a shallow clone of a pinned tag, checked
-# against the expected commit, which is the same idea.
+# against the expected commit, which is the same idea. ffuf has no entry here for
+# the same reason the pins are shared: it is fetched once in the ffuf stage above.
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS tools
 ARG TARGETARCH
 ARG NUCLEI_VERSION=v3.11.1
@@ -88,9 +270,6 @@ ARG SUBFINDER_SHA256_ARM64=24913d49dddc1d3a5e99a4a7580da5be980959b9415b96f52c4f7
 ARG KATANA_VERSION=v1.8.0
 ARG KATANA_SHA256_AMD64=cb027ae99d0757061b70c07a15c7a80f62c5a535ab52c4a329f80c4b0a7309d2
 ARG KATANA_SHA256_ARM64=80e269210727a855511ffac8dfb01297b2344742acec71a35e8ba4a67a90f0f2
-ARG FFUF_VERSION=v2.3.0
-ARG FFUF_SHA256_AMD64=b2a3c725fcb9da175159682f54d6e9149f2905b00d84d155e7efc5d599975ceb
-ARG FFUF_SHA256_ARM64=e2d712615d53da797ee929006e41f2df5a7960a5353133db9c150ddaa22ae4e8
 ARG DALFOX_VERSION=v3.2.4
 ARG DALFOX_SHA256_AMD64=c11cfd2f8261973f0a2a2a1eba5a147ce77712a29acfa6343f9847fb8bb7eca2
 ARG DALFOX_SHA256_ARM64=fd56b0b7da2d06868cd73b504f41d21314629feffcd5bdc97718db1c9dd2fa70
@@ -101,14 +280,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) PD_ARCH=amd64; FFUF_ARCH=amd64; DALFOX_ARCH=x86_64; \
+      amd64) PD_ARCH=amd64; DALFOX_ARCH=x86_64; \
              NUCLEI_SUM="$NUCLEI_SHA256_AMD64"; HTTPX_SUM="$HTTPX_SHA256_AMD64"; \
              SUBFINDER_SUM="$SUBFINDER_SHA256_AMD64"; KATANA_SUM="$KATANA_SHA256_AMD64"; \
-             FFUF_SUM="$FFUF_SHA256_AMD64"; DALFOX_SUM="$DALFOX_SHA256_AMD64" ;; \
-      arm64) PD_ARCH=arm64; FFUF_ARCH=arm64; DALFOX_ARCH=aarch64; \
+             DALFOX_SUM="$DALFOX_SHA256_AMD64" ;; \
+      arm64) PD_ARCH=arm64; DALFOX_ARCH=aarch64; \
              NUCLEI_SUM="$NUCLEI_SHA256_ARM64"; HTTPX_SUM="$HTTPX_SHA256_ARM64"; \
              SUBFINDER_SUM="$SUBFINDER_SHA256_ARM64"; KATANA_SUM="$KATANA_SHA256_ARM64"; \
-             FFUF_SUM="$FFUF_SHA256_ARM64"; DALFOX_SUM="$DALFOX_SHA256_ARM64" ;; \
+             DALFOX_SUM="$DALFOX_SHA256_ARM64" ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     mkdir -p /out; \
@@ -131,14 +310,15 @@ RUN set -eux; \
       "subfinder_${SUBFINDER_VERSION#v}_linux_${PD_ARCH}.zip" "$SUBFINDER_SUM" subfinder; \
     fetch "$gh/projectdiscovery/katana/releases/download/$KATANA_VERSION" \
       "katana_${KATANA_VERSION#v}_linux_${PD_ARCH}.zip" "$KATANA_SUM" katana; \
-    fetch "$gh/ffuf/ffuf/releases/download/$FFUF_VERSION" \
-      "ffuf_${FFUF_VERSION#v}_linux_${FFUF_ARCH}.tar.gz" "$FFUF_SUM" ffuf; \
     fetch "$gh/hahwul/dalfox/releases/download/$DALFOX_VERSION" \
       "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz" "$DALFOX_SUM" dalfox; \
     git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
     commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
     if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
     rm -rf /opt/sqlmap/.git
+# The shared, verified ffuf release (see the ffuf stage), staged with the other
+# tools so the runtime image copies all of them in one instruction.
+COPY --from=ffuf /out/ffuf /out/ffuf
 
 # -------------------------------------------------------- nuclei templates ---
 # nuclei ships no templates in the binary: on first run it clones
@@ -369,12 +549,3 @@ VOLUME ["/app/data", "/app/keys"]
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/start.sh"]
 CMD ["-addr", ":8787", "-proxy", ":8788"]
-
-# --------------------------------------------------------------- dev tooling ---
-# Used only by docker-compose.dev.yml (build.target: devtools): the Go toolchain
-# of the build stage plus the headless debugger the dev overlay runs the backend
-# under when ARTEX_DEV_DEBUG=1 (IDE attach on :2345). Never part of a release
-# image: the deploy-mode stages above stop at the runtime image.
-FROM build AS devtools
-RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2 \
-    && dlv version

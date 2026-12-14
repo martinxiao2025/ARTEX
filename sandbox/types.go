@@ -94,7 +94,8 @@ const (
 	WorkerUID = 10001
 	WorkerGID = 10001
 
-	// WorkerPycachePrefix is prebuilt by Dockerfile.worker on the read-only rootfs.
+	// WorkerPycachePrefix is prebuilt by the worker target of the root Dockerfile
+// on the read-only rootfs.
 	WorkerPycachePrefix = "/usr/local/lib/artex-pycache"
 
 	// WorkerExtraBindRoot is the dedicated, root-owned, read-only container
