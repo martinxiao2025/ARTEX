@@ -1,0 +1,59 @@
+// Dev Container: attaches VS Code into the artex service of the dev stack
+// (docker-compose.yml + docker-compose.dev.yml), where the Go toolchain, the
+// checkout at /src and delve already live. VS Code runs `docker compose up`
+// for the stack, then execs into the running container — deploy/dev/run.sh
+// keeps rebuilding the backend on .go changes, and the web-dev service serves
+// the frontend on :5173, exactly as without the IDE.
+//
+// What this layer adds: the Go language server and the debugger run inside
+// the container with the pinned Go 1.26 (no host toolchain, consistent
+// across machines), and the ports below are forwarded automatically.
+//
+// Debugging the backend: set ARTEX_DEV_DEBUG=1 in .env (or the environment)
+// and restart the artex container — delve then listens on :2345 and this
+// launch config attaches:
+//
+//   {
+//     "name": "Attach to artex (delve)",
+//     "type": "go",
+//     "request": "attach",
+//     "mode": "remote",
+//     "remotePath": "/src",
+//     "localPathRoot": "${workspaceFolder}",
+//     "substitutePath": [{ "from": "/src", "to": "${workspaceFolder}" }],
+//     "port": 2345,
+//     "host": "127.0.0.1"
+//   }
+//
+// The frontend is debugged in the browser against the Next.js dev server
+// (:5173); its node_modules live in the web-dev container, so JS/TS language
+// tooling is intentionally not installed here.
+{
+  "name": "ARTEX (dev stack)",
+  "dockerComposeFile": ["../docker-compose.yml", "../docker-compose.dev.yml"],
+  "service": "artex",
+  "workspaceFolder": "/src",
+  "remoteUser": "root",
+  "forwardPorts": [5173, 8787, 2345],
+  "portsAttributes": {
+    "5173": { "label": "frontend (next dev)", "onAutoForward": "openBrowser" },
+    "8787": { "label": "panel API (dev, no embedded UI)" },
+    "2345": { "label": "delve (ARTEX_DEV_DEBUG=1)" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.go"
+      ],
+      "settings": {
+        "go.gopath": "/go",
+        "go.useLanguageServer": true,
+        "go.alternateTools": {
+          "dlv": "/go/bin/dlv"
+        },
+        "go.buildFlags": [],
+        "go.testFlags": []
+      }
+    }
+  }
+}

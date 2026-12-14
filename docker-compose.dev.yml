@@ -1,0 +1,82 @@
+# Development overlay: run and debug the panel inside Docker with hot reload,
+# on top of the deployed stack in docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build artex web-dev
+#
+# What changes against docker-compose.yml:
+#   - artex runs the Go toolchain (devtools build target, Dockerfile) with this
+#     checkout bind-mounted at /src. deploy/dev/run.sh rebuilds and restarts the
+#     backend whenever a .go file changes; ARTEX_DEV_DEBUG=1 (in .env or the
+#     environment) instead runs it under a headless delve on :2345 for IDE attach.
+#     The image is tagged artex-dev:local so the deploy-mode artex:local stays clean.
+#   - web-dev serves the Next.js dev server on :5173 and reverse-proxies /api to
+#     the backend container (web/next.config.mjs). Open the panel on
+#     http://localhost:5173 — the :8787 panel serves only the API in this mode.
+#     If web/package-lock.json changes, refresh once with:
+#     docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm web-dev npm ci --ignore-scripts
+#   - ARTEX_ALLOW_UNISOLATED=1 is the documented development-only opt-out of the
+#     fail-closed isolation startup (server/isolation.go): Docker Desktop bind
+#     mounts (./data, ./skills, the checkout at /src) cannot carry POSIX
+#     permission bits and present 0777, so the self-test cannot pass on Windows.
+#     The per-task worker sandbox (ARTEX_SANDBOX=required) stays active — agent
+#     commands still execute inside disposable worker containers, not in the panel.
+#
+# Switching back to deploy mode: docker compose -f docker-compose.yml up -d artex
+services:
+  artex:
+    build:
+      target: devtools
+    image: artex-dev:local
+    command: ["bash", "/src/deploy/dev/run.sh"]
+    environment:
+      ARTEX_ALLOW_UNISOLATED: "1"
+      ARTEX_DEV_DEBUG: ${ARTEX_DEV_DEBUG:-0}
+    volumes:
+      # The checkout at /src, replacing the source baked into the image, is what
+      # makes an edit reach the running backend without a rebuild.
+      - .:/src
+      # Keep Go caches off the Windows bind mount: a module or build cache on a
+      # 9p/gRPC-FUSE mount turns every rebuild into a full recompile.
+      - go-build-cache:/root/.cache/go-build
+      - go-mod-cache:/go/pkg/mod
+    ports:
+      # Headless delve for IDE attach (ARTEX_DEV_DEBUG=1 only; nothing listens
+      # on the port otherwise).
+      - "${ARTEX_BIND_ADDR:-127.0.0.1}:2345:2345"
+
+  web-dev:
+    # Same Node 22 line the Dockerfile web stage pins.
+    image: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+    working_dir: /app
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Next.js dev server reverse-proxies /api to the backend container.
+      AUTOPENTEST_API: http://artex:8787
+    command:
+      - sh
+      - -c
+      # Install into the named volume once (a node_modules bind mount from
+      # Windows is unusably slow), then serve with hot reload reachable from
+      # the host.
+      - "[ -x node_modules/.bin/next ] || npm ci --ignore-scripts; npm run dev -- -H 0.0.0.0 -p 5173"
+    volumes:
+      - ./web:/app
+      - web-node-modules:/app/node_modules
+    ports:
+      - "${ARTEX_BIND_ADDR:-127.0.0.1}:5173:5173"
+    depends_on:
+      - artex
+    networks:
+      - default
+    # x-logging is an anchor in docker-compose.yml and cannot cross files.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  go-build-cache:
+  go-mod-cache:
+  web-node-modules:

@@ -369,3 +369,12 @@ VOLUME ["/app/data", "/app/keys"]
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/start.sh"]
 CMD ["-addr", ":8787", "-proxy", ":8788"]
+
+# --------------------------------------------------------------- dev tooling ---
+# Used only by docker-compose.dev.yml (build.target: devtools): the Go toolchain
+# of the build stage plus the headless debugger the dev overlay runs the backend
+# under when ARTEX_DEV_DEBUG=1 (IDE attach on :2345). Never part of a release
+# image: the deploy-mode stages above stop at the runtime image.
+FROM build AS devtools
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2 \
+    && dlv version
