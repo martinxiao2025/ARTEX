@@ -40,7 +40,33 @@ services:
       - keys:/app/keys
       - skills:/app/skills
 
+  # The runner must read the SAME task tree as the panel. The base file binds
+  # ./data/tasks, which is an empty host directory once /app/data moved into a
+  # named volume: every per-task worker then got an empty /workspace and each
+  # command died with
+  #   chdir to cwd ("/workspace/i29") set in config.json failed: no such file
+  #   or directory
+  # so mount the panel's data volume here instead, and point the worker bind
+  # sources at the volume's own host path (the Docker VM's filesystem, where
+  # the daemon resolves bind sources). The stale /app/data/* binds inherited
+  # from the base file are left unused; the roots below no longer reference them.
+  artex-runner:
+    volumes:
+      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - data:/app/artex-data
+    environment:
+      ARTEX_WORKSPACE_ROOT: /app/artex-data/tasks
+      ARTEX_HOST_WORKSPACE_ROOT: ${ARTEX_HOST_WORKSPACE_ROOT:-/var/lib/docker/volumes/artex_data/_data/tasks}
+      ARTEX_AUDIT_ROOT: /app/artex-data/egress-audit
+      ARTEX_HOST_AUDIT_ROOT: ${ARTEX_HOST_AUDIT_ROOT:-/var/lib/docker/volumes/artex_data/_data/egress-audit}
+      ARTEX_HOST_KEYS_ROOT: ${ARTEX_HOST_KEYS_ROOT:-/var/lib/docker/volumes/artex_keys/_data}
+
 volumes:
   data:
+    # Pinned so the host paths above (and any backup script) stay stable when
+    # the checkout directory is renamed.
+    name: artex_data
   keys:
+    name: artex_keys
   skills:
+    name: artex_skills
