@@ -102,6 +102,14 @@ services:
       # runner is part of this compose file; its token must be set in .env.
       ARTEX_SANDBOX: ${ARTEX_SANDBOX:-required}
       ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-on}
+      # Agent-isolation self-test opt-out (server/isolation.go). Leave empty on
+      # Linux: the deployed panel runs fail-closed there, as intended. On Docker
+      # Desktop for Windows the bind mounts (./data, ./skills) cannot carry POSIX
+      # permission bits — they present 0777 — so the self-test cannot pass and
+      # startup would refuse every task; set ARTEX_ALLOW_UNISOLATED=1 in .env for
+      # the explicit, development-only degraded start. The per-task worker
+      # sandbox (ARTEX_SANDBOX=required) is unaffected.
+      ARTEX_ALLOW_UNISOLATED: ${ARTEX_ALLOW_UNISOLATED:-}
       # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
       # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
       # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.

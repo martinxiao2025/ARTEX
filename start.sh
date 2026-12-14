@@ -14,6 +14,17 @@ set -u
 
 cd "$(dirname "$0")" || exit 1
 
+# Docker Desktop for Windows presents bind mounts (./data, ./skills, ./keys)
+# as 0777, which fails the agent-isolation self-test ("skill entry ... writable
+# by others", "Bash can create files in /app/data") and, on Linux with the
+# privilege drop, stops the start. chmod does take effect in the container's
+# view on current Docker Desktop, so repair the roots the self-test checks
+# before launching artex. On Linux hosts these are no-ops: the modes are
+# already tighter than this.
+[ -d /app/data ] && chmod 0755 /app/data
+[ -d /app/skills ] && chmod -R go-w /app/skills
+[ -d /app/keys ] && chmod 0700 /app/keys
+
 BIN=./artex
 [ -x "$BIN" ] || { echo "[artex] executable $BIN not found" >&2; exit 1; }
 
