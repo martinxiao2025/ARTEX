@@ -1,6 +1,6 @@
-# ARTEX 沙箱 MVP（`docker-compose.sandbox.yml`）
+# ARTEX 沙箱
 
-沙箱 overlay 把特权的 **面板**（`artex`，持有 PostgreSQL 凭据、`jwt.key`、`secret.key`、`config.json` 与 LLM 密钥）
+沙箱部署把特权的 **面板**（`artex`，持有 PostgreSQL 凭据、`jwt.key`、`secret.key`、`config.json` 与 LLM 密钥）
 与可按任务丢弃的 **worker** 容器（`artex-worker:local`）分开。
 
 ## 组件
@@ -57,8 +57,6 @@ docker compose up -d
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
-
-`docker-compose.sandbox.yml` 作为兼容 overlay 保留；它已不再必需。
 
 ## 破坏性变更：默认 `ARTEX_SANDBOX=required`
 

@@ -352,8 +352,8 @@ type composeProject struct {
 	} `json:"services"`
 }
 
-// composeRendered renders the sandbox overlay with any ARTEX_DOCKER_SOCK from
-// the host environment removed, then appends extra env entries.
+// composeRendered renders the base compose project with any ARTEX_DOCKER_SOCK
+// from the host environment removed, then appends extra env entries.
 func composeRendered(t *testing.T, extra ...string) composeProject {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -368,7 +368,7 @@ func composeRendered(t *testing.T, extra ...string) composeProject {
 	}
 	env = append(env, "POSTGRES_PASSWORD=test", "ARTEX_RUNNER_TOKEN=testtoken")
 	env = append(env, extra...)
-	cmd := exec.Command("docker", "compose", "-f", "../docker-compose.yml", "-f", "../docker-compose.sandbox.yml", "config", "--format", "json")
+	cmd := exec.Command("docker", "compose", "-f", "../docker-compose.yml", "config", "--format", "json")
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil {

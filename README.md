@@ -1198,8 +1198,5 @@ docker compose -f docker-compose.ghcr.yml --profile build-only pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-`docker-compose.sandbox.yml` 仍作为兼容 overlay 保留给已有
-命令使用；它已不再必需。
-
 runner API、按任务的内部网络、HTTP/SOCKS5 出口白名单代理以及安全边界见
 [`docs/SANDBOX.md`](docs/SANDBOX.md)。
