@@ -33,6 +33,8 @@ RUN set -eux; \
 COPY go.mod go.sum ./
 COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
 COPY cmd/artex-nmap/ ./cmd/artex-nmap/
+# proxy.golang.org is unreachable from some networks; use the goproxy.cn mirror.
+ENV GOPROXY=https://goproxy.cn,direct
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-exec-wrap ./cmd/artex-exec-wrap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-nmap ./cmd/artex-nmap
 

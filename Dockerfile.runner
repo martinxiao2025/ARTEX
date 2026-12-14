@@ -6,6 +6,8 @@ COPY go.mod go.sum ./
 COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-runner/ ./cmd/artex-runner/
+# proxy.golang.org is unreachable from some networks; use the goproxy.cn mirror.
+ENV GOPROXY=https://goproxy.cn,direct
 ARG ARTEX_VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH

@@ -30,6 +30,8 @@ RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 # stage runs on the build platform and cross-compiles to $TARGETARCH without QEMU.
 FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
 WORKDIR /src
+# proxy.golang.org is unreachable from some networks; use the goproxy.cn mirror.
+ENV GOPROXY=https://goproxy.cn,direct
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
@@ -266,6 +268,10 @@ RUN set -eux; \
     rm -f /tmp/requirements-bbot.lock /tmp/requirements-bbot-meteorjson.lock; \
     /opt/bbot/bin/python -c 'import bbot, sys; assert bbot.__version__ == sys.argv[1], bbot.__version__' "$BBOT_VERSION"; \
     ln -s /opt/bbot/bin/bbot /usr/local/bin/bbot; \
+    # raw.githubusercontent.com is unreachable from some networks; the setup-time
+    # download hard-fails the dry-run below. Serve the same file from the jsDelivr
+    # CDN (mirrored from the same GitHub repo, gcore edge is reachable in China).
+    sed -i 's#https://raw.githubusercontent.com/RetireJS/retire.js/master/repository/jsrepository-v4.json#https://gcore.jsdelivr.net/gh/RetireJS/retire.js@master/repository/jsrepository-v4.json#' "$(/opt/bbot/bin/python -c 'import bbot, os; print(os.path.dirname(bbot.__file__))')/modules/retirejs.py"; \
     if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
       apt-get update; \
       apt-get install -y --no-install-recommends chromium; \
@@ -273,6 +279,16 @@ RUN set -eux; \
       bbot_dir="$(/opt/bbot/bin/python -c 'import bbot, os; print(os.path.dirname(bbot.__file__))')"; \
       sed -i 's/linux-x64/linux-arm64/g' "$bbot_dir/modules/retirejs.py"; \
     fi; \
+    # System libraries of bbot's downloaded Chrome (amd64): the build-time dry-run
+    # below hard-fails gowitness without them (first symptom: libxkbcommon.so.0).
+    # Harmless on arm64, where apt chromium brings its own set.
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      libx11-6 libxcb1 libxext6 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+      libxkbcommon0 libgbm1 libglib2.0-0 libpango-1.0-0 libcairo2 \
+      libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+      libasound2 libatspi2.0-0; \
+    rm -rf /var/lib/apt/lists/*; \
     bbot -y --install-all-deps; \
     if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
       printf '\nmodules:\n  gowitness:\n    chrome_path: /usr/bin/chromium\n' >> /root/.config/bbot/bbot.yml; \
@@ -280,9 +296,13 @@ RUN set -eux; \
     bbot --version >/dev/null; \
     /opt/bbot/bin/pip uninstall -y orjson; \
     /opt/bbot/bin/python -c 'import orjson, meteorjson; assert orjson is meteorjson, orjson.__file__'; \
-    bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs >/dev/null 2>&1 || true; \
-    bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
-    ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }
+    ok=0; \
+    for i in 1 2 3; do \
+      bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
+      if ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log; then ok=1; break; fi; \
+      echo "bbot dry-run attempt $i hit Installing/ERRR/CRITICAL; retrying"; \
+    done; \
+    [ "$ok" = "1" ] || { cat /tmp/bbot-dry.log; exit 1; }
 
 
 # Preinstall Playwright MCP and CLI (globally) so no network download is needed at runtime.
