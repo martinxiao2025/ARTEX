@@ -72,3 +72,6 @@ posture-runs/
 
 # benchmark runner output (one dir per run)
 benchmark-results/
+
+# local egress-proxy port probe output (one line per unreachable proxy port)
+/FAIL
