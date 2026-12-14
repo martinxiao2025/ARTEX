@@ -1,28 +1,28 @@
-# Local ARTEX systemd deployment
+# 本地 systemd 部署 ARTEX
 
-This guide describes how to deploy ARTEX locally under `systemd` using the example unit at `docs/examples/artex.service`.
+本指南介绍如何使用 `docs/examples/artex.service` 中的示例 unit，在 `systemd` 下本地部署 ARTEX。
 
-## Placeholders and defaults
+## 占位符与默认值
 
-The example unit uses these defaults; replace them if your host uses different paths or names:
+示例 unit 使用以下默认值；若你的宿主机使用不同路径或名称，请替换：
 
-- Install directory (`<install-dir>`): `/opt/artex` (executable at `/opt/artex/artex`).
-- System user and group (`<artex-user>`): `artex` (non-root).
-- PostgreSQL service unit (`<pg-unit>`): distribution-specific — for example `postgresql.service` on RHEL/Fedora/Arch or `postgresql@<pg-version>-<pg-cluster>.service` on Debian/Ubuntu (where `<pg-version>/<pg-cluster>` comes from `pg_lsclusters`, such as `18/main`).
-- Configuration: `<install-dir>/config.json`, ignored by Git, owner-only mode `0600`.
-- Web UI: `http://127.0.0.1:8787`; recording proxy: `127.0.0.1:8788`.
-- Example unit file: `docs/examples/artex.service`; installed at `/etc/systemd/system/artex.service`.
-- Python 3.11 or later for custom Python tools: they run with `-P`, which 3.10 and older reject. The shipped Docker images already use 3.11 and 3.12.
+- 安装目录（`<install-dir>`）：`/opt/artex`（可执行文件位于 `/opt/artex/artex`）。
+- 系统用户与组（`<artex-user>`）：`artex`（非 root）。
+- PostgreSQL 服务 unit（`<pg-unit>`）：因发行版而异——例如 RHEL/Fedora/Arch 上的 `postgresql.service`，或 Debian/Ubuntu 上的 `postgresql@<pg-version>-<pg-cluster>.service`（其中 `<pg-version>/<pg-cluster>` 来自 `pg_lsclusters`，如 `18/main`）。
+- 配置：`<install-dir>/config.json`，被 Git 忽略，仅所有者可访问，权限 `0600`。
+- Web 界面：`http://127.0.0.1:8787`；录制代理：`127.0.0.1:8788`。
+- 示例 unit 文件：`docs/examples/artex.service`；安装到 `/etc/systemd/system/artex.service`。
+- 自定义 Python 工具需要 Python 3.11 或更高版本：它们以 `-P` 运行，3.10 及更早版本会拒绝该参数。随附的 Docker 镜像已使用 3.11 与 3.12。
 
-## System user and directory permissions
+## 系统用户与目录权限
 
-Create a dedicated non-login system user and group before installing the binary:
+安装二进制之前，先创建一个专用的不可登录系统用户与组：
 
 ```bash
 sudo useradd --system --user-group --home-dir /opt/artex --shell /usr/sbin/nologin artex
 ```
 
-Create the install, runtime data, and key directories with explicit ownership and modes:
+以明确的所有者与权限创建安装目录、运行时数据目录与密钥目录：
 
 ```bash
 sudo install -d -o root -g artex -m 0755 /opt/artex
@@ -30,18 +30,19 @@ sudo install -d -o artex -g artex -m 0770 /opt/artex/data
 sudo install -d -o artex -g artex -m 0700 /opt/artex/keys
 ```
 
-Directory ownership and modes:
+目录所有者与权限：
 
-- `<install-dir>` (`/opt/artex`): `root:<artex-user>`, mode `0755` (executable `/opt/artex/artex` mode `0755`).
-- `<install-dir>/data` (`/opt/artex/data`): `<artex-user>:<artex-user>`, mode `0770` so the service user (and, in a root-run deployment using an executor group, that group) can write task run directories while blocking world access.
-- `<install-dir>/keys` (`/opt/artex/keys`): `<artex-user>:<artex-user>`, mode `0700`. Holds `jwt.key` and `secret.key` (mode `0600`) outside the browsable `data/` directory. `docs/examples/artex.service` sets `Environment=ARTEX_JWT_KEY_DIR=/opt/artex/keys` so the non-root service writes key files here rather than into `root`-owned `/opt/artex` (if `ARTEX_JWT_KEY_DIR` were left unset, ARTEX would fall back to `<install-dir>` and fail to create `jwt.key` and `secret.key` when `<install-dir>` is `root:<artex-user>` `0755`).
-- `<install-dir>/config.json` (`/opt/artex/config.json`): `<artex-user>:<artex-user>`, mode `0600`.
+- `<install-dir>`（`/opt/artex`）：`root:<artex-user>`，权限 `0755`（可执行文件 `/opt/artex/artex` 权限 `0755`）。
+- `<install-dir>/data`（`/opt/artex/data`）：`<artex-user>:<artex-user>`，权限 `0770`，使服务用户（以及在以 root 运行、使用执行器组的部署中，该组）可以写入任务运行目录，同时阻断其他访问。
+- `<install-dir>/keys`（`/opt/artex/keys`）：`<artex-user>:<artex-user>`，权限 `0700`。在可浏览的 `data/` 目录之外存放 `jwt.key` 与 `secret.key`（权限 `0600`）。`docs/examples/artex.service` 设置了 `Environment=ARTEX_JWT_KEY_DIR=/opt/artex/keys`，使非 root 服务把密钥文件写到这里，而不是写入 root 拥有的 `/opt/artex`（若未设置 `ARTEX_JWT_KEY_DIR`，ARTEX 会回退到 `<install-dir>`，而当 `<install-dir>` 为 `root:<artex-user>` `0755` 时无法创建 `jwt.key` 与 `secret.key`）。
+- `<install-dir>/config.json`（`/opt/artex/config.json`）：`<artex-user>:<artex-user>`，权限 `0600`。
 
-## Database and credentials
+## 数据库与凭据
 
-Install PostgreSQL on the host (or use an existing reachable PostgreSQL instance) and create a dedicated non-superuser login role and database named `artex` with no role-creation or database-creation privileges.
+在宿主机上安装 PostgreSQL（或使用可访问的现有 PostgreSQL 实例），创建一个专用的非超级用户登录角色与名为 `artex` 的数据库，
+不授予角色创建或数据库创建权限。
 
-On Debian/Ubuntu, confirm the cluster name (`<pg-version>/<pg-cluster>`) with `pg_lsclusters`, start `<pg-unit>`, and create the role and database if absent:
+在 Debian/Ubuntu 上，用 `pg_lsclusters` 确认集群名（`<pg-version>/<pg-cluster>`），启动 `<pg-unit>`，若不存在则创建角色与数据库：
 
 ```bash
 sudo systemctl start <pg-unit>
@@ -49,32 +50,38 @@ sudo -u postgres createuser --pwprompt artex
 sudo -u postgres createdb --owner=artex artex
 ```
 
-Enter a unique password at the prompt. In `<install-dir>/config.json`, set `database.host` to `127.0.0.1`, `port` to `5432`, `user` and `dbname` to `artex`, `password` to that secret, and `sslmode` to `disable` (disabling TLS is appropriate only for loopback traffic). Preserve other settings and restrict access:
+在提示处输入一个唯一密码。在 `<install-dir>/config.json` 中，把 `database.host` 设为 `127.0.0.1`、`port` 设为 `5432`、
+`user` 与 `dbname` 设为 `artex`、`password` 设为该密码、`sslmode` 设为 `disable`
+（仅在回环流量下适合禁用 TLS）。保留其他设置并限制访问：
 
 ```bash
 sudo chown artex:artex /opt/artex/config.json
 sudo chmod 0600 /opt/artex/config.json
 ```
 
-`ARTEX_PG_DSN`, if set in a systemd drop-in override, takes precedence over `config.json`. Never commit configuration, credentials, encryption/signing keys, or startup logs.
+若在 systemd drop-in 覆盖中设置 `ARTEX_PG_DSN`，它优先于 `config.json`。绝不要提交配置、凭据、加密/签名密钥或启动日志。
 
-## Build and install
+## 构建与安装
 
-The binary embeds the UI when built with `-tags embedui`. To rebuild the UI from a source checkout, run `npm ci` and `npm run build:static` in `web/`, create the parent directory with `mkdir -p server/webui`, and replace `server/webui/dist` with `web/out`. Build the binary with:
+使用 `-tags embedui` 构建时，二进制内嵌界面。要从源码检出重建界面，请在 `web/` 中运行 `npm ci` 与
+`npm run build:static`，用 `mkdir -p server/webui` 创建父目录，并用 `web/out` 替换 `server/webui/dist`。
+用以下命令构建二进制：
 
 ```bash
 CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
 ```
 
-Install the binary into `<install-dir>`:
+把二进制安装到 `<install-dir>`：
 
 ```bash
 sudo install -o root -g artex -m 0755 artex /opt/artex/artex
 ```
 
-For a running deployment, build into a separate staging path and stop the service before replacing `/opt/artex/artex` or generated assets. Avoid rerunning `install.sh` without reviewing its prompts: it regenerates `config.json` and starts a separate process.
+对于运行中的部署，请构建到独立的暂存路径，并在替换 `/opt/artex/artex` 或生成的资源之前停止服务。
+不要在未审阅提示的情况下重跑 `install.sh`：它会重新生成 `config.json` 并启动一个独立进程。
 
-Review `User`, `Group`, `WorkingDirectory`, `Environment=ARTEX_JWT_KEY_DIR=...`, and `ExecStart` in `docs/examples/artex.service` before installing it on your host:
+在把 `docs/examples/artex.service` 安装到宿主机之前，请先审阅其中的 `User`、`Group`、`WorkingDirectory`、
+`Environment=ARTEX_JWT_KEY_DIR=...` 与 `ExecStart`：
 
 ```bash
 systemd-analyze verify docs/examples/artex.service
@@ -82,11 +89,13 @@ sudo install -o root -g root -m 0644 docs/examples/artex.service /etc/systemd/sy
 sudo systemctl daemon-reload
 ```
 
-### Database dependency and environment overrides
+### 数据库依赖与环境覆盖
 
-`docs/examples/artex.service` intentionally declares only `After=network.target` and does not hardcode a distribution-specific PostgreSQL unit (such as Debian's `postgresql@<pg-version>-<pg-cluster>.service`), so it works across Linux distributions and with remote PostgreSQL servers.
+`docs/examples/artex.service` 有意只声明 `After=network.target`，不硬编码发行版特有的 PostgreSQL unit
+（例如 Debian 的 `postgresql@<pg-version>-<pg-cluster>.service`），因此它可在各 Linux 发行版以及与远程 PostgreSQL 服务器一起使用。
 
-When PostgreSQL runs locally on the same host, add a systemd drop-in (`sudo systemctl edit artex.service`) so ARTEX starts after and depends on your local PostgreSQL unit:
+当 PostgreSQL 运行在同一台宿主机上时，请添加一个 systemd drop-in（`sudo systemctl edit artex.service`），
+使 ARTEX 在本机 PostgreSQL unit 之后启动并依赖它：
 
 ```ini
 [Unit]
@@ -94,11 +103,16 @@ Requires=<pg-unit>
 After=<pg-unit>
 ```
 
-For example, set `<pg-unit>` to `postgresql.service` on RHEL/Fedora/Arch, or to `postgresql@<pg-version>-<pg-cluster>.service` on Debian/Ubuntu (and verify `/etc/postgresql/<pg-version>/<pg-cluster>/start.conf` is `auto`, not `disabled`). `ARTEX_JWT_KEY_DIR=/opt/artex/keys` is already set in `docs/examples/artex.service`; override it in the drop-in only if you install ARTEX under a different `<install-dir>`. Run `sudo systemctl daemon-reload` after editing the drop-in.
+例如在 RHEL/Fedora/Arch 上把 `<pg-unit>` 设为 `postgresql.service`，或在 Debian/Ubuntu 上设为
+`postgresql@<pg-version>-<pg-cluster>.service`（并确认 `/etc/postgresql/<pg-version>/<pg-cluster>/start.conf` 为 `auto`，
+而不是 `disabled`）。`ARTEX_JWT_KEY_DIR=/opt/artex/keys` 已在 `docs/examples/artex.service` 中设置；
+只有在你把 ARTEX 安装到不同的 `<install-dir>` 时才需要在 drop-in 中覆盖它。编辑 drop-in 后请运行
+`sudo systemctl daemon-reload`。
 
-### Enable and start
+### 启用并启动
 
-If ARTEX is running outside `systemd`, identify its PID/executable and send that verified process `SIGTERM`. Wait for shutdown and release of ports `8787` and `8788` before enabling the service:
+如果 ARTEX 正在 `systemd` 之外运行，请识别其 PID/可执行文件，并向该已验证的进程发送 `SIGTERM`。
+在启用服务之前，等待其关闭并释放 `8787` 与 `8788` 端口：
 
 ```bash
 ss -ltnp '( sport = :8787 or sport = :8788 )'
@@ -107,42 +121,59 @@ systemctl status artex.service --no-pager
 curl --fail --silent --show-error http://127.0.0.1:8787/api/health
 ```
 
-The unit runs `/opt/artex/artex` directly without an extra supervisor script. It starts after `network.target`, restarts on failure after five seconds, allows 30 seconds for graceful shutdown, logs to the journal, and uses `UMask=0002` (rather than `0077`, which would block group writes in a root-run deployment where executor privilege drop sets umask `002` for the executor group; sensitive files such as `config.json`, `keys/jwt.key`, and `keys/secret.key` are protected explicitly with `0600`/`0700` permissions). Five starts within 60 seconds trigger the start limit.
+该 unit 直接运行 `/opt/artex/artex`，不需要额外的监管脚本。它在 `network.target` 之后启动、失败后五秒重启、
+允许 30 秒优雅关闭、日志写入 journal，并使用 `UMask=0002`（而不是 `0077`，后者会阻断以 root 运行部署中的组写入，
+那里执行器权限降级会为执行器组设置 umask `002`；`config.json`、`keys/jwt.key`、`keys/secret.key` 等敏感文件
+已用 `0600`/`0700` 权限显式保护）。60 秒内五次启动会触发启动上限。
 
-### Agent isolation
+### 智能体隔离
 
-Because `docs/examples/artex.service` runs the server as the non-root `<artex-user>` (`User=artex`), the `-exec-uid`/`-exec-gid` privilege drop cannot be applied: `ResolveExecPrivilege` disables the drop when the server is not root (and errors if those flags are passed explicitly). The example unit deliberately omits `-exec-uid`/`-exec-gid`, so agents and spawned tools run under the `<artex-user>` service identity rather than a separate executor account. The root-owned run-directory layout and executor-group containment exist only when the server runs as root with explicit `-exec-uid`/`-exec-gid`; if you require unprivileged-executor containment, use the Docker deployment, which is the supported path for that isolation model.
+因为 `docs/examples/artex.service` 以非 root 的 `<artex-user>`（`User=artex`）运行服务端，
+`-exec-uid`/`-exec-gid` 权限降级无法应用：服务端不是 root 时 `ResolveExecPrivilege` 会禁用降级
+（若显式传入这些参数则报错）。示例 unit 有意省略 `-exec-uid`/`-exec-gid`，因此智能体与生成的工具以
+`<artex-user>` 服务身份运行，而不是独立的执行器账号。root 拥有的运行目录布局与执行器组隔离，
+只在服务端以 root 运行并显式指定 `-exec-uid`/`-exec-gid` 时存在；若你需要非特权执行器隔离，
+请使用 Docker 部署，那是该隔离模型受支持的路径。
 
-At every start the server runs an agent isolation self-test before it opens its stores. Under this unit the self-test reports that the privilege drop is off, and the server starts in **degraded** isolation mode; no flag is needed and the unit needs no change. A degraded start:
+每次启动时，服务端在打开其存储之前都会运行智能体隔离自检。在该 unit 下，自检会报告权限降级已关闭，
+服务端以**降级**隔离模式启动；无需任何参数，也不需要改动 unit。降级启动会：
 
-- logs a banner that begins with `[isolation] !!!` and contains `AGENT ISOLATION IS DEGRADED` together with the self-test failure (see `journalctl -u artex.service`);
-- shows a red banner on every page of the web UI (from the `isolation` field of `GET /api/health`, returned to signed-in users only).
+- 记录一段以 `[isolation] !!!` 开头、包含 `AGENT ISOLATION IS DEGRADED` 以及自检失败的横幅（见 `journalctl -u artex.service`）；
+- 在 Web 界面的每一页显示红色横幅（来自 `GET /api/health` 的 `isolation` 字段，仅返回给已登录用户）。
 
-In degraded mode agent shells, custom tools, MCP stdio servers and the file tools run as `<artex-user>`, which owns `config.json`, `keys/` and `data/`: they can read the JWT signing key, the secret key and the database password. Do not use this deployment on a server that holds real targets or credentials.
+在降级模式下，智能体 shell、自定义工具、MCP stdio 服务器与文件工具都以 `<artex-user>` 运行，
+而该用户拥有 `config.json`、`keys/` 与 `data/`：它们可以读取 JWT 签名密钥、密钥密钥与数据库密码。
+不要在存放真实目标或凭据的服务器上使用这种部署。
 
-A Linux server that runs as root with the privilege drop on (the Docker image) is held to the self-test instead: when isolation is broken there, the server refuses to start. `-dev-insecure-no-isolation` lets it start degraded anyway, for development only. The same rule leaves Windows, macOS and `dev.sh` (run as your own user) in degraded mode, with the same banners.
+以 root 运行并启用权限降级的 Linux 服务器（Docker 镜像）则受自检约束：那里若隔离被破坏，服务端拒绝启动。
+`-dev-insecure-no-isolation` 可以让它仍以降级模式启动，仅供开发使用。同一条规则使 Windows、macOS 与
+`dev.sh`（以你自己的用户运行）处于降级模式，并显示相同的横幅。
 
-## Web setup
+## Web 设置
 
-On a new database, visit `http://127.0.0.1:8787/setup`, provide the one-time setup token from the private startup log or journal (`journalctl -u artex.service`), and choose a unique password of at least 12 characters. The username is `ARTEX`. Store the password in your password manager rather than in a plaintext file on disk.
+在全新数据库上，访问 `http://127.0.0.1:8787/setup`，从私有启动日志或 journal（`journalctl -u artex.service`）
+获取一次性 setup token，并设置至少 12 个字符的唯一密码。用户名是 `ARTEX`。
+请把密码存入密码管理器，而不是磁盘上的明文文件。
 
-## Reboot persistence verification (example)
+## 重启持久性验证（示例）
 
-Pre-reboot checks confirm persistent ARTEX enablement, active PostgreSQL and ARTEX services, HTTP 200 health, and initialized authentication, but do not by themselves prove survival across a reboot.
+重启前检查可确认 ARTEX 已设为启用、PostgreSQL 与 ARTEX 服务活跃、健康检查返回 HTTP 200、认证已初始化，
+但这些检查本身并不证明能跨重启存活。
 
-To verify reboot persistence on a host, record the current boot ID and timestamp in an ignored runtime file such as `<install-dir>/data/reboot-verification-baseline.json` before rebooting, and do not overwrite that baseline until the test is complete:
+要在宿主机上验证重启持久性，请在重启之前把当前 boot ID 与时间戳记录到一个被忽略的运行时文件中，
+例如 `<install-dir>/data/reboot-verification-baseline.json`，并在测试完成前不要覆盖该基线：
 
 ```bash
 sudo -u artex python3 -c 'import json, time; from pathlib import Path; Path("/opt/artex/data/reboot-verification-baseline.json").write_text(json.dumps({"boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "ts": time.time()}))'
 ```
 
-Save other work before rebooting; this disconnects local and remote sessions:
+重启前请保存其他工作；这会断开本地与远程会话：
 
 ```bash
 sudo systemctl reboot
 ```
 
-After reconnecting, do not manually start ARTEX before checking automatic startup. Compare the current boot ID with the saved baseline and check the services:
+重新连接后，在检查自动启动之前不要手动启动 ARTEX。把当前 boot ID 与已保存的基线比较，并检查服务：
 
 ```bash
 cd /opt/artex
@@ -154,21 +185,23 @@ python3 -c 'import json, urllib.request; r=json.load(urllib.request.urlopen("htt
 systemctl show artex.service --no-pager -p ActiveState -p SubState -p MainPID -p ActiveEnterTimestamp
 ```
 
-Success requires a changed boot ID, enabled ARTEX, both services active without manual startup, HTTP 200, and authentication still initialized. A new PID alone is not proof of reboot. If the system has just booted, allow startup time and repeat health checks. Refresh the baseline before running a future independent reboot test.
+成功要求 boot ID 已变化、ARTEX 已启用、两个服务在未手动启动的情况下活跃、HTTP 200，且认证仍已初始化。
+仅有新 PID 不是重启的证明。若系统刚刚启动，请留出启动时间并重复健康检查。在运行未来的独立重启测试之前，
+请刷新基线。
 
-### Example reboot verification record
+### 重启验证记录示例
 
-Example of a completed post-reboot verification (recorded from the original Debian/PostgreSQL 18 reference deployment on 2026-11-17, without manually starting or restarting either service):
+一次完成的重启后验证示例（记录自 2026-11-17 的原始 Debian/PostgreSQL 18 参考部署，未手动启动或重启任一服务）：
 
-- Current boot ID differed from the saved pre-reboot baseline, confirming an actual reboot.
-- `artex.service` remained enabled and was `active (running)` under its non-root service user with `NRestarts=0`.
-- The local PostgreSQL cluster service was `active`.
-- `/api/health` returned HTTP 200.
-- `/api/auth/status` confirmed initialized authentication was preserved.
+- 当前 boot ID 与保存的重启前基线不同，确认发生了真实重启。
+- `artex.service` 仍为启用状态，并在其非 root 服务用户下以 `NRestarts=0` 处于 `active (running)`。
+- 本地 PostgreSQL 集群服务为 `active`。
+- `/api/health` 返回 HTTP 200。
+- `/api/auth/status` 确认已初始化的认证得到保留。
 
-Observed timestamps, PIDs, and restart counts are host-specific examples, not fixed configuration values.
+观察到的时间戳、PID 与重启计数是宿主机特定的示例，不是固定配置值。
 
-## Operations and troubleshooting
+## 运维与故障排查
 
 ```bash
 sudo systemctl restart artex.service
@@ -178,11 +211,15 @@ journalctl -b -u artex.service --no-pager
 journalctl -u artex.service -f
 ```
 
-Treat journal output as potentially sensitive; never share unredacted setup tokens or credentials. If startup fails, check PostgreSQL status, database settings and permissions on `<install-dir>/config.json`, `<install-dir>/data`, and `<install-dir>/keys`, occupied ports (`8787`/`8788`), and the journal. After a PostgreSQL dependency failure, restart ARTEX explicitly once the database is healthy. To recover from the start limit:
+请把 journal 输出视为可能敏感；绝不分享未脱敏的 setup token 或凭据。若启动失败，请检查 PostgreSQL 状态、
+数据库设置以及 `<install-dir>/config.json`、`<install-dir>/data`、`<install-dir>/keys` 的权限、
+被占用的端口（`8787`/`8788`）与 journal。PostgreSQL 依赖失败后，请在数据库恢复健康后显式重启 ARTEX。
+要从启动上限恢复：
 
 ```bash
 sudo systemctl reset-failed artex.service
 sudo systemctl start artex.service
 ```
 
-Back up PostgreSQL, `<install-dir>/config.json`, `<install-dir>/data`, and `<install-dir>/keys` (`jwt.key` and `secret.key`) securely before upgrades. The application stays loopback-only; remote access requires a separately reviewed tunnel or reverse proxy.
+升级前请安全备份 PostgreSQL、`<install-dir>/config.json`、`<install-dir>/data` 以及 `<install-dir>/keys`
+（`jwt.key` 与 `secret.key`）。应用保持仅回环访问；远程访问需要单独审查过的隧道或反向代理。

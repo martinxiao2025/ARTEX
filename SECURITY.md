@@ -1,164 +1,210 @@
-# Security Policy
+# 安全策略
 
-## Supported Versions
+<a id="supported-versions"></a>
+## 支持的版本
 
-ARTEX is an autonomous penetration-testing tool. Security fixes are provided only for the latest official release line. The `main` branch is not considered a stable release and may change at any time.
+ARTEX 是自主渗透测试工具。安全修复只提供给最新的正式发布版本线。`main` 分支不视为稳定版本，可能随时变动。
 
-Only the latest release line receives security fixes. Older releases do not receive fixes; please upgrade to the latest release.
+只有最新发布线会获得安全修复。旧版本不再接收修复，请升级到最新版本。
 
-Notes:
-- Please upgrade to the latest release before reporting a vulnerability.
-- Forks, custom builds from arbitrary commits, and modified versions are not covered by official support.
+说明：
+- 报告漏洞前请先升级到最新版本。
+- fork、基于任意提交的自定义构建以及修改过的版本不在官方支持范围内。
 
-## Reporting a Vulnerability
+<a id="reporting-a-vulnerability"></a>
+## 报告漏洞
 
-**Do not open a public issue for a security vulnerability.**
+**请勿为安全漏洞提交公开 issue。**
 
-Sign in to GitHub and use the [private vulnerability report form](https://github.com/BaaRai/ARTEX/security/advisories/new). You can also reach it from the repository's **Security and quality** tab under **Advisories** → **Report a vulnerability**. This is the only reporting channel.
+登录 GitHub 后使用[私有漏洞报告表单](https://github.com/BaaRai/ARTEX/security/advisories/new)。也可以从仓库的 **Security and quality** 标签页进入 **Advisories** → **Report a vulnerability**。这是唯一的报告渠道。
 
-Please include:
-- A description of the vulnerability and its expected impact.
-- The ARTEX version and/or commit hash.
-- Runtime environment (OS, Docker/local, PostgreSQL, LLM provider, etc.).
-- Minimal reproduction steps (PoC).
-- Logs, screenshots, or sample traffic with **sensitive data removed**.
-- Suggested remediation, if available.
+请包含：
+- 漏洞描述及其预期影响。
+- ARTEX 版本和/或提交哈希。
+- 运行环境（操作系统、Docker/本地、PostgreSQL、LLM 供应商等）。
+- 最小复现步骤（PoC）。
+- **已移除敏感数据**的日志、截图或流量样本。
+- 如有可能，附上修复建议。
 
-**Do not send** real third-party data, credentials, tokens, customer data, or unredacted sensitive content.
+**请勿发送**真实的第三方数据、凭据、token、客户数据或未脱敏的敏感内容。
 
-## Scope and Authorized Testing
+<a id="scope-and-authorized-testing"></a>
+## 范围与授权测试
 
-ARTEX is an offensive-security tool. Test only against:
-- Your own ARTEX deployment in a lab or local environment;
-- Systems you own;
-- Targets explicitly authorized in writing (bug bounty, pentest contract, etc.).
+ARTEX 是攻击性安全工具。仅可针对以下对象测试：
+- 你自己在实验或本地环境中的 ARTEX 部署；
+- 你拥有的系统；
+- 获得书面明确授权的目标（漏洞赏金、渗透测试合同等）。
 
-Testing, scanning, or exploiting third-party systems without explicit authorization is strictly prohibited. Reports that violate this principle may be closed without action.
+严禁在未获明确授权的情况下测试、扫描或利用第三方系统。违反这一原则的报告可能被直接关闭。
 
-## Trusted Inputs and Scope Enforcement
+<a id="trusted-inputs-and-scope-enforcement"></a>
+## 可信输入与范围强制
 
-ARTEX trusts the scanner output file (`output.json`) that `ingest_bbot` reads. The `scope_distance` field carried on scope-relevant events is the scanner's own verdict and is ingested as-is: an event the scanner marks in scope (per its own `-s`/`--no-scope` configuration) is treated as in scope without being re-checked against ARTEX's rule set.
+ARTEX 信任 `ingest_bbot` 读取的扫描器输出文件（`output.json`）。范围相关事件上携带的 `scope_distance` 字段是扫描器自己的判定，会被原样接收：扫描器标记为范围内的某个事件（依据其自身的 `-s`/`--no-scope` 配置）会被视为在范围内，而不会再次对照 ARTEX 的规则集校验。
 
-The enforced trust boundary for asset insertion is `insert_assets`, which runs every candidate through `EvaluateAssetGate`: block rules always apply, and a task allow-list is enforced when one is configured. A rejected candidate is returned as an `insertion forbidden` error for that asset and is never inserted, so it cannot reach task execution. `in_scope_not_asset` in the `ingest_bbot` result is a different count: in-scope events that are not asset types (findings and the like).
+资产插入所强制执行的信任边界是 `insert_assets`，它让每个候选资产经过 `EvaluateAssetGate`：阻断规则始终生效，配置了任务允许列表时就强制执行。被拒绝的候选会以 `insertion forbidden` 错误返回，且绝不会插入，因此无法进入任务执行。`ingest_bbot` 结果中的 `in_scope_not_asset` 是另一个计数：指在范围内但并非资产类型的事件（发现之类的对象）。
 
-Accepted gap: when a task has no allow-list, there is no allow rule to apply (block rules still run), and any host carried on an in-scope event that is not blocked enters the graph as an asset. Operators who rely on the scanner's scope rules alone should configure an allow-list per task, or review `output.json` before feeding it to ARTEX. Cross-checking ingested events against ARTEX's own rule set would change what existing scanner configurations mean for those operators, so it is treated as a deliberate design question (see #317), not an accepted vulnerability.
+已接受的缺口：当任务没有允许列表时，就没有允许规则可应用（阻断规则仍会运行），此时范围内事件上携带的任何未被阻断的主机都会作为资产进入图。仅依赖扫描器范围规则的运营者应为每个任务配置允许列表，或在把 `output.json` 交给 ARTEX 之前先行审查。用 ARTEX 自己的规则集交叉校验已接收事件，会改变这些运营者现有扫描器配置的含义，因此这被视为一个需要审慎决策的设计问题（见 #317），而非已接受的漏洞。
 
-## Outbound Model Listing (`POST /api/llm/models`)
+<a id="outbound-model-listing"></a>
+## 出站模型列表（`POST /api/llm/models`）
 
-`POST /api/llm/models` fetches model lists from the provider endpoint and optional HTTP proxy supplied in the request. By default, ARTEX allows only `http` and `https` URLs whose hosts resolve exclusively to public IP addresses (blocking loopback, RFC1918 private networks, IPv6 unique-local `fc00::/7`, link-local/cloud metadata such as `169.254.169.254`, unspecified, and multicast addresses, carrier-grade NAT `100.64.0.0/10`, the benchmarking range `198.18.0.0/15`, `192.0.0.0/24` and the reserved block `240.0.0.0/4`; a NAT64 `64:ff9b::/96` or 6to4 `2002::/16` address is judged by the IPv4 address it embeds), and enforces the same checks on redirects and at dial time. A non-200 answer from the endpoint is reported by its status only; its body is not returned. The built-in local Ollama default (`http://127.0.0.1:11434/v1`) is permitted only when the request leaves `base_url` empty for the `ollama` provider.
+`POST /api/llm/models` 会从请求中提供的供应商端点及可选 HTTP 代理拉取模型列表。默认情况下，ARTEX 只允许 `http` 与 `https` URL，且其主机必须只解析到公网 IP 地址（阻断回环、RFC1918 私有网络、IPv6 唯一本地地址 `fc00::/7`、链路本地/云元数据如 `169.254.169.254`、未指定地址与组播地址、运营商级 NAT `100.64.0.0/10`、基准测试段 `198.18.0.0/15`、`192.0.0.0/24` 以及保留段 `240.0.0.0/4`；NAT64 `64:ff9b::/96` 或 6to4 `2002::/16` 地址按其内嵌的 IPv4 地址判定），并在重定向与拨号时执行同样的检查。端点返回非 200 时只报告状态码，不返回其响应体。内置的本地 Ollama 默认值（`http://127.0.0.1:11434/v1`）仅在 `ollama` 供应商的请求留空 `base_url` 时被允许。
 
-Operators running self-hosted LLM gateways or Ollama on a LAN or Docker bridge can allow specific endpoints with `ARTEX_LLM_PRIVATE_ENDPOINTS`, a comma-separated list of exact `host:port` entries (for example, `127.0.0.1:11434,host.docker.internal:11434,192.168.1.10:11434`). A URL whose `host:port` matches an entry may resolve to a loopback or private address, or to an address in `100.64.0.0/10` or `198.18.0.0/15` (an overlay network, a fake-IP resolver), while scheme restrictions, link-local/cloud-metadata blocks, the other reserved ranges above, and redirect validation still apply; everything else stays refused. Leaving `ARTEX_LLM_PRIVATE_ENDPOINTS` unset or empty keeps the strict public-only policy.
+在局域网或 Docker 网桥上运行自托管 LLM 网关或 Ollama 的运营者，可以用 `ARTEX_LLM_PRIVATE_ENDPOINTS` 放行特定端点——一个逗号分隔的精确 `host:port` 列表（例如 `127.0.0.1:11434,host.docker.internal:11434,192.168.1.10:11434`）。`host:port` 匹配某项的 URL 可以解析到回环或私有地址，或 `100.64.0.0/10`、`198.18.0.0/15` 中的地址（overlay 网络、fake-IP 解析器），但协议限制、链路本地/云元数据阻断、上面其他保留段以及重定向校验仍然生效；其余一切仍被拒绝。`ARTEX_LLM_PRIVATE_ENDPOINTS` 未设置或为空时，保持严格的仅公网策略。
 
-## Agent Process Isolation
+<a id="agent-process-isolation"></a>
+## 智能体进程隔离
 
-### Management-network destinations
+<a id="management-network-destinations"></a>
 
-Task egress in `ARTEX_SANDBOX=required` refuses `100.64.0.0/10` and
-`fd7a:115c:a1e0::/48`, including IPv4-mapped and standard NAT64/6to4 forms.
-Even an exact task CIDR or `0.0.0.0/0` / `::/0` cannot open these ranges.
-This applies to the worker proxy and panel tools using `sandbox.EgressPolicy`;
-it does not add network containment to sandbox-off execution or to an external
-browser/MCP service. Keep those services behind their own network policy.
+### 管理网段目标
 
-Notification HTTP/SMTP and the Telegram chat bridge refuse the same ranges
-at connection time. For a self-hosted integration, set
-`ARTEX_NOTIFY_PRIVATE_ENDPOINTS` to comma-separated exact `host:port` entries,
-for example `relay.example:443,[fd7a:115c:a1e0::42]:8443`. Restart the panel with
-the updated environment after adding or removing entries. With Compose,
-recreate the panel container: `docker compose restart` retains its old environment.
-Exception hostnames must be ASCII (use Punycode for internationalized domains)
-and are case-insensitive; a trailing dot must match because it changes DNS
-search behavior. Ports are required, including default ports.
-IPv6 literals may include an interface zone, for example
-`[fd7a:115c:a1e0::42%eth0]:443` (use literal `%`, not URL-encoded `%25`).
-The zone is case-sensitive and must match exactly; a zoned entry does not
-grant access to the zone-free address or another interface.
-Invalid entries grant nothing. This setting only opens the management ranges,
-not loopback/link-local/metadata destinations. `ARTEX_NOTIFY_ALLOW_LOCAL` does
-not open management ranges. DNS resolution to the configured resolver and
-dashboard links included in messages continue to work.
+`ARTEX_SANDBOX=required` 下的任务出口会拒绝 `100.64.0.0/10` 和
+`fd7a:115c:a1e0::/48`，包括 IPv4 映射形式以及标准的 NAT64/6to4 形式。
+即使是精确的任务 CIDR 或 `0.0.0.0/0` / `::/0` 也无法打开这些网段。
+这适用于使用 `sandbox.EgressPolicy` 的 worker 代理和面板工具；
+它不会为关闭沙箱的执行或外部浏览器/MCP 服务增加网络隔离。请让这些服务处于各自的网络策略之后。
 
-LLM integrations retain their separate `ARTEX_LLM_PRIVATE_ENDPOINTS` policy.
-Neither service allowlist grants task tools access. Previously scoped
-management-network targets will be refused after the upgrade is applied.
+通知的 HTTP/SMTP 以及 Telegram 聊天桥在连接时拒绝同样的网段。对于自托管集成，请把
+`ARTEX_NOTIFY_PRIVATE_ENDPOINTS` 设为逗号分隔的精确 `host:port` 条目，
+例如 `relay.example:443,[fd7a:115c:a1e0::42]:8443`。增删条目后需用更新后的环境重启面板。
+使用 Compose 时请重建面板容器：`docker compose restart` 会保留旧环境。
+例外主机名必须是 ASCII（国际化域名请用 Punycode），且不区分大小写；末尾点必须匹配，
+因为它会改变 DNS 搜索行为。端口为必填，包括默认端口。
+IPv6 字面量可以带接口 zone，例如
+`[fd7a:115c:a1e0::42%eth0]:443`（使用字面量 `%`，不要用 URL 编码的 `%25`）。
+zone 区分大小写且必须精确匹配；带 zone 的条目不会放行无 zone 地址或其他接口。
+无效条目不放行任何东西。该设置只开放管理网段，
+不包括回环/链路本地/元数据目标。`ARTEX_NOTIFY_ALLOW_LOCAL` 不会开放管理网段。
+解析到已配置的解析器以及消息中附带的面板链接仍可正常工作。
 
-For an upgrade, stop affected task execution and terminate its old worker and
-proxy containers/Pods, confirming they have terminated; preserve workspace
-volumes. Upgrade every panel replica, the runner, proxy images and Kubernetes
-chart together, confirming that no old panel process remains.
-A runner restart alone is insufficient: Kubernetes can adopt live proxies
-with their previous image and environment, and Docker recovery cleanup can fail.
-Before resuming affected task commands, recreate and verify their sandboxes:
-the proxy must use the updated image and `ARTEX_NEVER_CIDRS` must contain the
-management ranges and embedded forms listed above. On Kubernetes, also verify
-the per-task NetworkPolicy excludes those ranges; Helm admission checks object
-writes and does not update existing Pods. Readiness alone does not verify these
-denials: test them against controlled fixtures. Also verify a panel tool refuses
-a controlled management destination even when task scope includes it, and
-verify panel notification refusal without a matching endpoint exception.
-Keep tasks stopped if replacement or verification fails.
+LLM 集成保留其独立的 `ARTEX_LLM_PRIVATE_ENDPOINTS` 策略。
+两个服务允许列表都不会让任务工具获得访问权。升级生效后，此前已在范围内的管理网段目标将被拒绝。
 
-CGNAT is shared with other networks; these ranges do not identify every tailnet
-route. Subnet routers can expose other prefixes. Custom protected CIDRs and
-task-specific exceptions are outside this initial policy; unrelated RFC1918
-scope and notification behavior are unchanged.
+升级时，请停止受影响任务的执行，并终止其旧的 worker 与代理容器/Pod，确认它们已终止；
+保留工作区卷。请一起升级所有面板副本、runner、代理镜像和 Kubernetes chart，
+确认没有旧的面板进程残留。只重启 runner 是不够的：Kubernetes 可能沿用旧镜像和环境接管仍在运行的代理，
+而 Docker 的恢复清理也可能失败。在恢复受影响任务的命令之前，请重建并验证其沙箱：
+代理必须使用更新后的镜像，且 `ARTEX_NEVER_CIDRS` 必须包含上述管理网段及其内嵌形式。
+在 Kubernetes 上还要验证按任务的 NetworkPolicy 排除了这些网段；Helm 准入检查只检查对象写入，
+不会更新已有 Pod。就绪状态本身并不能证明这些拒绝生效：请用受控夹具进行测试。
+同时请验证面板工具在任务范围包含某受控管理目标时仍拒绝它，并验证面板通知在没有匹配端点例外时
+被拒绝。若替换或验证失败，请保持任务停止。
 
-### Executor isolation
+CGNAT 与其他网络共享；这些网段并不标识所有 tailnet 路由。子网路由可能暴露其他前缀。
+自定义受保护 CIDR 与任务特定例外不在这一初始策略范围内；无关的 RFC1918
+范围与通知行为保持不变。
 
-The server runs as root, but the processes an agent starts (Bash, the interactive shell, custom tools and stdio MCP servers) run as the unprivileged uid and gid set by `-exec-uid` and `-exec-gid` (default 10001). Only the run directories and their own home (`<data>/exec-home`) are writable by them. No agent working directory is an ancestor of another: the main agent and the planner work in `tasks/<id>/main`, a worker in `tasks/<id>/i<N>`, a chat in `sessions/<id>`. Their parents (`tasks/`, `sessions/` and `tasks/<id>`) are root:root 0755, so the executor cannot create, rename or remove an entry there, and only the leaves are shared with the executor group (setgid, 0775); with the drop active the server creates each level without following a symlink. Entries that a task already had directly under `tasks/<id>/` before this layout (uploads, files the main agent wrote there) are not moved and are shared with the executor group again, at start-up and on archive restore, so for tasks in progress too, while `tasks/<id>` itself stays root:root 0755: the main agent's new run directory `main/` is empty on its first turn, and the earlier artifacts stay under `tasks/<id>/` and are reached through Bash only. `keys/` (`jwt.key`, `secret.key`), the config file and the MITM CA key are root-only, and the server's environment block no longer carries `ARTEX_PG_DSN`, `ARTEX_SECRET_KEY`, the LLM API keys or the LLM proxy and base URLs (Linux). The agent's file tools (Read, Write, Edit, MultiEdit, LS, Glob, Grep) run inside the server but reach only the run's working directory: paths are opened through `os.Root`, so absolute paths elsewhere, `..` and symlinks leading out are refused, and a working directory reached through any symlink is refused. The executor cannot replace a run directory or one of its parents, so the race that remains is the swap between an `EvalSymlinks` check and the open of a file inside a run directory, which the executor can do only inside a leaf (every executor process has the same identity, so this is any leaf, never a leaf itself or its parents). `ingest_bbot` reads its file through the same confinement. Custom-tool scripts are protected only when the executor privilege drop is active: they are then written to `<data>/exec-scripts`, a root-owned directory the executor can read and cannot change; with the drop disabled they still go to `.tools/` under the run directory. Command-output spills (the full output of a tool call over the size cap, written by Norma inside the server) follow the same rule: with the drop active they go to a root-owned directory per task or chat session outside the run directory, `<data>/spill/tasks/<id>` or `<data>/spill/sessions/<id>` (root with the executor group, 0750, below root:root 0755 parents), which is deleted and archived with the task, or deleted with the conversation. The executor cannot create, rename or remove an entry there. Norma writes a spill file 0600 and the server makes it root with the executor group, 0640, when the tool call returns: the agent reads it with Bash, not with the file tools, which do not reach outside the run directory. With the drop disabled spills still go to `cmd-output/` under the run directory. Residual, not closed here: the other root reads and writes by path remain open, and a symlink the executor places can redirect them, so root may read or write outside the workspace. They are `ingest_scan_output` (a root read by path), chat uploads under the `tasks/<id>/main/uploads/` or `sessions/<id>/uploads/` directories, task archive packaging (`lstat` then open by path), and the background-task output that Norma writes inside the server under `os.TempDir()/norma` (`<tmp>/norma/<session>/tasks/`), a path ARTEX does not choose: with the drop active the server creates that directory root:root 0755 at start-up, before any agent process runs, and refuses to start when it is a symlink or not a directory, or when a pre-existing `<tmp>/norma` is one the executor can write (this can refuse a start that worked before; the operator remedy is to remove that directory or set `TMPDIR` to a directory the executor cannot write; ARTEX never modifies or deletes the directory), but a directory already there under another owner is used as found, with a warning in the log. `TMPDIR` must be a root-controlled path: the start-up check follows `TMPDIR` and inspects `<tmp>/norma` and its immediate parent only, so a symlink or an ancestor below a directory the executor can write is not detected, and POSIX ACLs are not inspected. The `ask_operator` image staging is narrower than those. It creates `tasks/<id>/uploads` with `Mkdir` and checks it with `Lstat` (a symlink or anything that is not a directory is refused), gives the copy a random name `ask-operator-<unixnano>-<8 hex>.<ext>` created with `O_EXCL` and mode 0640, so it never overwrites a file, and opens the source only when the `Lstat` of the path and the `Stat` of the opened file agree (`os.SameFile`). What remains there: a directory component inside the run directory can be swapped for a symlink between the check and the open, so root can still read a file outside the run directory and stage a copy of it; an `uploads/` directory that existed before start-up or an archive restore is shared with the executor group and stays group-writable, so a staged copy can be replaced after it is written and the operator may see another image; with `fs.protected_hardlinks=0` a hard link to a file the executor cannot read is copied; and a FIFO swapped in after the `Lstat` blocks the call. The Docker image has no setuid programs and `docker-compose.yml` sets `no-new-privileges`. These are a containment layer, not a sandbox: an executor can still read world-readable files under the data directory, reach the loopback API and the database if the network allows it, and use any credential it was given through the platform. Persistence tools (custom tools, MCP servers, skills) need operator approval by default.
+### 执行器隔离
 
-## What to Expect
+服务端以 root 运行，但智能体启动的进程（Bash、交互式 shell、自定义工具和 stdio MCP 服务器）以
+`-exec-uid` 与 `-exec-gid` 指定的非特权 uid 和 gid 运行（默认 10001）。它们只能写入运行目录和
+自己的主目录（`<data>/exec-home`）。任何智能体工作目录都不是另一个工作目录的祖先：主智能体和规划器在
+`tasks/<id>/main`，执行器在 `tasks/<id>/i<N>`，对话在 `sessions/<id>`。它们的父目录（`tasks/`、`sessions/`
+和 `tasks/<id>`）为 root:root 0755，因此执行器无法在其中创建、重命名或删除条目，只有叶子目录
+与执行器组共享（setgid，0775）；在权限降级启用时，服务端创建每一层都不会跟随符号链接。
+在此布局之前任务已直接位于 `tasks/<id>/` 下的条目（上传文件、主智能体写在那里的文件）不会被移动，
+并在启动时和归档恢复时再次与执行器组共享，进行中的任务也是如此，而 `tasks/<id>` 本身保持
+root:root 0755：主智能体新的运行目录 `main/` 在首轮为空，早期产物仍留在 `tasks/<id>/` 下，
+只能通过 Bash 访问。`keys/`（`jwt.key`、`secret.key`）、配置文件与 MITM CA 密钥仅 root 可读，
+服务端的环境块也不再携带 `ARTEX_PG_DSN`、`ARTEX_SECRET_KEY`、LLM API key 以及 LLM 代理和 base URL（Linux）。
+智能体的文件工具（Read、Write、Edit、MultiEdit、LS、Glob、Grep）在服务端内运行，但只能到达该次运行的
+工作目录：路径通过 `os.Root` 打开，因此指向其他位置的绝对路径、`..` 以及向外指向的符号链接都会被拒绝，
+任何通过符号链接到达的工作目录也会被拒绝。执行器无法替换运行目录或其父目录，因此残留的竞态是
+`EvalSymlinks` 检查与打开运行目录内文件之间的替换，执行器只能在某个叶子目录内做到这一点
+（每个执行器进程身份相同，因此可以是任一叶子，但绝不会是叶子本身或其父目录）。`ingest_bbot`
+通过同样的限制读取其文件。自定义工具脚本只有在执行器权限降级启用时才受保护：此时它们被写入
+`<data>/exec-scripts`，一个 root 拥有、执行器可读不可改的目录；降级关闭时它们仍写入运行目录下的
+`.tools/`。命令输出外溢文件（超出大小上限的工具调用完整输出，由 Norma 在服务端内写入）遵循同样的规则：
+降级启用时写入按任务或对话会话划分的 root 拥有目录，位于运行目录之外，即
+`<data>/spill/tasks/<id>` 或 `<data>/spill/sessions/<id>`（root 拥有并属于执行器组，0750，位于
+root:root 0755 的父目录之下），随任务一起删除与归档，或随对话一起删除。执行器无法在其中创建、
+重命名或删除条目。Norma 以 0600 写入外溢文件，服务端在工具调用返回时将其改为 root 拥有并属于执行器组、
+0640：智能体用 Bash 读取它，而不是用文件工具，因为后者无法到达运行目录之外。降级关闭时外溢文件
+仍写入运行目录下的 `cmd-output/`。本文未关闭的残留风险：其余按路径进行的 root 读写仍然存在，
+执行器放置的符号链接可以把它们重定向，因此 root 可能在 workspace 之外读写。这些包括
+`ingest_scan_output`（按路径的 root 读取）、`tasks/<id>/main/uploads/` 或 `sessions/<id>/uploads/` 目录下的
+对话上传、任务归档打包（先 `lstat` 再按路径打开），以及 Norma 在服务端内写入
+`os.TempDir()/norma`（`<tmp>/norma/<session>/tasks/`）的后台任务输出——这个路径不是 ARTEX 选择的：
+降级启用时，服务端在任何智能体进程运行之前启动时就把该目录创建为 root:root 0755，若它是符号链接
+或不是目录，或已存在的 `<tmp>/norma` 是执行器可写入的，则拒绝启动（这可能拒绝此前能启动的情形；
+运营者的补救办法是删除该目录，或把 `TMPDIR` 设为执行器无法写入的目录；ARTEX 绝不修改或删除该目录），
+但已存在且属于其他所有者的目录会被照原样使用，并在日志中给出警告。`TMPDIR` 必须是由 root 控制的路径：
+启动检查只跟随 `TMPDIR` 检查 `<tmp>/norma` 及其直接父目录，因此符号链接或位于执行器可写目录之下的祖先
+不会被发现，POSIX ACL 也不被检查。`ask_operator` 的图片暂存限制比上述更窄。它用 `Mkdir` 创建
+`tasks/<id>/uploads` 并用 `Lstat` 检查（符号链接或任何非目录对象都会被拒绝），给副本一个随机名称
+`ask-operator-<unixnano>-<8 hex>.<ext>`，以 `O_EXCL` 和 0640 模式创建，因此绝不覆盖已有文件，
+并且只有当路径的 `Lstat` 与打开文件的 `Stat` 一致（`os.SameFile`）时才打开源文件。此处残留的问题：
+运行目录内的某个目录分量可能在检查与打开之间被换成符号链接，因此 root 仍可能读取运行目录之外的文件
+并暂存其副本；启动前或归档恢复时已存在的 `uploads/` 目录与执行器组共享且保持组可写，
+因此已暂存的副本写入后可能被替换，运营者可能看到另一张图片；在 `fs.protected_hardlinks=0` 时，
+指向执行器无法读取文件的硬链接会被复制；在 `Lstat` 之后被换入的 FIFO 会阻塞该调用。Docker 镜像中没有
+setuid 程序，且 `docker-compose.yml` 设置了 `no-new-privileges`。这些是一层隔离，而不是沙箱：
+执行器仍可读取数据目录下所有人可读的文件，在网络允许时访问回环 API 与数据库，并使用平台授予它的任何
+凭据。持久化工具（自定义工具、MCP 服务器、技能）默认需要操作者批准。
 
-This is an open-source project maintained on a best-effort basis. We aim to acknowledge a report within about a week and keep you updated, but we cannot guarantee specific response or fix timeframes.
+<a id="what-to-expect"></a>
+## 预期响应
 
-## If a Report Is Accepted
+这是一个以尽力而为方式维护的开源项目。我们争取在约一周内确认收到报告并持续同步进展，但无法承诺具体的
+响应或修复时限。
 
-- We will open a private **GitHub Security Advisory** for coordination.
-- We will identify the release containing the fix when it is published.
-- We may request a **CVE** if the vulnerability qualifies.
-- We will credit you or your organization in the advisory if you wish.
-- Default disclosure timing: **90 days** after a fix is available, or earlier by mutual agreement. If the vulnerability is being exploited in the wild, we may disclose earlier.
+<a id="if-a-report-is-accepted"></a>
+## 报告被接受时
 
-## If a Report Is Declined
+- 我们会开启一个私有的 **GitHub Security Advisory** 用于协同处理。
+- 修复版本发布时，我们会指明包含修复的版本。
+- 若漏洞符合条件，我们可能申请 **CVE**。
+- 如你愿意，我们会在公告中致谢你或你的组织。
+- 默认披露时间：修复可用后 **90 天**，或经双方同意提前。若漏洞正在被在野利用，我们可能提前披露。
 
-We will explain the reason, for example:
-- It is not a security vulnerability but intended behavior.
-- It is outside ARTEX’s scope (e.g., an issue in an LLM provider, PostgreSQL, Docker, or a browser).
-- There is insufficient information to reproduce it.
-- The report only states that “the tool can be misused” without identifying a specific technical flaw in ARTEX.
+<a id="if-a-report-is-declined"></a>
+## 报告被拒绝时
 
-Where appropriate, we may convert the report into a public hardening issue or feature request.
+我们会说明原因，例如：
+- 这不是安全漏洞，而是预期行为。
+- 不在 ARTEX 的范围内（例如 LLM 供应商、PostgreSQL、Docker 或浏览器的问题）。
+- 信息不足，无法复现。
+- 报告只声称“工具可能被滥用”，却没有指出 ARTEX 中具体的技术缺陷。
 
-## Out of Scope
+在适当情况下，我们可能把报告转为公开的加固 issue 或功能需求。
 
-The following are generally **not** considered ARTEX security vulnerabilities:
-- Attacks or scans against systems you do not own or are not authorized to test.
-- Self-XSS, spam, or brute-force without real impact.
-- Large-scale DoS/DDoS or resource-exhaustion attacks.
-- Social engineering targeting maintainers or users.
-- Issues that exist only in third-party dependencies and do not affect ARTEX.
-- Reports that “ARTEX can be used to attack systems” when the user has valid authorization — this is the nature of a penetration-testing tool, not a vulnerability.
-- Missing headers or hardening configuration without a concrete security impact.
+<a id="out-of-scope"></a>
+## 不在范围内
 
-## Safe Harbor
+以下通常**不**被视为 ARTEX 的安全漏洞：
+- 针对你不拥有或未获授权测试的系统的攻击或扫描。
+- 无实际影响的 Self-XSS、垃圾信息或暴力破解。
+- 大规模 DoS/DDoS 或资源耗尽攻击。
+- 针对维护者或用户的社会工程。
+- 仅存在于第三方依赖中且不影响 ARTEX 的问题。
+- 在用户已获有效授权的情况下报告“ARTEX 可用于攻击系统”——这是渗透测试工具的本质，不是漏洞。
+- 没有具体安全影响的缺失响应头或加固配置。
 
-We welcome ethical security research. If you follow this policy and test only within authorized scope, we will not pursue legal action against you for good-faith research. This does not exempt you from applicable laws in your jurisdiction.
+<a id="safe-harbor"></a>
+## 安全港
 
-## Disclosure Policy
+我们欢迎合乎伦理的安全研究。只要你遵守本策略并仅在授权范围内测试，我们不会因善意研究对你采取法律行动。
+这并不免除你遵守所在司法辖区适用法律的义务。
 
-- Do not publicly disclose vulnerability details before a fix is available or before the coordinated disclosure period ends.
-- Do not publish a public PoC without maintainer consent.
-- If you do not receive a response within a reasonable time, please ping the contact channel above before disclosing.
+<a id="disclosure-policy"></a>
+## 披露策略
 
-Thank you for helping make ARTEX safer.
+- 在修复可用之前或协同披露期结束之前，请勿公开披露漏洞细节。
+- 未经维护者同意，请勿发布公开 PoC。
+- 若在合理时间内未收到回复，请先通过上述联系渠道提醒，再考虑披露。
 
-## Key rotation & fail-closed startup
+感谢你帮助 ARTEX 变得更安全。
 
-- **Fail-closed startup**: ARTEX tightens the key directory to `0700` on startup
-  (counteracting host bind mounts that mask the image's `0700`), verifies in
-  `IsolationSelfTest` that `keys/`, `jwt.key`, `secret.key`, and `config.json`
-  are unreadable by the executor UID, and refuses to start if isolation checks
-  fail unless `ARTEX_ALLOW_UNISOLATED=1` is explicitly set.
-- **Secret rotation**: Use `scripts/rotate-secrets.sh` (see `docs/OPS.md`) to
-  atomically rotate `jwt.key` and `secret.key`, re-encrypt all database secrets
-  at rest in one transaction, and invalidate all active JWT sessions.
+<a id="key-rotation--fail-closed-startup"></a>
+## 密钥轮换与 fail-closed 启动
+
+- **fail-closed 启动**：ARTEX 启动时把密钥目录收紧到 `0700`
+  （抵消掩盖镜像 `0700` 的宿主机绑定挂载），并在 `IsolationSelfTest` 中校验
+  `keys/`、`jwt.key`、`secret.key` 和 `config.json` 对执行器 UID 不可读，
+  若隔离检查失败则拒绝启动，除非显式设置 `ARTEX_ALLOW_UNISOLATED=1`。
+- **密钥轮换**：使用 `scripts/rotate-secrets.sh`（见 `docs/OPS.md`）
+  原子地轮换 `jwt.key` 与 `secret.key`，在一个事务中重新加密数据库中所有静态密钥，
+  并使所有活跃的 JWT 会话失效。

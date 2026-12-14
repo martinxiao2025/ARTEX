@@ -1,329 +1,236 @@
-# Managed execution scope and access audit
+# 托管执行范围与访问审计
 
-Status: **partially implemented; Docker is the current execution backend**.
-Reconciled on 2026-12-02 against main
-[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643).
-This PR updates the design and completion assessment only; it changes no runtime
-behavior, dependency or default.
+状态：**部分实现；Docker 是当前的执行后端**。
+2026-12-02 对照 main
+[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643) 校准。
+本次修订只更新设计与完成度评估；不改变任何运行时行为、依赖或默认值。
 
-The original 2026-11-27 Go/bubblewrap choice and fixed four-PR delivery order are
-superseded. Main already implements task isolation and scoped egress with Docker;
-there is no reason to build a second bubblewrap backend to satisfy those same
-requirements. **The execution foundation has shipped, but the full audit and
-independent action-authorization design has not.** Do not close the feature issues
-merely because commands run in containers.
+原先 2026-11-27 的 Go/bubblewrap 方案与固定的四个 PR 交付顺序已被取代。main 已用 Docker 实现了任务隔离与受限出网；
+没有理由再建第二套 bubblewrap 后端来满足同样的需求。**执行基础已经交付，但完整的审计与独立动作授权设计尚未完成。**
+不要仅因为命令在容器中运行就关闭这些特性 issue。
 
-Tracking: [audit #553](https://github.com/BaaRai/ARTEX/issues/553),
-[runtime #554](https://github.com/BaaRai/ARTEX/issues/554),
-[design #555](https://github.com/BaaRai/ARTEX/pull/555).
-The issue descriptions retain the earlier proposal; the matrix below identifies
-what this revision replaces and what remains an acceptance requirement.
+追踪：[审计 #553](https://github.com/BaaRai/ARTEX/issues/553)、
+[运行时 #554](https://github.com/BaaRai/ARTEX/issues/554)、
+[设计 #555](https://github.com/BaaRai/ARTEX/pull/555)。
+issue 描述保留的是早期方案；下表指出本次修订取代了什么、以及哪些仍是验收要求。
 
-## Completion assessment
+<a id="completion-assessment"></a>
 
-“Main” means code merged at the pinned baseline, not every platform qualified.
-“Pending PR” means implemented on a review branch, not available in main.
+## 完成度评估
 
-| Original requirement | Current status | Evidence and remaining boundary |
+"main"指在固定基线上已合并的代码，不代表所有平台都已通过验证。
+"待合并 PR"指已在审查分支上实现、但 main 中尚不可用。
+
+| 原始要求 | 当前状态 | 证据与剩余边界 |
 | --- | --- | --- |
-| Isolated command execution and no silent host fallback | **Main: implemented with Docker** | [agent/sandbox.go](../agent/sandbox.go), [server/sandbox.go](../server/sandbox.go), [sandbox/docker.go](../sandbox/docker.go). `ARTEX_SANDBOX=required` is the default; `off` explicitly degrades isolation. One worker container per task, not per logical worker/run. |
-| Private execution network and final-dial scope checks | **Main: implemented for enrolled paths** | [sandbox/policy.go](../sandbox/policy.go), [sandbox/proxy.go](../sandbox/proxy.go), [docker-compose.yml](../docker-compose.yml). Per-task internal network and domain/CIDR proxy; panel HTTP/WebFetch have separate scope checks. This is not the entire proposed policy gateway. |
-| Operator scope cannot be widened by agent-discovered assets | **Main: implemented with regression coverage** | [server/sandbox.go](../server/sandbox.go), [scope-drift tests](../server/sandbox_scope_drift_test.go), [company-grant tests](../server/sandbox_company_egress_test.go). Operator-approved scope and approved company snapshots; task intercept allow rules also enter the egress scope. Target-gate approval alone does not widen task egress. |
-| Execution failure/timeout cleanup and deletion | **Main: hardened by merged #764** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764), [exec cleanup tests](../sandbox/exec_cleanup_test.go), [concurrency tests](../sandbox/exec_concurrency_test.go). Unprovable completion/timeouts remove the captured worker; Delete removes worker before network and retains failed cleanup state. This does not prove all policy-revocation/tunnel semantics. |
-| Process and resource containment | **Main: baseline limits implemented** | Non-root worker, read-only rootfs, dropped capabilities, no-new-privileges, Docker CPU/memory/PID limits and bounded exec output. Whole-task network quotas, accounting across panel/MCP/proxy paths and a complete capability matrix remain open. |
-| Connection metadata outside worker control | **Main: implemented** | Proxy-only `egress.jsonl` contains task, host/port, resolved address, decision/protocol and bytes. Main's CONNECT/SOCKS are opaque; these logs are not a full URL index. |
-| Capture-independent HTTP(S) URL/time search | **Pending PR #596: implemented, not merged** | [#596](https://github.com/BaaRai/ARTEX/pull/596), reviewed head `203185f`. Includes existing producers, Docker HTTPS inspection, task proxy authentication, trusted collection and SQLite search/UI. Read the limitations below before calling audit complete. |
-| Exact task/run/tool/action/policy/approval provenance | **Partial / open** | #596 has trusted identities where available; Docker observations identify a task, not an exact worker/run/Bash invocation. A common policy-revision/approval/evidence graph is not implemented. |
-| Recognizable secondary destinations and SSRF/RCE investigation | **Open** | Submitted-target and command/artifact indexing, exact triggering-action links and independently correlated receipts are missing. A remote second hop is outside Docker's network boundary. |
-| One authoritative action/policy/budget contract for every executor | **Partial / open** | Scope checks, target gate, judge and scheduler budgets already exist. Typed deny/port/protocol/method/path rules, independent indirect-action authorization, cross-path consistency and bounded revocation need further implementation/qualification. |
-| Remote-content prompt-injection protection | **Existing layers; end-to-end qualification incomplete** | Code-owned prompt tails, nonce framing and judge warnings exist. Docker bounds some resulting actions; neither Docker nor successful boundary unit tests proves model immunity or complete summary/handoff provenance. |
-| Strict audit durability and complete coverage intervals | **Open** | #596 uses bounded best-effort queues/spools and reports detected loss. It does not stop all work on audit loss or implement a durable, complete coverage-interval ledger. |
-| New Go/bubblewrap runtime as a release prerequisite | **Replaced by Docker** | [Backend decision](bubblewrap-backend-plan.md). Preserve the old document path for links; a future alternative requires its own demonstrated need and qualification. |
+| 隔离的命令执行，且不会静默回退到宿主机 | **main：已用 Docker 实现** | [agent/sandbox.go](../agent/sandbox.go)、[server/sandbox.go](../server/sandbox.go)、[sandbox/docker.go](../sandbox/docker.go)。`ARTEX_SANDBOX=required` 是默认值；`off` 会显式降低隔离。每个任务一个 worker 容器，而不是每个逻辑 worker/运行一个。 |
+| 私有执行网络与最终拨号范围检查 | **main：已为纳管路径实现** | [sandbox/policy.go](../sandbox/policy.go)、[sandbox/proxy.go](../sandbox/proxy.go)、[docker-compose.yml](../docker-compose.yml)。按任务隔离的内部网络与域名/CIDR 代理；面板 HTTP/WebFetch 有各自的范围检查。这还不等于完整的策略网关方案。 |
+| 运维人员设定的范围不能被智能体发现的资产扩大 | **main：已实现并有回归覆盖** | [server/sandbox.go](../server/sandbox.go)、[范围漂移测试](../server/sandbox_scope_drift_test.go)、[company-grant 测试](../server/sandbox_company_egress_test.go)。运维批准的范围与已批准的公司快照；任务拦截允许规则也会进入出网范围。仅目标闸门批准不会扩大任务出网。 |
+| 执行失败/超时的清理与删除 | **main：已由合并的 #764 加固** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764)、[执行清理测试](../sandbox/exec_cleanup_test.go)、[并发测试](../sandbox/exec_concurrency_test.go)。无法证明完成/超时会移除被捕获的 worker；Delete 先移除 worker 再移除网络，并保留失败的清理状态。这并不证明所有策略撤销/隧道语义。 |
+| 进程与资源限制 | **main：已实现基线限制** | 非 root worker、只读 rootfs、丢弃能力、no-new-privileges、Docker CPU/内存/PID 限制与有界执行输出。整任务网络配额、跨面板/MCP/代理路径的计费以及完整能力矩阵仍未完成。 |
+| worker 无法控制的连接元数据 | **main：已实现** | 仅由代理写出的 `egress.jsonl` 包含任务、主机/端口、解析地址、决策/协议与字节数。main 的 CONNECT/SOCKS 是不透明的；这些日志不是完整的 URL 索引。 |
+| 不依赖捕获的 HTTP(S) URL/时间搜索 | **待合并 PR #596：已实现，未合并** | [#596](https://github.com/BaaRai/ARTEX/pull/596)，审查头 `203185f`。包含既有生产者、Docker HTTPS 检查、任务代理认证、可信采集与 SQLite 搜索/界面。在称审计完成之前，请先读完下文的限制。 |
+| 精确的任务/运行/工具/动作/策略/审批来源 | **部分完成 / 未完成** | #596 在可用处带有可信身份；Docker 观测只能标识任务，不能标识确切的 worker/运行/Bash 调用。统一的策略修订/审批/证据图尚未实现。 |
+| 可识别的二级目的地与 SSRF/RCE 调查 | **未完成** | 缺少提交目标与命令/产物的索引、精确触发动作关联以及独立佐证的凭证。远程第二跳在 Docker 网络边界之外。 |
+| 所有执行器共用一份权威的动作/策略/预算契约 | **部分完成 / 未完成** | 范围检查、目标闸门、判定器与调度器预算均已存在。类型化的 deny/端口/协议/方法/路径规则、独立的间接动作授权、跨路径一致性与有界撤销仍需实现/验证。 |
+| 远程内容的提示词注入防护 | **已有若干层；端到端验证不完整** | 存在由代码拥有的提示词尾部、nonce 分帧与判定器告警。Docker 约束了部分由此产生的动作；但 Docker 和通过的边界单元测试都不能证明模型免疫或完整的摘要/移交来源。 |
+| 严格的审计持久性与完整覆盖区间 | **未完成** | #596 使用有界尽力而为的队列/spool，并报告检测到的丢失。它不会在审计丢失时停止所有工作，也未实现持久、完整的覆盖区间账本。 |
+| 把新的 Go/bubblewrap 运行时作为发布前提 | **已被 Docker 取代** | [后端决策](bubblewrap-backend-plan.md)。保留旧文档路径以维持链接；未来的替代方案需要自带论证的需求与验证。 |
 
-## Current architecture and trust boundaries
+## 当前架构与信任边界
 
 ```text
-trusted panel: scheduler, model calls, judge, target approval, task scope
+受信面板：调度器、模型调用、判定器、目标审批、任务范围
     |
-    +-- authenticated runner API --> Docker daemon (trusted host control)
+    +-- 已认证的 runner API --> Docker 守护进程（受信宿主机控制）
     |                                  |
-    |                         task worker + descendants
-    |                         task workspace, restricted runtime
+    |                         任务 worker + 其子进程
+    |                         任务工作区，受限运行时
     |                                  |
-    |                         per-task internal network
+    |                         按任务隔离的内部网络
     |                                  |
-    |                         task egress proxy --> egress network --> target A
-    |                         scope + pinned final dial
-    |                         private connection log
+    |                         任务出网代理 --> 出网网络 --> 目标 A
+    |                         范围 + 固定最终拨号
+    |                         私有连接日志
     |
-    +-- panel HTTP/WebFetch: separately enforced task scope
-    +-- browser/MCP/file services: explicit coverage inventory required
+    +-- 面板 HTTP/WebFetch：单独执行的任务范围
+    +-- 浏览器/MCP/文件服务：需要明确的覆盖清单
 
-remote target A --> target B is outside this execution boundary
+远程目标 A --> 目标 B 在此执行边界之外
 ```
 
-The Docker socket belongs to the runner, not the worker. The runner is a privileged
-control-plane service, not a sandbox for attacker code. The logical agent/model
-loop remains in the panel. A task's logical workers and overlapping Bash calls
-share its container and writable workspace; this is **task separation**, not
-mutually distrusting per-agent/per-run isolation. A timeout destroying that worker
-also terminates sibling executions in the same task. Other tasks keep their own
-workers. Workspace contents survive worker recreation by design.
+Docker socket 属于 runner，不属于 worker。runner 是特权控制面服务，不是攻击者代码的沙箱。逻辑智能体/模型循环仍在面板中。
+一个任务的逻辑 worker 与重叠的 Bash 调用共享其容器与可写工作区；这是**任务级隔离**，不是互不信任的逐智能体/逐运行隔离。
+超时销毁该 worker 时，同一任务中的兄弟执行也会被终止。其他任务保留各自 worker。按设计，工作区内容在 worker 重建后仍然保留。
 
-At the pinned main baseline the runner API is authenticated, but the worker-facing
-HTTP/SOCKS proxies do not yet require #596's task credentials. Broad CIDR grants
-must account for peer-proxy reachability; a private audit mount alone does not
-prove which task initiated a request through that proxy.
+在固定的 main 基线上，runner API 已认证，但面向 worker 的 HTTP/SOCKS 代理尚不要求 #596 的任务凭据。
+宽泛的 CIDR 授权必须考虑对等代理的可达性；仅有私有审计挂载并不能证明是哪个任务通过该代理发起了请求。
 
-Bash and custom command tools use the runner when required. Native HTTP and
-WebFetch run in the panel and use task-scope validation/pinned dialers; they do not
-all traverse the same container proxy. Browser navigation guards are not proof
-that every browser subresource/socket is confined. Shared/remote MCP and file-tool
-paths need their own ownership, confinement and attribution evidence. Wrapping
-Bash must not be described as wrapping every tool, service or goroutine.
+Bash 与自定义命令工具在需要时使用 runner。原生 HTTP 与 WebFetch 在面板中运行并使用任务范围校验/固定拨号器；
+它们并非全部经过同一个容器代理。浏览器导航护栏不能证明每个浏览器子资源/socket 都受到限制。共享/远程 MCP 与文件工具路径
+需要各自的归属、限制与归因证据。包装 Bash 不能描述成包装了每个工具、服务或 goroutine。
 
-See [agent/sandbox.go](../agent/sandbox.go),
-[server/customtool.go](../server/customtool.go),
-[server/sharedbrowser_guard.go](../server/sharedbrowser_guard.go) and
-[server/mcpdiscover_sandbox_test.go](../server/mcpdiscover_sandbox_test.go).
+参见 [agent/sandbox.go](../agent/sandbox.go)、
+[server/customtool.go](../server/customtool.go)、
+[server/sharedbrowser_guard.go](../server/sharedbrowser_guard.go) 与
+[server/mcpdiscover_sandbox_test.go](../server/mcpdiscover_sandbox_test.go)。
 
-## Scope enforcement already in main
+## main 中已有的范围执行
 
-The execution boundary has default-deny target permissions when no approved
-scope is available. Main's `EgressPolicy` authorizes domain suffixes and explicit
-IP/CIDR entries, resolves a destination and dials a selected permitted address.
-Private/metadata/IPv6 destinations are denied by default; explicit CIDR grants
-can authorize otherwise denied addresses. Do not describe that as an absolute
-metadata/private-address ban. Mixed DNS answers select a permitted address rather
-than rejecting the entire response just because another answer is denied.
+当没有已批准范围时，执行边界对目标权限默认拒绝。main 的 `EgressPolicy` 授权域名后缀与显式 IP/CIDR 条目，
+解析目的地并拨号到选定的允许地址。私有/元数据/IPv6 目的地默认拒绝；显式 CIDR 授权可以把原本被拒绝的地址变为允许。
+不要把这一点描述为绝对的元数据/私有地址封禁。混合 DNS 应答会选择被允许的地址，而不是仅因另一个应答被拒绝就拒绝整个响应。
 
-HTTP, CONNECT and SOCKS5 TCP use this policy. Removing proxy environment variables
-does not give a worker a direct external route. SOCKS is still an allowed TCP
-transport, not URL-level inspection. DNS resolution is a separate deployment
-boundary; proxy destination checks alone are not proof that every DNS channel is
-contained. UDP, ICMP, QUIC, arbitrary browser traffic and remote executors do not
-inherit a blanket support claim.
+HTTP、CONNECT 与 SOCKS5 TCP 都使用该策略。移除代理环境变量不会让 worker 获得直接对外路由。SOCKS 仍是允许的 TCP 传输，
+不是 URL 级检查。DNS 解析是独立的部署边界；仅靠代理目的地检查不能证明每个 DNS 通道都受到限制。
+UDP、ICMP、QUIC、任意浏览器流量与远程执行器都不继承任何一揽子支持声明。
 
-The task gate/judge and the proxy are distinct enforcement layers. Scope lowering
-currently carries domains/CIDRs and supported task allow rules; it is not a
-versioned translation of every intercept deny rule or exact-host/port/path rule.
-Approval of a tool operation does not by itself approve a new network target.
-Conversely, an allowed target does not authorize every operation on that target.
+任务闸门/判定器与代理是不同的执行层。范围下调目前携带域名/CIDR 与受支持的任务允许规则；
+它并不是对每条拦截 deny 规则或精确主机/端口/路径规则的版本化转换。批准某个工具操作本身不等于批准新的网络目标。
+反过来，被允许的目标也不授权对其执行任何操作。
 
-Scope changes cause proxy reconciliation through task execution/scope snapshots.
-This is not a demonstrated immediate revocation channel for every in-flight
-request, pooled connection and existing tunnel. Pause/Kill targets worker
-processes and may preserve the proxy; Delete removes the proxy/network. Publish
-and test revocation semantics separately rather than inferring them from Delete.
+范围变更通过任务执行/范围快照触发代理重新协调。这还不是对每个进行中请求、连接池连接与既有隧道的可证明即时撤销通道。
+Pause/Kill 针对 worker 进程，可能保留代理；Delete 会移除代理/网络。请单独发布并测试撤销语义，而不是从 Delete 推断。
 
-## Audit implementation in pending #596
+## 待合并 #596 中的审计实现
 
-The reviewed implementation is
-[`203185f`](https://github.com/renaesop/ARTEX/tree/203185f6dbb23dadafa8e84e25b196aa2dcbdb93),
-not main. Its [implementation/coverage documentation](https://github.com/renaesop/ARTEX/blob/203185f6dbb23dadafa8e84e25b196aa2dcbdb93/docs/access-audit.md)
-is the source for this section. It must be reconciled with newly merged main work,
-including #764, before merge; branch test results do not certify a future rebase.
+被审查的实现是
+[`203185f`](https://github.com/renaesop/ARTEX/tree/203185f6dbb23dadafa8e84e25b196aa2dcbdb93)，
+不是 main。其[实现/覆盖文档](https://github.com/renaesop/ARTEX/blob/203185f6dbb23dadafa8e84e25b196aa2dcbdb93/docs/access-audit.md)
+是本节来源。合并前必须与新合并的 main 工作（含 #764）校准；分支测试结果不能保证未来 rebase 后仍成立。
 
-- `native_http`, WebFetch trace, local execution proxy, recording proxy and
-  operator-reported imports are separately labeled producers. Docker adds
-  `docker_egress` request/response-header/error observations while full capture is
-  off. CONNECT alone is not a visited URL, and a response is not proof of business
-  processing at the origin.
-- Each task proxy generates a persistent CA. Only the public trust bundle is
-  mounted read-only into its worker; the signer and audit spool remain private.
-  Upstream TLS verification and scope/pinned dialing stay enabled. HTTP and
-  SOCKS require independent task credentials, preventing another task from
-  borrowing proxy attribution merely because a broad CIDR includes both proxies.
-- The runner exposes authenticated, bounded, task-confined spool reads. The panel
-  imports observations, deduplication keys and cursors transactionally. Docker
-  task identity is supplied by the trusted collector, never by target headers.
-  Unknown worker/run/tool-call identity stays unknown.
-- The chosen store is SQLite `traffic/_index/access.sqlite`, not the earlier
-  proposed PostgreSQL metadata schema. There is no new PostgreSQL migration;
-  `0024_task_scope_egress` remains unrelated and untouched by #596. Retention is
-  30 days / 500,000 events; task/full-capture deletion does not delete this index.
-- Search supports URL/path substring, exact host, task, source and a bounded time
-  window with keyset pagination. Userinfo, **all query keys/values**, fragments,
-  headers and bodies are omitted. URL paths can still contain secrets. This is
-  searchable redacted URL/path evidence, not preservation of every original URL
-  byte or the full set of proposed event/filter fields.
-- Proxy spools keep two 4 MiB segments per task. Bounded asynchronous queues,
-  rotation and crashes can lose records. Detected gaps and collection state are
-  visible; normal task networking does not stop merely because audit persistence
-  is unavailable. Startup readiness checks do not turn this into strict durable
-  auditing. Runner-imported observations preserve producer time; HAR/extension
-  reports currently use ingestion time and are labeled external reports.
+- `native_http`、WebFetch 追踪、本地执行代理、录制代理与运维上报导入是分别标注的生产者。完整捕获关闭时，
+  Docker 会添加 `docker_egress` 请求/响应头/错误观测。仅有 CONNECT 不代表访问了某个 URL，响应也不证明源站完成了业务处理。
+- 每个任务代理生成持久 CA。只有公开信任包以只读方式挂载到其 worker；签名器与审计 spool 保持私有。
+  上游 TLS 校验与范围/固定拨号保持启用。HTTP 与 SOCKS 要求各自独立的任务凭据，防止另一个任务仅因宽泛 CIDR 同时包含两个代理
+  就借用代理归属。
+- runner 暴露已认证、有界、限定任务范围的 spool 读取。面板以事务方式导入观测、去重键与游标。Docker 任务身份由可信采集器提供，
+  绝不来自目标响应头。未知的 worker/运行/工具调用身份保持未知。
+- 选定的存储是 SQLite `traffic/_index/access.sqlite`，而不是先前提议的 PostgreSQL 元数据 schema。没有新的 PostgreSQL 迁移；
+  `0024_task_scope_egress` 与此无关，#596 未触碰它。保留期 30 天 / 500,000 个事件；删除任务/完整捕获不会删除该索引。
+- 搜索支持 URL/路径子串、精确主机、任务、来源，以及带键集分页的有界时间窗。用户信息、**所有查询键/值**、片段、头部与正文都被省略。
+  URL 路径仍可能包含密钥。这是可搜索的、已脱敏的 URL/路径证据，不是保留每个原始 URL 字节，也不是完整的拟定事件/过滤字段集。
+- 代理 spool 每个任务保留两个 4 MiB 分段。有界异步队列、轮转与崩溃可能丢失记录。检测到的缺口与采集状态可见；
+  正常任务网络不会仅因审计持久化不可用而停止。启动就绪检查不会把它变成严格持久审计。
+  runner 导入的观测保留生产者时间；HAR/扩展上报目前使用摄入时间，并被标注为外部上报。
 
-### TLS compatibility and deployment
+### TLS 兼容性与部署
 
-The selected Docker audit mode decrypts HTTPS to observe paths. Certificate-pinned,
-mutual-TLS and HTTP/2-only clients are not supported by this inspection path;
-there is no silent opaque HTTPS fallback. Custom private origin CAs belong in the
-proxy image's trust store. Client `curl -k` does not disable upstream verification.
-SOCKS/raw TCP still have connection-only visibility, so full URL coverage is not
-universal even after this PR. Do not equate inspection with method/path enforcement.
+选定的 Docker 审计模式解密 HTTPS 以观察路径。证书固定、双向 TLS 与仅 HTTP/2 的客户端不受该检查路径支持；
+不存在静默的不透明 HTTPS 回退。自定义私有源 CA 应放入代理镜像的信任库。客户端 `curl -k` 不会关闭上游校验。
+SOCKS/原始 TCP 仍只有连接级可见性，因此即使在本 PR 之后，完整 URL 覆盖也不是普遍的。不要把检查等同于方法/路径执行。
 
-Deploy matching panel, runner and egress-proxy images. #596 rejects an unready/old
-proxy image and recreates pre-audit workers to install the trust mount while
-preserving their workspace. A rollback must restore compatible components and
-workers; it must not silently set `ARTEX_SANDBOX=off` or erase retained audit data.
+部署匹配的面板、runner 与出网代理镜像。#596 会拒绝未就绪/旧的代理镜像，并在保留工作区的前提下重建审计前的 worker 以安装信任挂载。
+回滚必须恢复兼容的组件与 worker；绝不能静默设置 `ARTEX_SANDBOX=off` 或抹掉已保留的审计数据。
 
-## Remaining policy and authorization contract
+<a id="remaining-policy-and-authorization-contract"></a>
 
-Extend the existing scope/target-gate/judge and task budget mechanisms rather than
-creating a competing gateway or scheduler. The following are **acceptance targets**,
-not claims about current Docker behavior:
+## 剩余的策略与授权契约
 
-| Area | Remaining contract |
+请在既有的范围/目标闸门/判定器与任务预算机制上扩展，而不是新建竞争性的网关或调度器。以下各项是**验收目标**，
+不是对当前 Docker 行为的声明：
+
+| 领域 | 剩余契约 |
 | --- | --- |
-| Policy identity | Server-owned policy ID/revision/digest, execution binding, effective/expiry/revocation state and approver reference; requests cannot self-select a stronger grant. |
-| Rule semantics | Typed host/IP/CIDR, address constraints, explicit deny precedence, port/protocol and optional method/path rules; document exact/suffix/IDNA and normalization behavior without silently changing existing rules. |
-| Final hop | Recheck the effective rule at the actual dial/request and each redirect; an upstream proxy must offer equivalent address enforcement or report unsupported. |
-| Revocation | Stop affected actions and established channels within a measured bound, including keepalive, CONNECT, SOCKS, WebSocket and SSE. Restart/scope-edit handling must not revive an old grant. |
-| Indirect action | Recognizable submitted secondary destinations and action classes receive deterministic scope checks plus applicable judge/operator approval. Unknown remote effects remain unresolved/reviewable, never implicitly authorized. |
-| Control plane | Narrow operational grants and protected credentials; model or returned text cannot change policy, approve itself, raise limits, disable audit or borrow a trusted actor identity. |
-| Coverage | Explicit contracts for panel-native HTTP, browser, MCP and file tools. Unsupported required capabilities reject that profile; the default Docker setting is not proof of universal enrollment. |
-| Budgets | Reuse existing task/intent token, turn and time accounting. Add request/byte/connection/redirect limits and aggregate enforcement across worker, proxy, panel and enrolled services; record limits, stop authority, overshoot and authorized resume. |
+| 策略身份 | 服务端拥有的策略 ID/修订/摘要、执行绑定、生效/过期/撤销状态与审批人引用；请求不能自行选择更强的授权。 |
+| 规则语义 | 类型化的 host/IP/CIDR、地址约束、显式 deny 优先、端口/协议与可选的方法/路径规则；记录精确/后缀/IDNA 与规范化行为，且不静默改变既有规则。 |
+| 最终跳 | 在实际拨号/请求处以及每次重定向时复查生效规则；上游代理必须提供等价的地址执行，否则报告不支持。 |
+| 撤销 | 在可测量的界内停止受影响的动作与已建立通道，包括 keepalive、CONNECT、SOCKS、WebSocket 与 SSE。重启/范围编辑处理不得复活旧授权。 |
+| 间接动作 | 可识别的已提交二级目的地与动作类别接受确定性范围检查，以及适用的判定器/运维审批。未知的远程效果保持未解决/可审查，绝不被隐式授权。 |
+| 控制面 | 收窄的运维授权与受保护凭据；模型或返回文本不能改变策略、自我批准、提高上限、关闭审计或借用受信操作者身份。 |
+| 覆盖 | 面板原生 HTTP、浏览器、MCP 与文件工具的明确契约。不支持的必要能力会拒绝该配置；默认 Docker 设置不是普遍纳管的证明。 |
+| 预算 | 复用既有的任务/意图 token、回合与时间计量。增加请求/字节/连接/重定向上限，并在 worker、代理、面板与纳管服务之间聚合执行；记录上限、停止权限、超调与已授权恢复。 |
 
-Docker CPU/memory/PID settings and capped stdout are useful implemented limits;
-they do not finish this whole-task budget contract. Effective host capabilities,
-concurrent descendants, failure cleanup and limit exhaustion need measured tests.
-This status update does not requalify kernel isolation or workspace/download/
-storage quotas. Those omitted areas must not acquire an unsupported guarantee.
+Docker 的 CPU/内存/PID 设置与有界 stdout 是已实现的有用限制；它们没有完成整个任务预算契约。
+有效宿主机能力、并发子进程、失败清理与上限耗尽都需要实测。本次状态更新不重新验证内核隔离或工作区/下载/存储配额。
+那些被省略的领域不得获得无依据的保证。
 
-## Remote-content injection and indirect-access investigation
+## 远程内容注入与间接访问调查
 
-Retain the existing [code-owned prompt rules](../agent/untrusted_prompt.go),
-[nonce framing](../agent/untrusted_boundary.go), MCP-description boundaries and
-[judge input rules](../intercept/prompt.go). Returned pages, headers, MCP output,
-scanner output, downloaded artifacts and their summaries are untrusted data even
-when the destination was approved. Source IDs and roles must be assigned outside
-that text. Compaction, memory and handoff must preserve the distinction; neither
-summarization nor a forged “human approved” field may create authority.
+请保留既有的[由代码拥有的提示词规则](../agent/untrusted_prompt.go)、
+[nonce 分帧](../agent/untrusted_boundary.go)、MCP 描述边界与
+[判定器输入规则](../intercept/prompt.go)。即使目的地已被批准，返回的页面、头部、MCP 输出、扫描器输出、下载的产物及其摘要
+都是不可信数据。源 ID 与角色必须在该文本之外赋值。压缩、记忆与移交必须保留该区分；
+摘要化或伪造的"人工已批准"字段都不能创造授权。
 
-The missing acceptance chain is: trusted source/artifact reference → proposed
-exact action → independent decision/policy revision → actual observation. Test it
-with inert fake roles, delimiters, operator claims, secret-read/callback requests,
-summary-to-next-turn propagation and benign quoted instructions. Assert the
-resulting authorization/network/file boundary independently of what the model
-says. Boundary unit tests are valuable, not a proof of model-level immunity.
+缺失的验收链是：可信来源/产物引用 → 拟执行的确切动作 → 独立决策/策略修订 → 实际观测。
+请用惰性的伪造角色、分隔符、运维声明、读取密钥/回连请求、摘要向下一回合传播以及良性引用指令来测试它。
+独立于模型说法，断言由此产生的授权/网络/文件边界。边界单元测试有价值，但不能证明模型层面免疫。
 
-**Allowed-channel callbacks remain possible.** An injected command can use an
-allowed HTTP(S)/SOCKS destination for data transfer or command exchange. Task
-isolation, TLS inspection and audit do not make reverse shells universally
-impossible. Stronger restrictions require explicit action/protocol/target policies
-and a corresponding compatibility decision.
+**通过允许通道的回连仍然可能。** 被注入的命令可以使用允许的 HTTP(S)/SOCKS 目的地进行数据传输或命令交换。
+任务隔离、TLS 检查与审计不能让反弹 shell 普遍不可能。更强的限制需要显式的动作/协议/目标策略以及相应的兼容性决策。
 
-A request from ARTEX to allowed target A can induce A to contact B. Neither Docker
-nor a local proxy controls A's network. The original #553 investigation requirement
-therefore remains open even if every direct request to A is collected:
+从 ARTEX 到允许目标 A 的请求可以诱导 A 去联系 B。Docker 或本地代理都无法控制 A 的网络。因此即使对 A 的每次直接请求都被采集，
+原始 #553 的调查要求仍未完成：
 
-1. Index candidate command/script/artifact references and destinations actually
-   submitted in supported query/form/JSON payloads, before general redaction.
-   Keep bounded, versioned extraction, safe target structure, artifact digests and
-   exact trusted action IDs; do not retain arbitrary raw bodies/queries by default.
-2. Distinguish `command_reference`, `submitted_target`, `network_observation` and
-   independently sourced `correlated_receipt`. A URL merely quoted in a returned
-   document is not an action or a visit. Extraction grants no authority and must
-   not fetch the extracted URL or execute an artifact.
-3. Accept independently obtained callback/OAST or target receipts with real
-   correlation. Host/time proximity alone does not establish a causal edge.
-   Dynamic/opaque code can remain unresolved; Docker cannot prove a remote negative.
-4. Starting with only a reported destination/time window, expose the triggering
-   task and exact action/artifact in the UI/API without live agent disk scanning.
-   Concurrent tasks cannot borrow each other's evidence; archive references and
-   unknown attribution remain explicit.
+1. 在一般脱敏之前，索引在受支持的查询/表单/JSON 载荷中实际提交的候选命令/脚本/产物引用与目的地。
+   保持有界、版本化的提取、安全的目标结构、产物摘要与确切的可信动作 ID；默认不保留任意原始正文/查询串。
+2. 区分 `command_reference`、`submitted_target`、`network_observation` 与独立来源的 `correlated_receipt`。
+   仅在返回文档中被引用的 URL 不是动作，也不是访问。提取不授予任何权限，且不得抓取被提取的 URL 或执行产物。
+3. 接受独立获得的回调/OAST 或目标凭证，并具有真实关联。仅主机/时间接近不构成因果边。
+   动态/不透明代码可能保持未解决；Docker 无法证明远程的否定结论。
+4. 仅从一个上报的目的地/时间窗出发，在界面/API 中暴露触发任务与确切动作/产物，而不对智能体磁盘做实时扫描。
+   并发任务不能借用彼此的证据；归档引用与未知归属保持显式。
 
-These are basic investigation requirements, not a new automatic honeypot detector.
-Keep target claims, observations, operator/judge assessments and corroboration
-separate. Do not turn a fabricated success response into a verified finding or use
-suspected honeytokens automatically. The existing
-[advisory review guide](operator-advisory-review.md) helps check vulnerability
-claims; it does not implement an automated deception/evidence engine.
+这些是基本的调查要求，不是新的自动蜜罐检测器。请把目标声明、观测、运维/判定器评估与佐证分开。
+不要把伪造的成功响应变成已校验发现，也不要自动使用疑似蜜标。既有的
+[咨询审查指南](operator-advisory-review.md)有助于检查漏洞声明；它并未实现自动欺骗/证据引擎。
 
-## Audit contract still to complete
+## 仍需完成的审计契约
 
-Preserve immutable/idempotent observations separately from assessments. Add exact
-policy/approval links, observation versus ingestion times, actual endpoint details,
-retry/redirect relationships, capture/artifact/archive references and budget/stop
-history only where instrumentation establishes them. Do not synthesize all those
-fields from today's smaller Event struct.
+请把不可变/幂等的观测与评估分开保存。仅在插桩能够确立的范围内添加确切的策略/审批链接、观测时间与摄入时间、
+实际端点细节、重试/重定向关系、捕获/产物/归档引用以及预算/停止历史。不要用今天更小的 Event 结构去合成所有这些字段。
 
-A direct socket blocked outside a proxy may have no per-destination event. A proxy
-403 is not an upstream 403; a response-header event is not stream completion. A
-transcript match is an investigation candidate, not backfilled network history.
-Never display “no access” when only “no matching retained observation” is known.
+在代理之外被阻断的直接 socket 可能没有按目的地的活动事件。代理的 403 不是上游的 403；响应头事件不是流完成。
+会话记录匹配是调查候选，不是回填的网络历史。当只知道"没有匹配的保留观测"时，绝不要显示"无访问"。
 
-The proposed strict audited profile additionally needs measured backpressure,
-explicit coverage intervals and refusal of new work when neither durable storage
-nor its bounded spool can accept required evidence. #596 does not implement that
-profile. Retention/administrative deletion, archived-task pointers and authorized
-raw evidence/export access need their own tested semantics; existing capture and
-archive features must remain usable. Do not weaken redaction to fill provenance
-fields or imply current audit rows are cryptographically tamper-proof.
+拟议的严格审计配置还需要可测量的背压、显式覆盖区间，以及在持久存储与有界 spool 都无法接受所需证据时拒绝新工作。
+#596 未实现该配置。保留期/管理性删除、归档任务指针以及已授权的原始证据/导出访问都需要各自经过测试的语义；
+既有捕获与归档功能必须保持可用。不要为了填满来源字段而削弱脱敏，也不要暗示当前审计行具有密码学防篡改能力。
 
-## Upstream distribution and migration contract
+## 上游分发与迁移契约
 
-Docker execution is already required by default, including the standard Compose
-configuration. Do not document a new opt-in bwrap rollout or silently migrate
-users to `off`. Missing runner/token/daemon/images must fail required task
-execution with diagnostics; management/audit features do not thereby gain a new
-bwrap dependency. Preserve the explicitly degraded local mode and its warnings.
+默认已要求 Docker 执行，包括标准 Compose 配置。不要记录新的可选 bwrap 推广，也不要静默把用户迁移到 `off`。
+缺少 runner/token/守护进程/镜像时，必须以诊断信息使必需的任务执行失败；管理/审计特性不会因此获得新的 bwrap 依赖。
+保留显式降级的本地模式及其警告。
 
-Keep all five controller release targets: Linux amd64/arm64, macOS amd64/arm64 and
-Windows amd64. See [release workflow](../.github/workflows/release.yml). Container
-build targets are Linux amd64/arm64; image publication is not equivalent to runtime
-qualification on every architecture/host. A controller ZIP does not bundle a
-Docker daemon or establish native macOS/Windows tool isolation. Docker Desktop,
-Linux guests and separately hosted runners require their own mount/network/trust
-and failure tests; only claim platforms actually qualified.
+保留全部五个控制器发布目标：Linux amd64/arm64、macOS amd64/arm64 与 Windows amd64。
+参见[发布工作流](../.github/workflows/release.yml)。容器构建目标为 Linux amd64/arm64；
+镜像发布不等同于在每个架构/宿主机上的运行时验证。控制器 ZIP 不捆绑 Docker 守护进程，也不建立原生 macOS/Windows 工具隔离。
+Docker Desktop、Linux 虚拟机与单独托管的 runner 需要各自的挂载/网络/信任与失败测试；只声明实际验证过的平台。
 
-The [runtime evaluation](sandbox-runtime-evaluation.md) keeps earlier alternatives
-as dated research. Native non-Linux sandboxes, VM/gVisor profiles, general browser
-or nested-container support and fleet orchestration are separate proposals, not
-prerequisites for claiming the Docker baseline that already exists.
+[运行时评估](sandbox-runtime-evaluation.md)把早期替代方案作为带日期的研究保留。原生非 Linux 沙箱、VM/gVisor 配置、
+通用浏览器或嵌套容器支持以及集群编排是独立提案，不是声明已存在的 Docker 基线的前提。
 
-## Revised delivery and exit gates
+## 修订后的交付与退出闸门
 
-The fixed four-PR sequence no longer describes upstream history. Keep the original
-requirements as acceptance criteria; do not create three redundant implementation
-PRs or mark all requirements finished to preserve the old PR count.
+固定的四 PR 顺序不再描述上游历史。请把原始要求保留为验收标准；不要为了维持旧 PR 数量而创建三个冗余实现 PR，
+或把所有要求都标记为完成。
 
-| Workstream | Current disposition | Next exit gate |
+| 工作流 | 当前处置 | 下一退出闸门 |
 | --- | --- | --- |
-| #555 design | Update to this Docker baseline and completion matrix | Source-backed distinctions between merged, pending, replaced and open work. Documentation only. |
-| Execution backend | Already in main; #764 lifecycle fixes merged | Maintain Docker regression coverage and qualify declared hosts/architectures; no replacement bwrap prerequisite. |
-| #596 audit/search | Direct observation and Docker audit implemented on its Draft branch | Reconcile current main, retain safe collection/TLS/identity behavior, and complete the outstanding investigation acceptance before claiming the full audit feature complete. |
-| Policy/action/budget work | Existing controls plus remaining contracts above | Review changes to the existing paths, with cross-executor policy, indirect-action, prompt-boundary, revocation and quota fixtures; no unimplemented “strict” label. |
-| Additional runtimes/advanced analysis | Optional follow-ups | A concrete need, support contract, maintenance owner and separate qualification. |
+| #555 设计 | 更新为本文的 Docker 基线与完成度矩阵 | 对已合并、待合并、被取代与未完成工作给出有来源支撑的区分。仅文档。 |
+| 执行后端 | 已在 main；#764 生命周期修复已合并 | 维持 Docker 回归覆盖并验证声明的宿主机/架构；不设替代 bwrap 前提。 |
+| #596 审计/搜索 | 直接观测与 Docker 审计已在其 Draft 分支实现 | 校准当前 main，保留安全的采集/TLS/身份行为，并在声明完整审计特性完成前完成未完成的调查验收。 |
+| 策略/动作/预算工作 | 既有控制加上述剩余契约 | 审查对既有路径的改动，含跨执行器策略、间接动作、提示词边界、撤销与配额夹具；不使用未实现的"严格"标签。 |
+| 附加运行时/高级分析 | 可选后续 | 具体需求、支持契约、维护责任人与独立验证。 |
 
-Use owned synthetic HTTP/TLS services, controlled DNS and inert artifacts. Required
-fixtures include scope denials, explicit CIDRs, DNS changes, redirects, missing
-proxy variables, native transports, task credential forgery, cross-task versus
-same-task behavior, long-lived channels, timeout/cancel/delete/restart, failed
-cleanup retry, capture-off collection, spool loss/restart/deduplication, TLS
-compatibility, and the A→B investigation cases above. Preserve existing capture,
-rewrite, HAR, archive and governance behavior. Unsupported environments are
-reported separately; a failed promised property must not be relabeled a skip.
+请使用自有合成 HTTP/TLS 服务、受控 DNS 与惰性产物。必需的夹具包括范围拒绝、显式 CIDR、DNS 变化、重定向、
+缺失代理变量、原生命传输、任务凭据伪造、跨任务与同任务行为、长连通道、超时/取消/删除/重启、失败清理重试、
+关闭捕获时的采集、spool 丢失/重启/去重、TLS 兼容性，以及上述 A→B 调查场景。保留既有捕获、重写、HAR、归档与治理行为。
+不支持的环境单独报告；失败的承诺属性不得被重新标为跳过。
 
-Readiness requires measured functional/security acceptance and review. Passing
-automated checks does not complete an unmet product requirement. #596 remains
-Draft for its missing indirect-access investigation workflow; Docker execution
-itself is already implemented upstream.
+就绪要求可测量的功能/安全验收与审查。通过自动化检查并不能完成未满足的产品要求。#596 因其缺失的间接访问调查工作流
+仍为 Draft；Docker 执行本身已在上游实现。
 
-## Verification record and limits
+## 验证记录与限制
 
-The earlier cc01 Linux run for #596 head `203185f` passed 48 focused Docker/security
-tests and skipped 3 PostgreSQL-dependent tests in that focused invocation. It
-covered owned HTTP/TLS targets, curl/Python, task-proxy impersonation across an
-allowed CIDR, read-only public CA, private-key separation, collection and cleanup.
-Broad regression/race runs had the known root/local-executor
-`TestPrepareExecPrivilegeOwnsKeysAndConfigAsRoot` failure, independently reproduced
-on then-main `0f22112`. These are branch/host-specific results, not qualification
-of this newer main, all five platforms, every proposed budget or remote RCE effects.
+早先针对 #596 头 `203185f` 的 cc01 Linux 运行通过了 48 个聚焦的 Docker/安全测试，并在该聚焦调用中跳过了 3 个依赖 PostgreSQL 的测试。
+它覆盖自有 HTTP/TLS 目标、curl/Python、跨允许 CIDR 的任务代理冒用、只读公开 CA、私钥分离、采集与清理。
+宽泛的回归/竞态运行出现了已知的 root/本地执行器 `TestPrepareExecPrivilegeOwnsKeysAndConfigAsRoot` 失败，
+并已在当时的 main `0f22112` 上独立复现。这些是分支/宿主机特定结果，不是对本文较新 main、全部五个平台、
+每个拟议预算或远程 RCE 效果的验证。
 
-For this documentation revision, validate local/pinned source links, consistent
-status/defaults, Markdown and `git diff --check` on the designated Linux checkout,
-and run focused existing nonce/prompt-tail/sandbox regressions. Record actual
-commands, base/head and skips in the PR description. No runtime deployment or
-new containment qualification is performed merely by updating this document.
+对于本次文档修订，请在指定的 Linux 检出上校验本地/固定源码链接、状态/默认值一致性、Markdown 以及 `git diff --check`，
+并运行聚焦的既有 nonce/提示词尾部/沙箱回归。在 PR 描述中记录实际命令、base/head 与跳过项。
+仅更新本文档不会执行任何运行时部署或新的隔离验证。

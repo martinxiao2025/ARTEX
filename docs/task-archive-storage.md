@@ -1,19 +1,15 @@
-# Task archive storage
+# 任务归档存储
 
-Task archives use local disk by default. The optional S3-compatible backend moves
-cold task packages to object storage while retaining Archive, Restore and Delete.
-Active workspaces and PostgreSQL remain local. This is task cold storage, not a
-full-installation backup; a recovery plan must preserve the database, data
-directory, bucket objects, and the credentials or roles needed to read them.
+任务归档默认使用本地磁盘。可选的 S3 兼容后端会把冷任务包迁移到对象存储，同时保留归档、恢复与删除功能。
+活跃工作区与 PostgreSQL 仍留在本地。这是任务的冷存储，不是整机备份；
+恢复方案必须保住数据库、数据目录、桶内对象，以及读取它们所需的凭据或角色。
 
-## Configuration
+## 配置
 
-Use a private bucket and a separate prefix for each ARTEX installation. Configure
-the bucket's default encryption to match the selected mode below, and enforce
-that mode/key with a bucket policy. ARTEX does not provision or inspect bucket
-encryption settings.
+请使用私有桶，并为每个 ARTEX 安装使用独立前缀。把桶的默认加密设置为与下文所选模式一致，
+并用桶策略强制该模式/密钥。ARTEX 不创建、也不检查桶的加密设置。
 
-Set the following server environment and restart ARTEX:
+设置以下服务端环境变量并重启 ARTEX：
 
 ```dotenv
 ARTEX_ARCHIVE_STORAGE=s3
@@ -24,160 +20,118 @@ ARTEX_ARCHIVE_S3_PREFIX=artex/tasks
 ARTEX_ARCHIVE_S3_SSE=AES256
 ```
 
-With an EC2 instance role, ECS task role or other SDK-supported credential source,
-no archive-specific access keys are needed.
+使用 EC2 实例角色、ECS 任务角色或其他 SDK 支持的凭据来源时，无需归档专用的访问密钥。
 
-| Variable | Meaning |
+| 变量 | 含义 |
 | --- | --- |
-| `ARTEX_ARCHIVE_STORAGE` | `local` (default) or `s3`. |
-| `ARTEX_ARCHIVE_S3_ENDPOINT` | Required HTTPS origin, without bucket/path/query. Loopback HTTP is allowed for local tests. |
-| `ARTEX_ARCHIVE_S3_REGION` | Signing region; defaults to `us-east-1`. |
-| `ARTEX_ARCHIVE_S3_BUCKET` | Required bucket name. |
-| `ARTEX_ARCHIVE_S3_PREFIX` | Object prefix; defaults to `artex/tasks`. |
-| `ARTEX_ARCHIVE_S3_SSE` | `AES256` (default, SSE-S3) or `aws:kms` (SSE-KMS). There is no unencrypted mode. |
-| `ARTEX_ARCHIVE_S3_KMS_KEY_ID` | Optional full KMS key ARN (not an alias or bare key ID); valid only with `aws:kms`. Omit to use the provider's managed KMS key. |
-| `ARTEX_ARCHIVE_S3_ACCESS_KEY_ID` | Optional dedicated credential override; must be supplied with the secret key. |
-| `ARTEX_ARCHIVE_S3_SECRET_ACCESS_KEY` | Secret for the dedicated override. |
-| `ARTEX_ARCHIVE_S3_SESSION_TOKEN` | Optional session token for dedicated temporary credentials. |
-| `ARTEX_ARCHIVE_S3_PATH_STYLE` | `true` for path-style servers; otherwise virtual-hosted addressing is used. |
+| `ARTEX_ARCHIVE_STORAGE` | `local`（默认）或 `s3`。 |
+| `ARTEX_ARCHIVE_S3_ENDPOINT` | 必需的 HTTPS 源地址，不带桶/路径/查询串。本地测试允许回环 HTTP。 |
+| `ARTEX_ARCHIVE_S3_REGION` | 签名区域；默认 `us-east-1`。 |
+| `ARTEX_ARCHIVE_S3_BUCKET` | 必需的桶名。 |
+| `ARTEX_ARCHIVE_S3_PREFIX` | 对象前缀；默认 `artex/tasks`。 |
+| `ARTEX_ARCHIVE_S3_SSE` | `AES256`（默认，SSE-S3）或 `aws:kms`（SSE-KMS）。不存在未加密模式。 |
+| `ARTEX_ARCHIVE_S3_KMS_KEY_ID` | 可选的完整 KMS 密钥 ARN（不是别名或裸密钥 ID）；仅与 `aws:kms` 一起有效。省略则使用提供方托管的 KMS 密钥。 |
+| `ARTEX_ARCHIVE_S3_ACCESS_KEY_ID` | 可选的专用凭据覆盖；必须与密钥一起提供。 |
+| `ARTEX_ARCHIVE_S3_SECRET_ACCESS_KEY` | 专用覆盖的密钥。 |
+| `ARTEX_ARCHIVE_S3_SESSION_TOKEN` | 专用临时凭据的可选会话令牌。 |
+| `ARTEX_ARCHIVE_S3_PATH_STYLE` | 路径风格服务器设为 `true`；否则使用虚拟主机寻址。 |
 
-An invalid mode or partial credential override fails configuration instead of
-silently falling back to local storage or ambient credentials. Preserve the
-bucket, endpoint, prefix and read/delete access while remote archives remain.
-Older local archives remain usable; they are not uploaded automatically.
+模式无效或凭据覆盖不完整会导致配置失败，而不是静默回退到本地存储或环境凭据。
+远程归档存在期间，请保留桶、端点、前缀以及读取/删除访问权。
+较早的本地归档仍可用；它们不会被自动上传。
 
-## Encryption and permissions
+## 加密与权限
 
-Every single-object upload and multipart initiation explicitly requests the
-configured server-side encryption. Upload verification also requires HEAD to
-report the requested mode and a nonempty KMS key identifier for SSE-KMS. When a
-key ARN is configured, HEAD must return that exact ARN before ARTEX accepts
-the object. Size and full SHA-256 readback remain mandatory; encryption metadata
-does not replace content verification.
+每一次单对象上传与多段上传初始化都会显式请求已配置的服务端加密。上传校验还要求 HEAD
+报告所请求的模式，且 SSE-KMS 下报告非空的 KMS 密钥标识符。配置了密钥 ARN 时，HEAD 必须返回该确切 ARN，
+ARTEX 才会接受该对象。大小与完整 SHA-256 回读仍是强制项；加密元数据不能替代内容校验。
 
-For SSE-KMS, set both the bucket's default encryption and ARTEX to `aws:kms`;
-set `ARTEX_ARCHIVE_S3_KMS_KEY_ID` to the intended key when using a customer-managed
-key. An explicit `AES256` request takes precedence over a bucket's KMS default,
-so do not leave ARTEX on SSE-S3 when the bucket is intended to use KMS.
+对于 SSE-KMS，请把桶的默认加密与 ARTEX 都设为 `aws:kms`；使用客户托管密钥时，
+把 `ARTEX_ARCHIVE_S3_KMS_KEY_ID` 设为预期密钥。显式的 `AES256` 请求优先于桶的 KMS 默认值，
+因此当桶打算使用 KMS 时，不要让 ARTEX 停留在 SSE-S3。
 
-The principal needs object upload, read (HEAD and ranged GET), delete and
-multipart upload/abort permissions. For versioned buckets, grant
-`s3:DeleteObjectVersion` as well: failed verification deletes the version just
-uploaded, rather than creating a delete marker. KMS uploads/readback also need the applicable
-key-policy and IAM permissions for `kms:GenerateDataKey` and `kms:Decrypt`.
-Retain old KMS keys and decrypt permissions when changing the key or mode; restore
-does not require an older object to use the current upload policy.
+主体需要对象上传、读取（HEAD 与范围 GET）、删除以及多段上传/中止权限。对于启用版本控制的桶，
+还要授予 `s3:DeleteObjectVersion`：校验失败时删除刚上传的版本，而不是创建删除标记。KMS 上传/回读还需要
+适用的密钥策略与 IAM 权限（`kms:GenerateDataKey` 与 `kms:Decrypt`）。
+更换密钥或模式时，请保留旧 KMS 密钥与解密权限；恢复不要求旧对象符合当前上传策略。
 
-Compatible providers must support the requested SSE mode and its HEAD metadata,
-plus conditional ranged reads. A provider that ignores the encryption request
-or cannot confirm it is rejected; the original task is retained. Local source and
-temporary files keep their existing local-disk protection and restricted modes.
+兼容的提供方必须支持所请求的 SSE 模式及其 HEAD 元数据，以及条件范围读取。忽略加密请求或无法确认它的提供方
+会被拒绝；原任务被保留。本地源文件与临时文件保持现有的本地磁盘保护与受限权限。
 
-See the official [PutObject encryption and permission contract](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
-and [HEAD encryption response rules](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html).
+参见官方 [PutObject 加密与权限契约](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
+与 [HEAD 加密响应规则](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)。
 
-## Credential sources
+## 凭据来源
 
-Without the archive-specific override, ARTEX uses the AWS SDK default credential
-chain, including standard AWS environment variables, shared profiles, web
-identity, ECS task credentials and EC2 instance credentials through IMDS. Role
-credentials retain the SDK's automatic refresh behavior. A named shared profile
-can be selected with `AWS_PROFILE`.
+没有归档专用覆盖时，ARTEX 使用 AWS SDK 默认凭据链，包括标准 AWS 环境变量、共享配置档、Web
+身份、ECS 任务凭据以及通过 IMDS 的 EC2 实例凭据。角色凭据保留 SDK 的自动刷新行为。可用
+`AWS_PROFILE` 选择具名共享配置档。
 
-For an external S3-compatible provider, dedicated keys can be supplied through
-the archive-specific variables. Both key fields are required; a session token
-is supported for temporary credentials. This explicit override takes precedence
-over ambient AWS credentials. Operator-supplied temporary credentials must be
-rotated by the operator; they are not an IAM role provider.
+对于外部 S3 兼容提供方，可以通过归档专用变量提供专用密钥。两个密钥字段都必需；临时凭据支持会话令牌。
+该显式覆盖优先于环境中的 AWS 凭据。操作者提供的临时凭据必须由操作者轮换；它们不是 IAM 角色提供方。
 
-At server startup, the archive client captures its credential configuration before
-ARTEX removes archive-specific keys and supported ambient AWS credential variables
-from the process environment. Agent shells, tools and MCP stdio servers therefore
-do not inherit those values. Role providers retain the configuration needed for
-refresh. This environment cleanup does not restrict access to shared credential
-files, token files or instance metadata; those require their own access controls.
+服务端启动时，归档客户端会在 ARTEX 从进程环境中移除归档专用密钥与受支持的环境 AWS 凭据变量之前
+捕获其凭据配置。因此智能体 shell、工具与 MCP stdio 服务器不会继承这些值。
+角色提供方保留刷新所需的配置。该环境清理并不限制对共享凭据文件、令牌文件或实例元数据的访问；
+那些需要各自的访问控制。
 
-Both credential modes load shared AWS configuration, including `AWS_CA_BUNDLE`
-for private certificate authorities. HTTP redirects are rejected for all archive
-requests, including 307/308; configure the final endpoint directly.
+两种凭据模式都会加载共享 AWS 配置，包括用于私有证书颁发机构的 `AWS_CA_BUNDLE`。
+所有归档请求都拒绝 HTTP 重定向，包括 307/308；请直接配置最终端点。
 
-Keep secrets in a protected service environment file outside the repository and
-frontend. A systemd `EnvironmentFile=` can point to a root-owned mode-0600 file.
-See the [AWS SDK credential-chain documentation](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-gosdk.html).
+请把密钥放在仓库与前端之外的受保护服务环境文件中。systemd 的 `EnvironmentFile=` 可以指向
+root 拥有、权限 0600 的文件。参见 [AWS SDK 凭据链文档](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-gosdk.html)。
 
-## Lifecycle
+## 生命周期
 
-1. Pause or finish a task and use its **Archive** action.
-2. ARTEX stages the source files and builds a local `.tar.zst` package. Large
-   packages use multipart upload, initially 8 MiB parts with two upload workers;
-   the SDK increases the part size for exceptionally large seekable files.
-3. ARTEX confirms encryption metadata and reads the complete object back,
-   checking size and SHA-256. ETags and uploaded checksum metadata alone are
-   insufficient.
-4. **Only after verification and a successful PostgreSQL commit** does ARTEX
-   remove the local package and staged source files. The committed archive
-   location is an `s3://` URI; there is no schema or archive-format migration.
-5. **Restore** downloads and verifies before installing files and database rows.
-   The remote package is consumed only after restoration commits.
-6. **Delete** commits removal of the archive stub, then cleans up the object.
-   A durable journal retains failed cleanup work.
+1. 暂停或完成任务，并使用其 **Archive** 操作。
+2. ARTEX 暂存源文件并构建本地 `.tar.zst` 包。大型包使用多段上传，初始段大小 8 MiB、两个上传 worker；
+   SDK 会为特别大的可寻址文件增大段大小。
+3. ARTEX 确认加密元数据并完整回读对象，校验大小与 SHA-256。仅凭 ETag 与上传时的校验和元数据是不够的。
+4. **只有在校验通过且 PostgreSQL 提交成功之后**，ARTEX 才移除本地包与暂存的源文件。提交的归档位置是
+   `s3://` URI；没有 schema 或归档格式迁移。
+5. **Restore** 会先下载并校验，再安装文件与数据库行。远程包只有在恢复提交后才被消费。
+6. **Delete** 先提交归档存根的移除，然后清理对象。持久化日志保留失败的清理工作。
 
-The archive list identifies **Object storage** or **Local storage** only once a
-stored location exists; queued/uploading archives do not default to a local
-label. Upload/download verification phases remain visible. Reads use bounded
-8 MiB ranges pinned to the object's ETag. Each range has at most five HTTP
-attempts total, including transient service errors and interrupted bodies;
-SDK retries are disabled inside that loop. Each attempt has a two-minute limit
-and cancellation interrupts both requests and retry delays.
+归档列表只有在已存储位置存在之后才标识 **Object storage** 或 **Local storage**；
+排队中/上传中的归档不会默认标为本地标签。上传/下载的校验阶段仍然可见。读取使用绑定到对象 ETag 的、
+有界的 8 MiB 范围。每个范围最多共五次 HTTP 尝试，包括瞬时服务错误与中断的正文；
+在该循环内 SDK 重试被禁用。每次尝试上限两分钟，取消会中断请求与重试等待。
 
-## Interruption recovery
+## 中断恢复
 
-Source staging and restore journals live with task archives. Remote cleanup
-journals live under `data/archives/tasks/.remote`; they contain locations, not
-credentials. Keep this directory with PostgreSQL and the installation data.
+源暂存与恢复日志与任务归档放在一起。远程清理日志位于 `data/archives/tasks/.remote`；它们包含位置，
+不包含凭据。请把该目录与 PostgreSQL 及安装数据一起保留。
 
-| Interruption | Recovery |
+| 中断点 | 恢复方式 |
 | --- | --- |
-| During staging/compression, before an upload journal exists | Roll staged source files back. Remove any temporary package, including a partially written `.partial` file, only after rollback succeeds. Keep the staging journal if cleanup fails so recovery can retry. The task remains in PostgreSQL. |
-| After the upload journal, before successful verification | Roll source files back and clean up any uncommitted object/package. Failed cleanup retains its journal for retry. |
-| After verification, before the database commit | Treat the object as uncommitted: retain the original task and clean up the orphan object. Verification alone never authorizes local deletion. |
-| After the database commit, before package/staging cleanup | Keep the committed object and finish local cleanup. The persisted location and checksum establish commit, even if Restore or Delete has since been queued. |
-| Download/extraction before restored files are installed | Remove temporary extraction data; keep the remote object and archive stub for another attempt. |
-| Restored files installed, before database restoration commits | Roll back installed files using the restore journal. Retain the remote package. |
-| Database restoration committed, before remote cleanup | Recognize the already-restored task and finish cleanup without replaying database rows. |
-| Object consumed, before the restored archive stub is removed | Skip download/replay; repeat idempotent object deletion and remove the stub. |
-| Delete journal written, before database deletion commits | Keep the object while its archive stub exists. The queued Delete operation can retry. |
-| Database deletion committed, before object deletion succeeds | The durable outbox retains the URI and retries object deletion. |
-| An old failed upload survives a retry using local storage | Remove the abandoned remote object, but retain a local package referenced by the committed archive row. |
+| 暂存/压缩期间，在上传日志存在之前 | 回滚暂存的源文件。只有在回滚成功之后，才删除任何临时包（包括写了一半的 `.partial` 文件）。若清理失败，保留暂存日志以便恢复重试。任务仍留在 PostgreSQL 中。 |
+| 上传日志之后，校验成功之前 | 回滚源文件并清理任何未提交的对象/包。清理失败会保留其日志以便重试。 |
+| 校验之后，数据库提交之前 | 把该对象视为未提交：保留原任务并清理孤儿对象。仅凭校验从不授权删除本地文件。 |
+| 数据库提交之后，包/暂存清理之前 | 保留已提交对象并完成本地清理。持久化的位置与校验和即确立提交，即使之后已排队 Restore 或 Delete。 |
+| 下载/解压在恢复文件安装之前 | 移除临时解压数据；保留远程对象与归档存根以便再次尝试。 |
+| 恢复文件已安装，数据库恢复提交之前 | 使用恢复日志回滚已安装文件。保留远程包。 |
+| 数据库恢复已提交，远程清理之前 | 识别出任务已恢复，并在不重放数据库行的情况下完成清理。 |
+| 对象已消费，恢复后的归档存根移除之前 | 跳过下载/重放；重复幂等的对象删除并移除存根。 |
+| 删除日志已写入，数据库删除提交之前 | 在归档存根还存在时保留对象。排队中的 Delete 操作可以重试。 |
+| 数据库删除已提交，对象删除成功之前 | 持久化待办箱保留该 URI 并重试对象删除。 |
+| 一次旧的失败上传在改用本地存储重试后仍然存在 | 移除被放弃的远程对象，但保留已提交归档行所引用的本地包。 |
 
-The staging recovery rule also applies to local archives. Dedicated tests cover
-both storage modes with ready, restore-queued, delete-queued and uncommitted
-states. Additional PostgreSQL/HTTP-S3 tests reconstruct interrupted operations at
-14 persisted boundaries and repeat recovery to check idempotence.
+暂存恢复规则同样适用于本地归档。专用测试覆盖两种存储模式下的就绪、恢复已排队、删除已排队与未提交状态。
+额外的 PostgreSQL/HTTP-S3 测试在 14 个持久化边界重建被中断的操作，并重复恢复以检查幂等。
 
-Handled multipart-upload failures, including cancellation, trigger an abort with
-a separate 30-second cleanup context. A failed encryption/content verification
-similarly deletes the newly uploaded object (its exact version when available)
-while retaining the source. Cleanup failures are returned together with the
-original error. Abrupt process death may still leave unfinished multipart uploads
-or object versions; configure bucket lifecycle expiration for incomplete uploads
-and a version-retention policy. The URI-based recovery journal does not retain
-version IDs, so lifecycle policy remains necessary after a crash or failed
-version cleanup.
+已处理的多段上传失败（包括取消）会触发中止，并使用独立的 30 秒清理上下文。加密/内容校验失败同样会删除
+刚上传的对象（可用时为其确切版本）并保留源文件。清理失败会与原始错误一起返回。进程突然死亡仍可能留下
+未完成的多段上传或对象版本；请为未完成上传配置桶生命周期过期，并配置版本保留策略。
+基于 URI 的恢复日志不保留版本 ID，因此崩溃或版本清理失败之后，生命周期策略仍然必要。
 
-## Disk and transfer requirements
+## 磁盘与传输需求
 
-Archive creation still requires temporary local space for the compressed
-package. Restore requires space for the download and extracted files. Full
-upload readback and restores incur storage reads and applicable transfer charges.
-Failed remote cleanup does not prevent unrelated local archive jobs from being
-processed once the failed cleanup request returns.
+创建归档仍需要本地临时空间存放压缩包。恢复需要下载与解压文件的空间。完整的上传回读与恢复会产生存储读取
+以及适用的传输费用。远程清理失败不会阻止无关的本地归档作业在失败清理请求返回后被处理。
 
-## Optional connectivity check
+## 可选的连通性检查
 
-Run `go run ./cmd/artex-archive-check` with the archive environment to upload,
-verify, download and delete a small unique object. It performs real bucket
-operations but does not touch task data, and reports cleanup failures.
+在归档环境下运行 `go run ./cmd/artex-archive-check`，它会上传、校验、下载并删除一个小型唯一对象。
+它执行真实的桶操作，但不触碰任务数据，并会报告清理失败。
 
-Automated tests use HTTP fixtures for S3 and metadata credentials, plus isolated
-PostgreSQL. They do not establish compatibility with a live cloud bucket.
+自动化测试使用 S3 与元数据凭据的 HTTP 夹具，以及隔离的 PostgreSQL。它们并不确立与真实云桶的兼容性。

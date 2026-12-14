@@ -1,121 +1,107 @@
-# Capture-proxy rewrite rules
+# 捕获代理重写规则
 
-A rewrite rule matches a request or a response that goes through the capture proxy and describes
-how to change it: the method, the path and query, headers, the body, the status code.
+重写规则匹配经过捕获代理的请求或响应，并描述如何修改它：方法、路径与查询串、头部、正文、状态码。
 
-**Status: the capture proxy applies enabled rules to HTTP traffic (request and response phases),
-records what it did, tags bound evidence snapshots, supports per-replay rule opt-in, carries
-rewrite provenance in traffic archive v2, exposes rewrite counters and a rewritten filter/flag on
-`GET /api/traffic`, and shows the filter and badge on the Traffic page.** Not yet in this change:
-the rule-management web UI. See [Application in the capture proxy](#application-in-the-capture-proxy)
-for what is covered and what is not.
+**状态：捕获代理已对 HTTP 流量（请求与响应阶段）应用启用的规则，记录其执行情况，标记绑定的证据快照，
+支持逐次重放规则可选开启，在流量归档 v2 中携带重写来源信息，暴露重写计数器以及 `GET /api/traffic` 上的
+重写过滤器/标记，并在流量页展示该过滤器与徽章。** 本次变更尚未包含：规则管理的 Web 界面。
+覆盖与未覆盖范围见[捕获代理中的应用](#application-in-the-capture-proxy)。
 
-Rules are a convenience for the operator, not a security control: a rule that fails leaves the
-message unchanged (fail open).
+规则是为运维人员提供便利，不是安全控制：失败的规则会原样放行消息（fail open）。
 
-## Rule
+## 规则
 
-| Field | Meaning |
+| 字段 | 含义 |
 |---|---|
-| `name` | Required. |
-| `enabled` | A rule is created disabled, whatever the request says. Enable it with the toggle or an update. |
-| `phase` | `request` or `response`. |
-| `priority` | Rules run by priority ascending, then id ascending: the highest priority runs last and wins. Each rule sees the output of the previous one. |
-| `matchers` | Object, see below. |
-| `actions` | Array, at least one, see below. |
-| `note` | Free text. |
+| `name` | 必填。 |
+| `enabled` | 无论请求如何声明，规则创建时都是禁用状态。用开关或更新来启用。 |
+| `phase` | `request` 或 `response`。 |
+| `priority` | 规则按优先级升序、然后按 id 升序执行：优先级最高者最后运行并胜出。每条规则看到前一条的输出。 |
+| `matchers` | 对象，见下。 |
+| `actions` | 数组，至少一项，见下。 |
+| `note` | 自由文本。 |
 
-### Matchers
+### 匹配器
 
-All matchers of a rule must hold. An absent matcher is true.
+规则的所有匹配器都必须成立。缺失的匹配器视为真。
 
-| Matcher | Phase | Meaning |
+| 匹配器 | 阶段 | 含义 |
 |---|---|---|
-| `methods` | both | List of methods, case-insensitive. |
-| `host` | both | Host name without port, case-insensitive: an exact name, or a suffix glob `*.example.com` (which does not match `example.com`). No other wildcard. |
-| `url_regex` | both | Applied to the path and query. |
-| `headers` | both | List of `{name, value_regex}` on the request headers. The name is case-insensitive; an empty `value_regex` tests presence. |
-| `body_regex` | both | Applied to the request body. |
-| `status` | response | List of codes (`404`) or classes (`4xx`), any of. |
-| `resp_headers` | response | Like `headers`, on the response. |
-| `resp_body_regex` | response | Applied to the response body. |
+| `methods` | 两者 | 方法列表，不区分大小写。 |
+| `host` | 两者 | 不带端口的主机名，不区分大小写：精确名称，或后缀通配 `*.example.com`（不匹配 `example.com`）。不支持其他通配。 |
+| `url_regex` | 两者 | 应用于路径与查询串。 |
+| `headers` | 两者 | 请求头上的 `{name, value_regex}` 列表。名称不区分大小写；`value_regex` 为空表示检测是否存在。 |
+| `body_regex` | 两者 | 应用于请求正文。 |
+| `status` | 响应 | 状态码列表（`404`）或类别（`4xx`），任一命中。 |
+| `resp_headers` | 响应 | 类似 `headers`，作用于响应。 |
+| `resp_body_regex` | 响应 | 应用于响应正文。 |
 
-In the response phase, the request matchers see the request as it was sent to the target, that is,
-after the request-phase rules.
+在响应阶段，请求匹配器看到的是发送给目标时的请求，即经过请求阶段规则之后的请求。
 
-Regular expressions use Go's `regexp` syntax (RE2).
+正则表达式使用 Go 的 `regexp` 语法（RE2）。
 
-### Actions
+### 动作
 
-| Action | Phase | Fields | Effect |
+| 动作 | 阶段 | 字段 | 效果 |
 |---|---|---|---|
-| `set_method` | request | `value` | Replaces the method. `CONNECT` is refused. |
-| `set_path_query` | request | `value` | Replaces the path and query. Must start with `/`. |
-| `replace_url` | request | `regex`, `value` | Regex replacement on the path and query only. |
-| `delete_header` | both | `name` | Removes every value of the header. |
-| `set_header` | both | `name`, `value` | Replaces every value of the header with one. |
-| `replace_header` | both | `name`, `regex`, `value` | Regex replacement on each value. |
-| `set_body` | both | `value` | Replaces the body. |
-| `replace_body` | both | `regex`, `value` | Regex replacement on the body. |
-| `set_status` | response | `value` | Replaces the status code: 200 to 599, except 204 and 304. |
+| `set_method` | 请求 | `value` | 替换方法。拒绝 `CONNECT`。 |
+| `set_path_query` | 请求 | `value` | 替换路径与查询串。必须以 `/` 开头。 |
+| `replace_url` | 请求 | `regex`、`value` | 仅对路径与查询串做正则替换。 |
+| `delete_header` | 两者 | `name` | 移除该头部的所有值。 |
+| `set_header` | 两者 | `name`、`value` | 用一个值替换该头部的所有值。 |
+| `replace_header` | 两者 | `name`、`regex`、`value` | 对每个值做正则替换。 |
+| `set_body` | 两者 | `value` | 替换正文。 |
+| `replace_body` | 两者 | `regex`、`value` | 对正文做正则替换。 |
+| `set_status` | 响应 | `value` | 替换状态码：200 至 599，排除 204 与 304。 |
 
-In a replacement, `value` is a template: `$1` or `${name}` insert a capture group.
+替换中 `value` 是模板：`$1` 或 `${name}` 插入捕获组。
 
-Within a rule, actions run in a fixed order whatever the order they are listed in: method and URL,
-`delete_header`, `set_header` and `replace_header` (in listed order), body, status. A rule is
-atomic: if one action fails, none of the rule's actions applies.
+在一条规则内，无论列出顺序如何，动作按固定顺序执行：方法与 URL、`delete_header`、`set_header` 与 `replace_header`
+（按列出顺序）、正文、状态码。规则是原子的：某个动作失败时，该规则的所有动作都不生效。
 
-A rule can never change the scheme, the host or the port. These header targets are refused: `Host`,
-`Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`, `Trailer`, `Expect`,
-`Upgrade` and every `Proxy-*` header. A header value cannot contain a line break or a NUL byte.
+规则永远不能改变协议、主机或端口。以下头部目标被拒绝：`Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、
+`Keep-Alive`、`TE`、`Trailer`、`Expect`、`Upgrade` 以及所有 `Proxy-*` 头部。头部值不能包含换行或 NUL 字节。
 
-A rule that reads or rewrites a body is skipped whole, its header, URL and status actions included,
-when that body is binary, larger than 1 MiB, compressed (`Content-Encoding` other than `identity`),
-streamed, or absent by protocol (response to `HEAD`, status 1xx, 204 or 304).
+当正文为二进制、大于 1 MiB、被压缩（`Content-Encoding` 不是 `identity`）、流式，或按协议不存在
+（对 `HEAD` 的响应、状态 1xx、204 或 304）时，读取或重写正文的规则会被整条跳过，包括其头部、URL 与状态动作。
 
-### Sensitive actions
+### 敏感动作
 
-An action marked `"sensitive": true` keeps its `value` out of every API response. A read returns
-the action without `value` and with `"value_set": true`.
+标记 `"sensitive": true` 的动作不会在任何 API 响应中返回其 `value`。读取时返回不带 `value`、但带 `"value_set": true` 的动作。
 
-On update, a sensitive action sent without `value` keeps the stored value, provided the stored
-rule has exactly one sensitive action with the same type, header name (case-insensitive) and
-`regex`, whatever its position: actions can be reordered without sending their values. When the
-stored rule has no such action, or several (same type, same name, same `regex`), the update is
-refused with HTTP 400 and the value must be sent again. An explicit `"value": ""` is a value.
+更新时，不带 `value` 提交的敏感动作会保留已存储的值，前提是已存储规则中恰好有一个敏感动作具有相同类型、
+相同头部名（不区分大小写）与相同 `regex`，无论其位置如何：这样可以在不发送值的情况下重排动作。当已存储规则
+没有这样的动作，或有多个（同类型、同名、同 `regex`），更新会以 HTTP 400 拒绝，且必须重新发送该值。显式 `"value": ""` 也是一个值。
 
-A stored sensitive value is not written to a new destination. When an update keeps at least one
-stored value, the `host` matcher must stay the same (compared case-insensitively); otherwise the
-update is refused with HTTP 400 and the value must be sent again or cleared. The `url_regex`
-matcher is not part of this comparison, an accepted limit: a kept value follows a rule whose
-`url_regex` changes on the same host.
+已存储的敏感值不会被写入新的目标。当更新保留至少一个已存储值时，`host` 匹配器必须保持不变（按不区分大小写比较）；
+否则更新以 HTTP 400 拒绝，必须重新发送或清空该值。`url_regex` 匹配器不参与该比较，这是已知接受的限制：
+保留的值会跟随同一主机上 `url_regex` 已改变的规则。
 
-The flag covers the action's value only. Matchers are not masked. A value an action places in the
-URL, marked sensitive or not, is sent to the target as part of the URL.
+该标记只覆盖动作的值。匹配器不被遮蔽。动作放入 URL 的值，无论是否标记敏感，都会作为 URL 的一部分发送给目标。
 
-## Limits
+## 限制
 
-| Limit | Value |
+| 限制 | 值 |
 |---|---|
-| Rules | 100, of which 50 enabled |
-| Regular expression | 1 KiB |
-| Value or replacement template | 1 MiB |
+| 规则数 | 100 条，其中 50 条启用 |
+| 正则表达式 | 1 KiB |
+| 值或替换模板 | 1 MiB |
 
-A request over a limit is refused with HTTP 400.
+超过限制的请求以 HTTP 400 拒绝。
 
 ## API
 
-All routes require the administrator token, like the rest of `/api`.
+所有路由都需要管理员令牌，与 `/api` 其余部分一致。
 
-| Route | Effect |
+| 路由 | 效果 |
 |---|---|
-| `GET /api/traffic/rewrite-rules` | `{"rules": [...]}` in execution order. |
-| `POST /api/traffic/rewrite-rules` | Creates a rule (disabled). |
-| `PUT /api/traffic/rewrite-rules/{id}` | Replaces a rule. |
-| `DELETE /api/traffic/rewrite-rules/{id}` | Deletes a rule. |
-| `POST /api/traffic/rewrite-rules/{id}/toggle` | Body `{"enabled": true}`. |
+| `GET /api/traffic/rewrite-rules` | 按执行顺序返回 `{"rules": [...]}`。 |
+| `POST /api/traffic/rewrite-rules` | 创建规则（禁用）。 |
+| `PUT /api/traffic/rewrite-rules/{id}` | 替换规则。 |
+| `DELETE /api/traffic/rewrite-rules/{id}` | 删除规则。 |
+| `POST /api/traffic/rewrite-rules/{id}/toggle` | 请求体 `{"enabled": true}`。 |
 
-A rule the validation refuses, or a limit reached, answers 400; an unknown id answers 404.
+校验拒绝的规则或达到限制返回 400；未知 id 返回 404。
 
 ```json
 {
@@ -131,130 +117,110 @@ A rule the validation refuses, or a limit reached, answers 400; an unknown id an
 }
 ```
 
-A rule in a response also carries `load_error` when it is enabled but left out of the running
-snapshot (for example a rule saved by an older version that the current validation refuses), and
-`last_error` (`class`, `at`, `count`) for its most recent run-time error. `last_error` is kept in
-memory and lost at restart.
+响应中的规则在已启用但未进入运行快照时（例如由旧版本保存、当前校验会拒绝的规则）还会携带 `load_error`，
+并携带其最近一次运行错误的 `last_error`（`class`、`at`、`count`）。`last_error` 保存在内存中，重启即丢失。
 
-Rules are never exposed as an agent tool.
+规则从不作为智能体工具暴露。
 
-## Storage
+## 存储
 
-Rules live in the PostgreSQL table `traffic_rewrite_rules` (migration
-`0005_traffic_rewrite_rules.sql`). They are global configuration and are not part of a task
-archive. The `matchers` and `actions` columns are encrypted at rest with the instance secret key,
-like the other stored secrets: a database backup without `keys/secret.key` (or `ARTEX_SECRET_KEY`)
-cannot restore them, and ARTEX refuses to start under a key that cannot open them.
+规则存放在 PostgreSQL 表 `traffic_rewrite_rules`（迁移 `0005_traffic_rewrite_rules.sql`）中。它们是全局配置，
+不属于任务归档。`matchers` 与 `actions` 列使用实例密钥静态加密，与其他已存储密钥一致：没有 `keys/secret.key`
+（或 `ARTEX_SECRET_KEY`）的数据库备份无法恢复它们，且 ARTEX 在无法用该密钥打开时会拒绝启动。
 
-The server compiles the enabled rules into an immutable snapshot at startup and after every rule
-change, and hands it to the proxy without a restart.
+服务端在启动时以及每次规则变更后把启用的规则编译为不可变快照，无需重启即可交给代理。
 
-## Application in the capture proxy
+<a id="application-in-the-capture-proxy"></a>
 
-The proxy applies the snapshot to each exchange in two phases. The request phase runs before the
-request is sent to the target; the response phase runs before the response is returned to the
-client. Each rule sees the output of the previous one. Only rules whose phase matches the step
-are run, and a rule that fails leaves the message as it was (fail open).
+## 捕获代理中的应用
 
-### What is recorded
+代理分两个阶段对每次交换应用快照。请求阶段在请求发送给目标之前运行；响应阶段在响应返回给客户端之前运行。
+每条规则看到前一条的输出。只运行阶段与当前步骤匹配的规则，失败的规则原样保留消息（fail open）。
 
-For a rewritten exchange, the record keeps the request as the client sent it and the response as
-the target sent it. The rewritten values are not stored as the exchange's original data.
+### 记录内容
 
-- Each action that ran (applied, skipped or failed) is written in the SQLite table
-  `exchange_rewrites`, in the same transaction as the exchange itself, with the rule id, a copy of
-  the rule as it was applied, the action, the outcome and the reason.
-- The before value is kept as its SHA-256. The after value is kept as the value itself, inline or
-  in the blob store when it is large, with its SHA-256. A sensitive action stores neither value nor
-  plain hash: its after value is not stored, and the hashes it leaves are a keyed HMAC when a key is
-  available (empty otherwise). The same HMAC applies to later actions on a field a sensitive action
-  wrote.
-- `traffic_get` shows a `=== REWRITTEN ===` line naming the rule ids when the exchange was changed.
-  The line says that the shown values are the originals.
-- `traffic_search` searches only the original values. It never finds a value that a rule wrote.
+对于被重写的交换，记录保留客户端发出的请求与目标返回的响应。重写后的值不会作为该交换的原始数据存储。
 
-Reasons a rule is not applied are recorded in the trace, for example `not rewritten: binary`,
-`not rewritten: stream`, or `not rewritten: snapshot capacity`.
+- 每个执行过的动作（已应用、已跳过或失败）都写入 SQLite 表 `exchange_rewrites`，与交换本身在同一事务中，
+  包含规则 id、应用时的规则副本、动作、结果与原因。
+- 变更前的值以其 SHA-256 保存。变更后的值以值本身保存（较小时内联，较大时放入 blob 存储），并附其 SHA-256。
+  敏感动作既不存值也不存明文哈希：其后值不存储，留下的哈希在有密钥时是键控 HMAC（否则为空）。
+  该 HMAC 同样适用于后续对敏感动作所写字段的动作。
+- 交换被改动时，`traffic_get` 会显示一行 `=== REWRITTEN ===` 并列出规则 id。该行说明显示的值是原始值。
+- `traffic_search` 只搜索原始值。它永远找不到规则写入的值。
 
-### Streams: SSE and WebSocket
+规则未被应用的原因会记入追踪，例如 `not rewritten: binary`、`not rewritten: stream` 或 `not rewritten: snapshot capacity`。
 
-- **SSE** (`text/event-stream`): status and headers are rewritten at the start of the stream
-  (SSEStart), since they are sent once. Later event frames pass unchanged.
-- **WebSocket**: not rewritten. The capture library calls its start hook after the upgrade is
-  already done, and it short-circuits the upgrade before the request and response hooks run, so
-  the handshake status and headers cannot be changed. Frames pass unchanged. The exchange is
-  traced `not rewritten: stream`.
+### 流：SSE 与 WebSocket
 
-### Large responses
+- **SSE**（`text/event-stream`）：状态与头部在流开始时（SSEStart）被重写，因为它们只发送一次。后续事件帧原样通过。
+- **WebSocket**：不重写。捕获库在升级已完成之后才调用其 start 钩子，且在请求与响应钩子运行之前就短路了升级，
+  因此握手状态与头部无法修改。帧原样通过。该交换被追踪为 `not rewritten: stream`。
 
-go-mitmproxy does not call the response hook for a body of 5 MiB or more (its `StreamLargeBodies`
-default). Such a response is forwarded to the client unchanged and is not recorded in full, and no
-response rule runs on it.
+### 大响应
 
-### Snapshot limits
+go-mitmproxy 对 5 MiB 及以上的正文不会调用响应钩子（其 `StreamLargeBodies` 默认值）。这类响应原样转发给客户端，
+不会被完整记录，也不会对其运行任何响应规则。
 
-Each exchange with a rewrite trace (at least one rule matched and produced a line: applied, skipped or failed) keeps an original copy in memory until it finishes. Limits:
+### 快照限制
 
-| Limit | Value |
+每个带重写追踪的交换（至少有一条规则匹配并产生了一行：已应用、已跳过或失败）会在内存中保留原始副本直到结束。限制：
+
+| 限制 | 值 |
 |---|---|
-| Entries holding an original request | 1024 |
-| Bytes held by those entries | 64 MiB |
-| Tombstones (slots whose data was released) | 4096 |
-| Time after which the slot of a live flow may be turned into a tombstone (see below) | 15 minutes |
+| 持有原始请求的条目 | 1024 |
+| 这些条目占用的字节 | 64 MiB |
+| 墓碑（数据已释放的槽位） | 4096 |
+| 活跃流槽位可被转为墓碑的时间（见下） | 15 分钟 |
 
-When there is no room, the request is not rewritten. The exchange is traced `not rewritten: snapshot capacity` when a tombstone slot is free; when the tombstone table is full, the request is refused with no trace line at all (the refusal is counted and logged, at most once a minute).
-The slot of a finished flow is swept when its connection closes (at most once per second) and at
-least once a minute while slots exist. The 15-minute TTL never deletes a live flow's slot: past it,
-the slot may be converted into a tombstone if a new reservation needs the room.
+没有空间时，请求不会被重写。若有空闲墓碑槽位，交换被追踪为 `not rewritten: snapshot capacity`；
+当墓碑表已满时，请求被拒绝且完全没有追踪行（该拒绝会被计数并记录日志，每分钟最多一次）。
+已结束流的槽位在其连接关闭时清扫（每秒最多一次），在有槽位存在时至少每分钟一次。15 分钟 TTL 绝不删除活跃流的槽位：
+超过之后，若新预订需要空间，该槽位可被转换为墓碑。
 
-### Replay
+<a id="replay"></a>
 
-`POST /api/traffic/replay` sends the edited request through the recording proxy so the exchange is
-captured in Traffic, but **bypasses capture rewrite rules by default** (`apply_rules: false`). To
-run enabled capture rules against a replay and trace them like captured traffic, opt in with
-`"apply_rules": true` (or check **Apply capture rewrite rules** in the Replay panel).
+### 重放
 
-When `apply_rules` is false, `traffic.Replay` registers a single-use random 32-byte hex nonce in an
-in-memory registry, attaches the internal header `X-ARTEX-Replay-Nonce: <nonce>`, and removes the
-nonce when the call returns. The capture proxy strips `X-ARTEX-Replay-Nonce` unconditionally in the
-request hook so the target never sees it; only a value matching a registered nonce bypasses both
-request and response rule phases, while any forged header is stripped and ignored.
+`POST /api/traffic/replay` 通过录制代理发送编辑后的请求，使该交换被捕获到流量中，但**默认绕过捕获重写规则**
+（`apply_rules: false`）。要对重放运行已启用的捕获规则并像捕获流量那样追踪它们，请用 `"apply_rules": true` 选择性开启
+（或在重放面板中勾选 **Apply capture rewrite rules**）。
 
-### Stats
+当 `apply_rules` 为 false 时，`traffic.Replay` 会在内存注册表中注册一个一次性随机 32 字节十六进制 nonce，
+附加内部头部 `X-ARTEX-Replay-Nonce: <nonce>`，并在调用返回时移除该 nonce。捕获代理在请求钩子中无条件剥离
+`X-ARTEX-Replay-Nonce`，因此目标永远看不到它；只有与已注册 nonce 匹配的值才会同时绕过请求与响应规则阶段，
+任何伪造的头部都会被剥离并忽略。
 
-`GET /api/traffic` includes a `rewrite` object exposing the proxy's `RewriteStats` counters since
-start: `large_responses`, `capacity_refusals`, `tombstone_drops`, `conversions`, and `sweeps`.
+### 统计
 
-### Traffic list
+`GET /api/traffic` 包含一个 `rewrite` 对象，暴露代理自启动以来的 `RewriteStats` 计数器：
+`large_responses`、`capacity_refusals`、`tombstone_drops`、`conversions` 与 `sweeps`。
 
-Each exchange returned by `GET /api/traffic` carries `"rewritten": true|false`, computed with an
-`EXISTS` check against `exchange_rewrites` for rows with `outcome = 'applied'` (skipped or failed
-rules do not mark an exchange as rewritten).
+### 流量列表
 
-`GET /api/traffic` accepts an optional `rewritten` query parameter:
+`GET /api/traffic` 返回的每个交换都携带 `"rewritten": true|false`，通过对 `exchange_rewrites` 中
+`outcome = 'applied'` 的行做 `EXISTS` 检查计算（被跳过或失败的规则不会把交换标记为重写）。
 
-- `all` (default when omitted or unrecognized): returns all exchanges.
-- `rewritten` (alias `true`): returns only exchanges with at least one applied rewrite row.
-- `original` (alias `false`): returns only exchanges with no applied rewrite row.
+`GET /api/traffic` 接受可选的 `rewritten` 查询参数：
 
-The filter combines with `host`, `method`, `path`, `status`, `q`, `body`, `resp_min`, and
-`resp_max` using `AND`, and `total` and pagination reflect the filtered set. The Traffic page shows
-the filter next to the existing filters and renders a `Rewritten` badge on rewritten rows.
+- `all`（省略或无法识别时的默认值）：返回所有交换。
+- `rewritten`（别名 `true`）：只返回至少有一行已应用重写的交换。
+- `original`（别名 `false`）：只返回没有已应用重写行的交换。
 
-### Task archives (v2)
+该过滤器与 `host`、`method`、`path`、`status`、`q`、`body`、`resp_min` 与 `resp_max` 以 `AND` 组合，
+`total` 与分页反映过滤后的集合。流量页在既有过滤器旁展示该过滤器，并在被重写的行上渲染 `Rewritten` 徽章。
 
-Task archives export captured traffic into `traffic/traffic.json` using **format version 2**:
+### 任务归档（v2）
 
-- Each `ArchiveExchange` carries optional `rewritten` (`bool`) and `rewrite_rule_ids` (`[]int64`),
-  matching `RewriteInfo` (applied rows only, sorted ascending, distinct). Exchanges with no applied
-  rewrite omit both fields.
-- Output stays deterministic: exchanges are ordered by `(ts, id)`, `rewrite_rule_ids` are sorted
-  and distinct, and `blobs` are sorted so re-exporting the same data produces a byte-identical
-  `traffic.json`.
-- `ImportArchive` accepts versions 1 and 2 and refuses any other version. Version 1 entries import
-  as unrewritten with no rule IDs. Version 2 entries marked `rewritten: true` reconstruct minimal
-  applied rows in `exchange_rewrites` (`phase = 'archived'`, `outcome = 'applied'`,
-  `reason = 'archived'`, `rule_snapshot = NULL`) for each distinct rule ID (or a single `NULL`
-  `rule_id` row when `rewrite_rule_ids` is empty), preserving `RewriteInfo`, `traffic_get`'s
-  `=== REWRITTEN ===` header, evidence-binding provenance, and the traffic list filter without
-  fabricating a rule snapshot or request/response phase. Existing hot rows always win on import.
+任务归档把捕获的流量导出到 `traffic/traffic.json`，使用**格式版本 2**：
+
+- 每个 `ArchiveExchange` 携带可选的 `rewritten`（`bool`）与 `rewrite_rule_ids`（`[]int64`），与 `RewriteInfo` 一致
+  （仅已应用行，升序排序、去重）。没有已应用重写的交换省略这两个字段。
+- 输出保持确定性：交换按 `(ts, id)` 排序，`rewrite_rule_ids` 排序且去重，`blobs` 也排序，使同一数据的重复导出产生
+  逐字节相同的 `traffic.json`。
+- `ImportArchive` 接受版本 1 与 2，拒绝其他版本。版本 1 条目以未重写、无规则 ID 的方式导入。
+  标记 `rewritten: true` 的版本 2 条目会为每个不同的规则 ID 在 `exchange_rewrites` 中重建最小的已应用行
+  （`phase = 'archived'`、`outcome = 'applied'`、`reason = 'archived'`、`rule_snapshot = NULL`），
+  （当 `rewrite_rule_ids` 为空时则重建一行 `rule_id` 为 `NULL` 的记录），从而在不伪造规则快照或请求/响应阶段的前提下，
+  保留 `RewriteInfo`、`traffic_get` 的 `=== REWRITTEN ===` 头部、证据绑定来源信息与流量列表过滤器。
+  导入时已存在的热数据行始终优先。

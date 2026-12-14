@@ -1,106 +1,68 @@
-# Dreamer: background consolidation with candidate write-back
+# Dreamer：带候选回写的后台整合
 
-Depends on the candidate storage/API/display in #1255. A separate UI change adds
-the per-task switch. This layer is off by default and exposes authenticated
-`GET`/`PUT /api/tasks/{id}/dreamer/settings`. GET returns a decimal string
-revision. PUT requires the revision read by the client, for example
-`{"enabled":true,"revision":"0"}`. A conflicting change returns HTTP 409.
-A retry that already matches the saved setting leaves it unchanged.
+依赖 #1255 中的候选存储/API/展示。另有一处界面改动添加按任务的开关。本层默认关闭，暴露需鉴权的
+`GET`/`PUT /api/tasks/{id}/dreamer/settings`。GET 返回十进制字符串形式的修订号。PUT 需要客户端
+读到的修订号，例如 `{"enabled":true,"revision":"0"}`。冲突的变更返回 HTTP 409。
+若重试时已与已保存设置一致，则保持不变。
 
-The service reads existing task records and writes `task_dreamer_batches`, its
-own processed-record and usage rows, and — for each candidate of a newly
-stored batch — one write-back node in the task's exploration graph. Candidate
-batches are for review and stay out of planner context and task-tool input.
-The model request has no tools. Dreamer automatically adds unverified facts
-or open intents to the task without per-candidate approval. These can affect
-later steps. Disabling Dreamer stops new additions and leaves existing
-candidates, facts and intents in place.
+该服务读取已有任务记录，写入 `task_dreamer_batches`、它自己的已处理记录与用量行，并为新存储批次的
+每个候选在任务的探索图中写入一个回写节点。候选批次用于审阅，不进入规划器上下文，也不作为任务工具的输入。
+模型请求不带工具。Dreamer 会自动向任务添加未验证的事实或开放意图，无需逐候选批准。这些内容会影响后续步骤。
+关闭 Dreamer 会停止新的添加，并保留已有的候选、事实与意图。
 
-## Processing and limits
+## 处理与限制
 
-- One sequential worker per server, checking once a minute. Only started, running,
-  unpaused, unqueued tasks qualify; settling/deleting tasks do not qualify.
-- A PostgreSQL lease prevents two servers from processing the same task together.
-  Each task waits at least five minutes between attempts, with at most 48 attempts
-  per database day. Restarting or toggling the switch does not reset this budget.
-- A pass reads up to 20 unprocessed eligible activity records, plus up to four
-  recent facts. Source reads and excerpts are bounded. Thinking/usage records and
-  Dreamer output are excluded before window selection and budget charging.
-  Processed IDs are retained so a lower ID committed late is still read. This is incremental coverage, not a guarantee that
-  all historical records have already been processed.
-- Stored task credentials and common credential patterns are removed before the
-  model sees data. Excerpts use the existing safe-text projection, including code
-  omission. Fact confidence, source and provenance qualifiers remain separate
-  from the truncated summary. A credential-read failure makes the pass fail closed.
-- Use the current stored task profile, or the stored global profile when the
-  task has none. Environment-only model configuration is not used by this prototype. The guarded model client retains the existing destination policy.
-  There is no automatic model failover, task pause or task-budget mutation.
-- One completion per pass without provider retries, a two-minute deadline and a 4096-token output request.
-  Usage, including rejected completions, is recorded in the separate Dreamer
-  ledger. Operator/model failures leave records unconsumed and existing candidates intact.
+- 每个服务一个串行 worker，每分钟检查一次。只有已启动、运行中、未暂停、未排队中的任务符合条件；正在收尾/删除的任务不符合。
+- PostgreSQL 租约防止两个服务同时处理同一任务。每个任务两次尝试之间至少等待五分钟，每个数据库日最多尝试 48 次。重启或切换开关都不会重置该预算。
+- 一次处理最多读取 20 条未处理的合格活动记录，外加最多四条近期事实。来源读取与摘录都有上限。思考/用量记录以及 Dreamer 输出在窗口选择和预算计费之前就被排除。已处理的 ID 会被保留，因此晚提交的较小 ID 仍会被读取。这是增量覆盖，并不保证所有历史记录都已处理。
+- 模型看到数据之前，会移除已存的任务凭据与常见凭据模式。摘录使用现有的安全文本投影，包括省略代码。事实的置信度、来源与出处限定词与截断摘要分开保留。凭据读取失败会使该次处理 fail-closed。
+- 使用当前已存的任务配置档；任务没有时使用已存的全局配置档。仅通过环境变量进行的模型配置不被本原型使用。受保护的模型客户端保留现有的目的地策略。
+  没有自动模型失败转移，也不修改任务暂停状态或任务预算。
+- 每次处理只发起一次补全，不做供应商重试，两分钟截止时间，输出请求 4096 token。
+  用量（包括被拒绝的补全）记录在独立的 Dreamer 台账中。操作者/模型故障会保留记录未消费，并保持已有候选不变。
 
-## Cancellation and publication
+## 取消与发布
 
-The pass inherits the existing task execution context solely for cancellation;
-it does not start task execution. Pausing/stopping a task or shutting down the
-server cancels it. Disabling Dreamer invalidates its lease generation. Changes to
-the selected model are checked during the call and before publication.
+该次处理只为取消目的继承现有的任务执行上下文；它并不启动任务执行。暂停/停止任务或关闭服务都会取消它。
+关闭 Dreamer 会使其租约代次失效。所选模型的变更会在调用过程中和发布之前检查。
 
-The final transaction locks the task and Dreamer state, verifies the live lease,
-enabled generation and task status, locks and rechecks the selected model profile, then stores the candidate batch,
-promotes each of its candidates into the task graph and marks its input records consumed together. A stale/late response cannot overwrite newer data or skip
-history. Failed passes retry on the normal cadence, subject to the daily limit.
+最终事务会锁定任务与 Dreamer 状态、校验活跃租约、启用代次与任务状态，锁定并重新核对所选模型配置档，
+然后存储候选批次，把其中每个候选提升进任务图，并同时把其输入记录标记为已消费。过期/迟到的响应无法覆盖
+较新的数据，也无法跳过历史。失败的处理按正常节奏重试，受每日上限约束。
 
-The source snapshots remain display artifacts even if original records are later
-edited or deleted. The first stored result for an input hash remains immutable.
+源快照即使原始记录后来被编辑或删除，也仍是展示用产物。某个输入哈希的首个存储结果保持不变。
 
-## Archive and restore
+## 归档与恢复
 
-The archive includes settings, token counts, processed activity IDs and
-candidate batches. Restore rejects incomplete groups and accepts legacy
-archives that predate these tables. Active leases stay out of the package.
-Usage received after compaction is stored in the archive metadata and
-added to the saved counts on restore. An uncertain commit cannot be charged
-again through this path.
+归档包含设置、token 计数、已处理活动 ID 与候选批次。恢复会拒绝不完整的组，并接受早于这些表的旧格式归档。
+活跃租约不进入包内。压缩之后收到的用量存储在归档元数据中，并在恢复时加到已保存的计数上。
+不确定的提交无法通过这条路径再次计费。
 
-## Candidate write-back
+## 候选回写
 
-Each candidate of a newly stored batch is promoted into the task's exploration
-graph in the same publication transaction. The choice is made when the lead is
-produced, from the candidate's own kind:
+新存储批次的每个候选都会在同一个发布事务中被提升进任务的探索图。这一选择在生成该线索时，依据候选自身的类型决定：
 
-| Candidate kind | Write-back |
+| 候选类型 | 回写 |
 | --- | --- |
-| `candidate_fact` | fact node (`confirmed`), carrying its evidence quotes |
-| `relation` | fact node carrying `relation`, `from_fact_id` and `to_fact_id` |
-| `advice` | open intent node |
+| `candidate_fact` | 事实节点（`confirmed`），携带其证据引文 |
+| `relation` | 携带 `relation`、`from_fact_id` 与 `to_fact_id` 的事实节点 |
+| `advice` | 开放意图节点 |
 
-Nodes carry `origin: dreamer` and priority 5, mirroring the `record_fact` and
-`add_intent` contracts. Facts are stored `inferred`/`inference`/`unverified`:
-a recovered candidate proves what was recorded, not that a claim is true.
-Intents trace to the task's origin fact via `derived_from`, like planner-created
-top-level intents.
+节点带有 `origin: dreamer` 与优先级 5，与 `record_fact`、`add_intent` 的契约保持一致。事实以
+`inferred`/`inference`/`unverified` 存储：恢复出的候选证明的是记录了什么，而不是某个断言为真。
+意图通过 `derived_from` 追溯到任务的起源事实，与规划器创建的顶层意图一致。
 
-Write-back happens only when the batch row was newly inserted, so a repeated
-input window cannot duplicate nodes; a write-back failure rolls back the batch,
-the nodes and the cursor together. Written-back nodes are ordinary graph nodes:
-they appear in `graph_overview` and `list_facts` like any other fact or intent,
-while the candidate batches remain display artifacts. The per-task Dreamer
-switch remains the only gate.
+只有当批次行是新插入时才发生回写，因此重复的输入窗口不会重复生成节点；回写失败会连同批次、
+节点和游标一起回滚。被回写的节点是普通图节点：它们像其他事实或意图一样出现在 `graph_overview` 与
+`list_facts` 中，而候选批次仍只是展示用产物。按任务的 Dreamer 开关仍是唯一的闸门。
 
-## Validation
+## 验证
 
-Tests use synthetic reports and a fake provider. They cover default-off behavior,
-inactive-task skips, competing leases, the daily budget, publication, out-of-order activity commits, model fencing, cancellable database reads,
-credential/thinking exclusion, provider failure, disable/re-enable, task-context
-cancellation and model changes during a call. The write-back regressions check
-that a published batch promotes one node per candidate — confirmed facts for
-recovered observations and links, an open intent for a gap note tracing to the
-origin fact — that a repeated input window cannot duplicate nodes and that an
-invalid write-back is rejected before anything is stored. The display layer
-separately checks that neither `graph_overview` nor `list_facts` reads the
-candidate batches.
+测试使用合成报告和伪供应商。覆盖默认关闭行为、跳过非活跃任务、竞争租约、每日预算、发布、乱序活动提交、
+模型隔离（fencing）、可取消的数据库读取、凭据/思考排除、供应商故障、禁用/重新启用、任务上下文取消以及
+调用中的模型变更。回写回归检查确保已发布批次为每个候选提升一个节点——恢复出的观测与关联对应
+confirmed 事实，缺口说明对应追溯到起源事实的开放意图——重复输入窗口不会重复节点，且无效回写会在存储任何内容之前被拒绝。
+展示层另行检查 `graph_overview` 与 `list_facts` 都不读取候选批次。
 
-These checks establish storage and lifecycle contracts, not model quality or any
-effect on autonomous planning. The guarded production client is exercised against a loopback HTTP fixture;
-no live targets or external provider calls are required.
+这些检查确立的是存储与生命周期契约，而不是模型质量或对自主规划的任何影响。受保护的生产客户端在回环 HTTP
+夹具上演练；不需要真实目标或外部供应商调用。

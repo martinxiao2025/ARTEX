@@ -1,99 +1,75 @@
-# Sandbox runtime evaluation: current decision and historical research
+# 沙箱运行时评估：当前决定与历史研究
 
-Reconciled 2026-12-02 against main
-[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643).
-**Current execution backend: Docker, already integrated upstream.**
-Companions: [scope/audit status](managed-execution-scope-and-audit.md) and
-[backend decision](bubblewrap-backend-plan.md).
+2026-12-02 与 main
+[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643) 对齐核对。
+**当前执行后端：Docker，已在上游集成。**
+配套文档：[范围/审计状态](managed-execution-scope-and-audit.md) 与
+[后端决定](bubblewrap-backend-plan.md)。
 
-## Evidence and scope
+## 证据与范围
 
-The earlier 2026-11-27 research compared SRT, Go/bubblewrap and other runtime or
-orchestration options. It preceded upstream's current Docker task execution
-architecture and selected a new bubblewrap adapter. That selection is superseded;
-it must not be presented as an outstanding implementation prerequisite.
+2026-11-27 的早期研究比较了 SRT、Go/bubblewrap 以及其他运行时或编排方案。它早于上游当前的 Docker
+任务执行架构，并选择了新的 bubblewrap 适配器。该选择已被取代；
+不应再把它当作尚未完成的实现前提来呈现。
 
-The detailed, dated research is preserved in
-[the previous evaluation](https://github.com/renaesop/ARTEX/blob/bd3547a3d65a609a2d5483a3593ce1113f7c8de7/docs/sandbox-runtime-evaluation.md).
-Its package/release numbers, vendor feature claims and Windows limitations are a
-historical snapshot, not current version recommendations or new qualification.
-This revision checks ARTEX source/PR state; it does not repeat every vendor survey,
-install an alternative runtime or run new cross-platform containment benchmarks.
+详细且带日期的研究保留在
+[先前的评估](https://github.com/renaesop/ARTEX/blob/bd3547a3d65a609a2d5483a3593ce1113f7c8de7/docs/sandbox-runtime-evaluation.md) 中。
+其中的包/发布版本号、厂商特性声明与 Windows 限制是历史快照，不是当前版本建议，也不是新的资格认定。
+本次修订核对 ARTEX 源码/PR 状态；不重复每一项厂商调研，
+不安装替代运行时，也不运行新的跨平台隔离基准。
 
-## Why the decision changed
+## 决定为何改变
 
-Main already provides an authenticated Go runner, per-task Docker workers and
-networks, scope-enforcing proxies, isolation defaults, image packaging and
-lifecycle cleanup. [#764](https://github.com/BaaRai/ARTEX/pull/764) is now merged.
-Building a parallel bubblewrap supervisor/private gateway bridge would duplicate
-substantial delivered work and introduce another lifecycle/support contract.
+main 已提供鉴权的 Go runner、按任务的 Docker worker 与网络、执行范围的代理、隔离默认值、镜像打包以及
+生命周期清理。[#764](https://github.com/BaaRai/ARTEX/pull/764) 现已合并。
+另建一套 bubblewrap 监管器/私有网关桥接会重复大量已交付的工作，并引入另一套生命周期与支持契约。
 
-The remaining work is primarily policy consistency, trusted evidence, investigation,
-revocation and qualification. Changing the containment primitive does not by
-itself supply those features. The useful comparison is therefore whether an
-alternative closes a concrete measured gap, not whether it matches the old plan
-or happens to use Go.
+剩余工作主要是策略一致性、可信证据、调查、撤销与资格认定。更换隔离原语本身并不能提供这些能力。
+因此有用的比较是：某个替代方案是否填补了一个具体且已测量的缺口，而不是它是否符合旧计划，
+或恰好用 Go 实现。
 
-Docker is not declared universally superior, and existing integration is not
-proof of complete security qualification. Keep hardening the current implementation
-against its stated guarantees. The exact distinction between main and pending
-[#596](https://github.com/BaaRai/ARTEX/pull/596) is maintained in the
-[completion matrix](managed-execution-scope-and-audit.md#completion-assessment).
+并未宣称 Docker 普遍更优，现有集成也不等于完整的安全资格认定。请继续按既定保证加固当前实现。
+main 与待定的
+[#596](https://github.com/BaaRai/ARTEX/pull/596) 之间的确切差异维护在
+[完成度矩阵](managed-execution-scope-and-audit.md#completion-assessment) 中。
 
-## Four different portability claims
+## 四种不同的可移植性主张
 
-1. The ARTEX controller compiles/runs on a host OS.
-2. Its client can contact a runner or sandbox service from that OS.
-3. A backend actually creates and enforces an execution boundary there.
-4. That boundary executes the required guest/tool OS and tool set.
+1. ARTEX 控制器能在某个宿主操作系统上编译/运行。
+2. 它的客户端能从该操作系统联系 runner 或沙箱服务。
+3. 某个后端确实在那里创建并强制了一个执行边界。
+4. 该边界能执行所需的客户/工具操作系统与工具集。
 
-A Go API or Windows ZIP does not establish native Windows isolation. Docker Linux
-containers execute Linux tools even when the controller is elsewhere. Build
-artifacts, source availability and a successful startup are not runtime acceptance.
-Preserve Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 controller builds;
-qualify the actual executor platform separately. An x86_64 cc01 test does not
-certify ARM64, Desktop/WSL, nested containers or arbitrary remote runners.
+一个 Go API 或 Windows ZIP 并不建立原生 Windows 隔离。Docker Linux
+容器执行的是 Linux 工具，即使控制器在别处。构建产物、源码可用性与启动成功都不是运行时验收。
+请保留 Linux amd64/arm64、macOS amd64/arm64 与 Windows amd64 控制器构建；
+单独为实际执行器平台做资格认定。一次 x86_64 cc01 测试并不能证明 ARM64、Desktop/WSL、嵌套容器或任意远程 runner。
 
-## Alternatives retained for a demonstrated need
+## 为满足明确需求而保留的替代方案
 
-- A lightweight local adapter, including the former bubblewrap direction, could
-  be reconsidered if a supported deployment genuinely cannot use the Docker
-  contract. It needs its own lifecycle, policy transport, capabilities and tests.
-- A native macOS/Windows backend must meet actual host credential, process, file,
-  network and tool requirements. Do not inherit a qualification claim from an SDK,
-  helper's presence in an archive or the Linux implementation.
-- Stronger VM/runtime profiles can be evaluated for an explicit threat model.
-  They are not substitutes for policy, prompt boundaries or evidence provenance.
-- Fleet platforms and orchestration systems become relevant when scheduling,
-  snapshots or remote pools are concrete requirements. They are not required just
-  to update this design or finish the existing Docker audit path.
+- 若某个受支持的部署确实无法使用 Docker 契约，可以重新考虑轻量本地适配器，包括原 bubblewrap 方向。
+  它需要自己的生命周期、策略传输、能力与测试。
+- 原生 macOS/Windows 后端必须满足实际的主机凭据、进程、文件、网络与工具要求。不要从 SDK、
+  归档中存在某个辅助程序或 Linux 实现那里继承资格认定。
+- 针对明确的威胁模型，可以评估更强的 VM/运行时配置。它们不能替代策略、提示词边界或证据来源。
+- 当调度、快照或远程池成为具体需求时，集群平台与编排系统才相关。它们并非更新本设计或完成现有
+  Docker 审计路径所必需。
 
-No new dependency on bwrap, Node/SRT, Fence, a VMM or an orchestration service is
-introduced by this design revision. Existing frontend and tool dependencies keep
-their own requirements. Any future selection must recheck the candidate's current
-official sources and supported artifacts rather than reuse the historical survey
-as a present-day security endorsement.
+本次设计修订没有引入对 bwrap、Node/SRT、Fence、VMM 或编排服务的新依赖。
+现有前端与工具依赖保留各自的要求。未来的任何选择都必须重新核对候选方案当前的官方来源与受支持产物，
+而不是把历史调研当作今天的安全背书。
 
-## Acceptance for any supported execution profile
+## 任何受支持执行配置的验收标准
 
-- Name the runtime/image/platform/capability versions, maintenance owner, supported
-  installation path and compatible upgrade/rollback procedure.
-- Test admission failures and unsupported capabilities without silent host or
-  privileged fallback. Configuration values alone do not prove effective limits.
-- Verify task separation, environment/credential boundaries and actual execution
-  ownership. State whether concurrent workers within one task share the boundary.
-- Check final-dial scope, redirects, DNS/address rules, upstream proxies, live
-  revocation and long-lived channels across all declared managed paths.
-- State TLS visibility and compatibility explicitly. Inspecting HTTPS does not
-  itself implement URL/method policy, and opaque traffic cannot supply a URL path.
-- Exercise capture-off metadata, attribution, retries/restart, bounded loss,
-  durability semantics and investigation from reported destination to action.
-- Verify timeout/cancel/delete cleanup, retained retry state and aggregate resource
-  accounting. Preserve existing scheduler budgets and approval semantics.
-- Use inert prompt-injection/deception and A→B fixtures. Distinguish observations
-  from target claims and remote effects; do not promise model immunity, automatic
-  honeypot recognition or complete prevention of allowed-channel callbacks.
+- 明确运行时/镜像/平台/能力版本、维护负责人、受支持的安装路径以及兼容的升级/回滚流程。
+- 在不静默回退到宿主机或特权执行的情况下，测试准入失败与不支持的能力。仅凭配置值不能证明限制有效。
+- 验证任务隔离、环境/凭据边界以及实际执行所有权。说明同一任务内的并发 worker 是否共享该边界。
+- 在所有声明的受管路径上检查最终拨号范围、重定向、DNS/地址规则、上游代理、实时撤销与长连接通道。
+- 明确说明 TLS 可见性与兼容性。检查 HTTPS 本身并不实现 URL/方法策略，不透明流量也无法提供 URL 路径。
+- 演练关闭捕获时的元数据、归因、重试/重启、有界丢失、持久性语义，以及从上报目的地到动作的调查。
+- 验证超时/取消/删除清理、保留的重试状态以及聚合资源计量。保留现有调度器预算与审批语义。
+- 使用惰性的提示注入/欺骗以及 A→B 夹具。区分观测与目标声明及远程效果；不要承诺模型免疫、
+  自动蜜罐识别或完全阻止允许通道的回调。
 
-These criteria remain applicable to Docker. Delivered runtime mechanics and
-unmet product/security contracts must be assessed separately. The old fixed
-four-PR plan is not an implementation checklist for today's upstream.
+这些标准对 Docker 同样适用。已交付的运行时机制与未满足的产品/安全契约必须分别评估。
+旧的固定四 PR 计划不是当今上游的实现清单。

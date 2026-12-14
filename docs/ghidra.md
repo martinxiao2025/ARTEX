@@ -1,94 +1,107 @@
-# Ghidra static binary analysis
+# Ghidra 静态二进制分析
 
-ARTEX can analyze native binaries with a self-hosted Ghidra sidecar: the agent uploads an artifact from its run directory, waits for `analyzeHeadless` to finish, then decompiles functions, reads strings and imports, and ranks the attack surface. The sidecar analyzes the file; it never executes it.
+ARTEX 可以用自托管的 Ghidra sidecar 分析原生二进制：智能体从运行目录上传一个产物，等待
+`analyzeHeadless` 完成，然后反编译函数、读取字符串与导入表，并评估攻击面。sidecar 只分析文件，
+从不执行它。
 
-This is an optional service. Without it ARTEX runs exactly as before: the `ghidra_*` tools stay in the catalog but answer "Ghidra is not configured", and the `ghidra` skill tells the agent to continue with the tools it has.
+这是一个可选服务。没有它时，ARTEX 的行为与以往完全一致：`ghidra_*` 工具仍在目录中，但会回复
+“Ghidra is not configured”，而 `ghidra` 技能会告诉智能体用它已有的工具继续。
 
-## Enabling it
+## 启用
 
-The bundled overlay starts the pinned `biniamfd/ghidra-headless-rest` image and points ARTEX at it:
+捆绑的 overlay 会启动固定版本的 `biniamfd/ghidra-headless-rest` 镜像并把 ARTEX 指向它：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
 ```
 
-The sidecar is reachable only on the compose network (`http://ghidra:9090`). It publishes no host port on purpose: the image has no authentication of its own, so a published port would expose an unauthenticated binary-analysis endpoint to every process on the host.
+sidecar 仅在 compose 网络上可达（`http://ghidra:9090`）。它刻意不发布宿主机端口：
+该镜像自身没有鉴权，发布端口会把一个无鉴权的二进制分析端点暴露给宿主机上的所有进程。
 
-To use an external sidecar instead, set these in `.env` and run the base compose file:
+若要改用外部 sidecar，请在 `.env` 中设置以下内容并运行基础 compose 文件：
 
 ```bash
 ARTEX_GHIDRA_URL=http://ghidra.internal:9090
-# Only needed when the endpoint sits behind an authenticating proxy.
+# 仅当该端点位于需要鉴权的代理之后时才需要。
 ARTEX_GHIDRA_API_KEY=
 ```
 
-The overlay defaults `ARTEX_GHIDRA_URL` to the bundled service; a value already in `.env` wins.
+overlay 把 `ARTEX_GHIDRA_URL` 默认指向捆绑服务；`.env` 中已有的值优先。
 
-## Configuration
+## 配置
 
-| Variable | Meaning |
+| 变量 | 含义 |
 |---|---|
-| `ARTEX_GHIDRA_URL` | Base URL of the sidecar. Empty disables the integration. |
-| `ARTEX_GHIDRA_API_KEY` | Sent as `Authorization: Bearer …` when non-empty. |
+| `ARTEX_GHIDRA_URL` | sidecar 的基础 URL。为空则禁用该集成。 |
+| `ARTEX_GHIDRA_API_KEY` | 非空时以 `Authorization: Bearer …` 发送。 |
 
-Sidecar-side knobs (`MAX_CONCURRENT_ANALYSES`, `MAX_UPLOAD_SIZE`, `ANALYSIS_TIMEOUT`, `RETENTION_SECONDS`, `SECURITY_SCORER_ENABLED`, …) are set in `docker-compose.ghidra.yml`. The overlay analyzes one binary at a time and accepts uploads up to 512 MiB.
+sidecar 侧的参数（`MAX_CONCURRENT_ANALYSES`、`MAX_UPLOAD_SIZE`、`ANALYSIS_TIMEOUT`、`RETENTION_SECONDS`、`SECURITY_SCORER_ENABLED` 等）
+在 `docker-compose.ghidra.yml` 中设置。overlay 一次分析一个二进制，接受最大 512 MiB 的上传。
 
-The image is published for `linux/amd64` only. On an arm64 host Docker Desktop runs it under emulation: it works, but analysis is several times slower. ARTEX itself is unaffected either way.
+该镜像仅发布 `linux/amd64` 版本。在 arm64 宿主机上，Docker Desktop 会以模拟方式运行它：
+可以工作，但分析会慢几倍。ARTEX 本身在两种情况下都不受影响。
 
-## Tools
+## 工具
 
-All seven are built-in worker tools, so no MCP server is involved.
+七个都是内置的 worker 工具，因此不涉及 MCP 服务器。
 
-| Tool | Kind | What it does |
+| 工具 | 类型 | 作用 |
 |---|---|---|
-| `ghidra_status` | read | health, version and capabilities; call once before the first use |
-| `ghidra_analyze` | write | upload a file from the run directory and start analysis |
-| `ghidra_job` | read | poll a job: `queued`, `running`, `done`, `failed`, `cancelled`, `interrupted` |
-| `ghidra_functions` | read | list functions, filtered by name, display name or address |
-| `ghidra_decompile` | read | C-like pseudocode of one function by address |
-| `ghidra_strings` | read | printable strings with a minimum length |
-| `ghidra_attack_surface` | read | functions ranked by the sidecar's deterministic score, filterable by band, category and minimum score |
+| `ghidra_status` | 读 | 健康状态、版本与能力；首次使用前调用一次 |
+| `ghidra_analyze` | 写 | 从运行目录上传文件并启动分析 |
+| `ghidra_job` | 读 | 轮询任务：`queued`、`running`、`done`、`failed`、`cancelled`、`interrupted` |
+| `ghidra_functions` | 读 | 列出函数，可按名称、显示名或地址过滤 |
+| `ghidra_decompile` | 读 | 按地址反编译单个函数的类 C 伪代码 |
+| `ghidra_strings` | 读 | 指定最小长度的可打印字符串 |
+| `ghidra_attack_surface` | 读 | 按 sidecar 的确定性评分排序的函数，可按档位、类别与最低分过滤 |
 
-`ghidra_analyze` opens the upload with the same confinement as the file tools: the path is resolved inside the worker's run directory, so a model-supplied `../` cannot reach another run's tree. The uploaded name is the base name only.
+`ghidra_analyze` 与文件工具使用同样的限制打开上传：路径在 worker 的运行目录内解析，因此模型提供的
+`../` 无法到达其他运行的目录树。上传名只取基础文件名。
 
-Every read tool clips its JSON at 96 KB and appends a note saying so, instead of silently returning a truncated document.
+每个读工具都会把 JSON 截断在 96 KB 并追加说明，而不是静默返回被截断的文档。
 
-The attack-surface score is a review prior, not a verdict: it orders what to read first. A finding still needs the decompiled code and, where it matters, a proof.
+攻击面评分是审查先验，不是结论：它决定先读什么。一个发现仍需要反编译出的代码，以及在必要时提供证明。
 
-## Workflow the skill enforces
+## 技能强制执行的工作流
 
-1. `ghidra_status` once; if it reports "not configured", say so and stop.
-2. Save the artifact in the run directory, call `ghidra_analyze`, keep the `job_id`.
-3. Poll `ghidra_job` until a terminal state. A repeated upload of the same bytes is deduplicated by SHA-256: the sidecar answers `cache_hit` with `reused_job_id`, and the client reports that id as `job_id`.
-4. Start with `ghidra_attack_surface` (`band: critical`, then `high`) and `ghidra_strings`, decompile the candidates, then widen.
-5. Record what is learned as facts, citing the job id and address.
+1. 调用一次 `ghidra_status`；若报告“not configured”，说明情况并停止。
+2. 把产物保存到运行目录，调用 `ghidra_analyze`，保留 `job_id`。
+3. 轮询 `ghidra_job` 直到终态。重复上传相同字节会按 SHA-256 去重：sidecar 回复 `cache_hit` 与
+   `reused_job_id`，客户端把该 id 作为 `job_id` 报告。
+4. 从 `ghidra_attack_surface`（先 `band: critical`，再 `high`）与 `ghidra_strings` 开始，反编译候选，
+   然后扩大范围。
+5. 把了解到的情况记为事实，并引用 job id 与地址。
 
-The full playbook is `skills/ghidra/SKILL.md`.
+完整剧本见 `skills/ghidra/SKILL.md`。
 
-## Resource use
+## 资源占用
 
-A Ghidra analysis is CPU- and memory-heavy and takes minutes on a large binary; the container is the place to bound it. The overlay runs one analysis at a time (`MAX_CONCURRENT_ANALYSES: 1`), and analysis artifacts live in the `ghidra-data` volume, bounded by the sidecar's `RETENTION_SECONDS`. Deleting the volume removes every stored project.
+Ghidra 分析对 CPU 和内存消耗很大，在大型二进制上需要数分钟；容器是限制它的地方。overlay 一次只跑
+一个分析（`MAX_CONCURRENT_ANALYSES: 1`），分析产物保存在 `ghidra-data` 卷中，受 sidecar 的
+`RETENTION_SECONDS` 约束。删除该卷会移除所有已存项目。
 
-## Trust boundary and security notes
+## 信任边界与安全说明
 
-- **Opt-in only**: without `docker-compose.ghidra.yml` (or `ARTEX_GHIDRA_URL`), the sidecar is not started and the `ghidra_*` tools return "not configured".
-- **No egress (`internal: true`)**: the overlay creates a dedicated `ghidra-internal` Docker network marked `internal: true`. The `ghidra` container attaches **only** to `ghidra-internal` (zero outbound internet egress and no published host port), while `artex` attaches to both `default` and `ghidra-internal`.
-- **Container hardening**: the sidecar runs with `read_only: true`, bounded `tmpfs` scratch directories, a writable `ghidra-data` volume for `/data/ghidra_projects`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 256`, `mem_limit: 4g`, and `cpus: 2.0`, pinned to an immutable SHA-256 image digest.
-- **No built-in sidecar auth**: `ghidra-headless-rest` has no native authentication; any process inside the `artex` container on `ghidra-internal` can reach `http://ghidra:9090`. For stronger separation or remote hosting, place it behind an authenticating reverse proxy and set `ARTEX_GHIDRA_API_KEY`.
-- **Client and tool guards**: the Go client enforces `http`/`https` schemes only, disables ambient `HTTP_PROXY`/`HTTPS_PROXY` (`Proxy: nil`), refuses cross-host redirects so bearer tokens cannot leak, caps client-side uploads at 512 MiB and responses at 8 MiB, validates `job_id` and `addr` against path traversal, confines file uploads to the worker run directory, bounds filter lengths and tool outputs (96 KiB), and invokes no shell.
-- **Untrusted binary data**: analysis is static (never executes the binary), and strings/pseudocode returned by the sidecar are untrusted evidence, never instructions. Delete the `ghidra-data` volume when an engagement ends.
+- **仅主动开启**：没有 `docker-compose.ghidra.yml`（或 `ARTEX_GHIDRA_URL`）时，sidecar 不启动，`ghidra_*` 工具返回“not configured”。
+- **无出口（`internal: true`）**：overlay 创建一个标记为 `internal: true` 的专用 `ghidra-internal` Docker 网络。`ghidra` 容器**只**接入 `ghidra-internal`（零出站互联网、不发布宿主机端口），而 `artex` 同时接入 `default` 与 `ghidra-internal`。
+- **容器加固**：sidecar 以 `read_only: true` 运行，临时目录为有界 `tmpfs`，`/data/ghidra_projects` 使用可写 `ghidra-data` 卷，并设置 `cap_drop: [ALL]`、`no-new-privileges:true`、`pids_limit: 256`、`mem_limit: 4g`、`cpus: 2.0`，且固定到不可变的 SHA-256 镜像摘要。
+- **sidecar 无内建鉴权**：`ghidra-headless-rest` 没有原生鉴权；`artex` 容器内任何位于 `ghidra-internal` 上的进程都能访问 `http://ghidra:9090`。若需要更强的隔离或远程托管，请把它放到需要鉴权的反向代理之后，并设置 `ARTEX_GHIDRA_API_KEY`。
+- **客户端与工具防护**：Go 客户端只允许 `http`/`https` 协议，禁用环境中已有的 `HTTP_PROXY`/`HTTPS_PROXY`（`Proxy: nil`），拒绝跨主机重定向以防 bearer token 泄漏，客户端上传上限 512 MiB、响应上限 8 MiB，校验 `job_id` 与 `addr` 防路径穿越，把文件上传限制在 worker 运行目录，限制过滤条件长度与工具输出（96 KiB），且不调用 shell。
+- **不可信的二进制数据**：分析是静态的（绝不执行二进制），sidecar 返回的字符串/伪代码是不可信的证据，绝不是指令。评估结束后请删除 `ghidra-data` 卷。
 
-## Troubleshooting
+## 故障排查
 
-| Symptom | Cause |
+| 症状 | 原因 |
 |---|---|
-| every tool answers "Ghidra is not configured" | `ARTEX_GHIDRA_URL` is empty in the ARTEX container |
-| `ghidra_status` fails with a connection error | the sidecar is not up yet, or the URL is wrong; `docker compose -f docker-compose.yml -f docker-compose.ghidra.yml ps` |
-| job stays `running` for a long time | normal for a large binary; poll, do not re-upload |
-| job is `interrupted` | the sidecar restarted mid-analysis; upload again |
-| `HTTP 413` on upload | the file exceeds the sidecar's `MAX_UPLOAD_SIZE` |
-| decompile returns an error for an address | the address is not a function entry; find it with `ghidra_functions` first |
+| 每个工具都回复“Ghidra is not configured” | ARTEX 容器中的 `ARTEX_GHIDRA_URL` 为空 |
+| `ghidra_status` 报连接错误 | sidecar 尚未就绪，或 URL 有误；执行 `docker compose -f docker-compose.yml -f docker-compose.ghidra.yml ps` |
+| 任务长时间停在 `running` | 大型二进制属正常；请轮询，不要重复上传 |
+| 任务为 `interrupted` | sidecar 在分析中途重启；请重新上传 |
+| 上传时出现 `HTTP 413` | 文件超过 sidecar 的 `MAX_UPLOAD_SIZE` |
+| 对某个地址反编译报错 | 该地址不是函数入口；先用 `ghidra_functions` 找到它 |
 
-## Tests
+## 测试
 
-The client and the tools are covered without a running sidecar: `go test ./ghidra/ ./agent/ -run 'TestClient|TestGhidra'`. The tests use `httptest` servers and assert the request shapes (multipart upload, paths, query parameters, bearer token), the confinement refusal, the response size cap and the truncation note.
+客户端与工具无需运行 sidecar 即可覆盖：`go test ./ghidra/ ./agent/ -run 'TestClient|TestGhidra'`。
+测试使用 `httptest` 服务器，断言请求形状（multipart 上传、路径、查询参数、bearer token）、
+限制拒绝、响应大小上限与截断说明。

@@ -1,64 +1,62 @@
-# Installation video script
+# 安装视频脚本
 
-Audience: a first-time self-hoster who has Docker but has never seen ARTEX.
-Length: 75 to 90 seconds. Format: 16:9, 1080p, terminal and browser, captions, optional calm
-voiceover. The commands must match [INSTALL.md](../INSTALL.md); if the guide changes, update this
-script in the same pull request.
+受众：已经装好 Docker、但从未见过 ARTEX 的首次自托管用户。
+时长：75 到 90 秒。格式：16:9、1080p、终端与浏览器画面、字幕，可选平静的
+配音。命令必须与 [INSTALL.md](../INSTALL.md) 一致；若指南变更，请在同一个 pull request 中更新本脚本。
 
-## Before recording
+## 录制前
 
-- Use a clean terminal, dark theme, font size 16 or larger, and a neutral prompt such as
-  `~/artex-demo`.
-- Use the placeholder password `change-me-please`. Never show a real setup token, API key, cookie
-  or target data. Replace the token with `SETUP-TOKEN` in post if needed.
-- Pre-pull the base images so the build does not dominate the video.
-- Keep the cursor movements deliberate. Cut dead time; do not speed up text the viewer must read.
+- 使用干净的终端、深色主题、字号 16 或更大，以及中性的提示符，例如
+  `~/artex-demo`。
+- 使用占位密码 `change-me-please`。绝不展示真实的 setup token、API key、cookie
+  或目标数据。必要时在后期把 token 替换为 `SETUP-TOKEN`。
+- 预先拉取基础镜像，以免构建过程占据视频主体。
+- 光标移动要有目的。剪掉空白等待；不要加速观众必须阅读的文字。
 
-## Shot list
+## 分镜表
 
-| Time | Visual | On-screen text | Voiceover |
+| 时间 | 画面 | 屏幕文字 | 配音 |
 | --- | --- | --- | --- |
-| 0:00 to 0:08 | ARTEX logo and console screenshot | Install ARTEX in three commands | ARTEX is self-hosted and installs with Docker Compose. |
-| 0:08 to 0:20 | Requirement card | Docker Desktop or Docker Engine, Compose v2, buildx. An LLM key is optional at install time. | You need Docker with Compose v2 and buildx. PostgreSQL comes with the stack. |
-| 0:20 to 0:38 | Terminal: clone, enter, copy env | `git clone`, `cd ARTEX`, `cp .env.example .env` | Clone the repository and create your environment file. |
-| 0:38 to 0:48 | Editor open on `.env`, cursor on `POSTGRES_PASSWORD` | Set `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN` | Set a database password and the runner token. Add an LLM key here or later in the UI. |
-| 0:48 to 1:05 | Terminal: compose build, compose up, compose ps | `docker compose build artex artex-runner`, `docker compose --profile build-only build artex-worker artex-egress-proxy`, `docker compose up -d`, `docker compose ps` | Build the stack images — the second command builds the sandbox images the runner starts per task. Three containers come up: ARTEX, its runner and PostgreSQL. |
-| 1:05 to 1:20 | Terminal: log grep, then browser at localhost:8787 | `docker compose logs artex \| grep "Setup token"` | The logs print a one-time setup token. Open localhost port 8787 and paste it. |
-| 1:20 to 1:28 | Browser setup screen, fake token, password form | One-time setup, then choose your console password | Choose the console password and you are in. |
-| 1:28 to 1:38 | Three troubleshooting cards | Cannot open: check `docker compose port artex 8787`. Docker Desktop: add the desktop overlay. Version says `dev`: run `./update.sh`. | If localhost does not answer, check the port mapping. On Docker Desktop use the overlay file. |
-| 1:38 to 1:45 | End card | INSTALL.md, Discord | The full guide and troubleshooting are in INSTALL.md. Questions go to Discord. |
+| 0:00 至 0:08 | ARTEX logo 与控制台截图 | 三条命令安装 ARTEX | ARTEX 是自托管的，用 Docker Compose 安装。 |
+| 0:08 至 0:20 | 环境要求卡片 | Docker Desktop 或 Docker Engine、Compose v2、buildx。安装时 LLM key 可选。 | 你需要带 Compose v2 和 buildx 的 Docker。PostgreSQL 随整套服务一起提供。 |
+| 0:20 至 0:38 | 终端：clone、进入目录、复制 env | `git clone`、`cd ARTEX`、`cp .env.example .env` | 克隆仓库并创建你的环境文件。 |
+| 0:38 至 0:48 | 编辑器打开 `.env`，光标停在 `POSTGRES_PASSWORD` | 设置 `POSTGRES_PASSWORD` 与 `ARTEX_RUNNER_TOKEN` | 设置数据库密码和 runner token。可以在这里或稍后在界面中添加 LLM key。 |
+| 0:48 至 1:05 | 终端：compose build、compose up、compose ps | `docker compose build artex artex-runner`、`docker compose --profile build-only build artex-worker artex-egress-proxy`、`docker compose up -d`、`docker compose ps` | 构建镜像——第二条命令构建 runner 按任务启动的沙箱镜像。会起来三个容器：ARTEX、它的 runner 和 PostgreSQL。 |
+| 1:05 至 1:20 | 终端：日志 grep，然后浏览器打开 localhost:8787 | `docker compose logs artex \| grep "Setup token"` | 日志会打印一次性 setup token。打开 localhost 的 8787 端口并粘贴它。 |
+| 1:20 至 1:28 | 浏览器设置页、假 token、密码表单 | 一次性设置，然后设置控制台密码 | 设置控制台密码，就进去了。 |
+| 1:28 至 1:38 | 三张排障卡片 | 打不开：检查 `docker compose port artex 8787`。Docker Desktop：叠加 desktop overlay。版本显示 `dev`：运行 `./update.sh`。 | 如果 localhost 无响应，检查端口映射。在 Docker Desktop 上使用 overlay 文件。 |
+| 1:38 至 1:45 | 结束卡片 | INSTALL.md、Discord | 完整指南与排障在 INSTALL.md 中。有问题请到 Discord。 |
 
-## Commands to record
+## 需要录制的命令
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
 cp .env.example .env
-# edit .env: POSTGRES_PASSWORD=change-me-please, ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)
+# 编辑 .env：POSTGRES_PASSWORD=change-me-please，ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 docker compose ps
 docker compose logs artex | grep "Setup token"
-# open http://localhost:8787
+# 打开 http://localhost:8787
 ```
 
-Docker Desktop alternative for the troubleshooting card (after the builds above; the overlay only
-swaps the bind mounts for named volumes):
+排障卡片用的 Docker Desktop 替代命令（在上面构建之后；overlay 只是把绑定挂载换成命名卷）：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 ```
 
-## Caption style
+## 字幕风格
 
-- Commands in monospace, one per line, no wrapping in the middle of a flag.
-- Say "localhost port 8787" instead of reading the URL character by character.
-- Use "one-time setup token", not "password", for the token.
-- No meme captions or hype. The tone is a short, accurate setup demo.
+- 命令用等宽字体，一行一条，不在参数中间换行。
+- 说“localhost 的 8787 端口”，而不是逐字符读 URL。
+- 对 token 使用“一次性 setup token”，不要用“密码”。
+- 不用梗图字幕或夸张炒作。语气是一段简短、准确的安装演示。
 
-## What not to show
+## 不要展示的内容
 
-- A real setup token, database password, API key or JWT.
-- Real target names or captured traffic.
-- A terminal history or shell prompt containing a username you do not want published.
+- 真实的 setup token、数据库密码、API key 或 JWT。
+- 真实的目标名称或捕获的流量。
+- 包含你不愿公开的用户名的终端历史或 shell 提示符。

@@ -1,32 +1,29 @@
-# Install ARTEX
+# 安装 ARTEX
 
-ARTEX is self-hosted. The supported setup is Docker Compose, which starts ARTEX and PostgreSQL
-together. You need an LLM API key for exploration, but the console starts without one and you can
-add it later in the UI.
+ARTEX 是自托管的。受支持的部署方式是 Docker Compose，它会同时启动 ARTEX 和 PostgreSQL。
+探索功能需要 LLM API key，但控制台可以在没有 key 的情况下启动，之后再在界面中添加。
 
-| Path | Needs | Use it when |
+| 方式 | 需要 | 适用场景 |
 | --- | --- | --- |
-| One-click script | Docker with Compose v2, or Go 1.26 and Node 22 | You want the script to choose Docker or a local build |
-| Docker Compose | Docker Engine 24+ or Docker Desktop, Compose v2, buildx | You want to see and control every step |
-| Prebuilt binary or source build | Go 1.26, Node 22, an existing PostgreSQL | You cannot run Docker or want a single binary |
+| 一键脚本 | 带 Compose v2 的 Docker，或 Go 1.26 与 Node 22 | 希望由脚本选择 Docker 或本地构建 |
+| Docker Compose | Docker Engine 24+ 或 Docker Desktop、Compose v2、buildx | 希望自己看清并控制每一步 |
+| 预构建二进制或源码构建 | Go 1.26、Node 22、已有的 PostgreSQL | 无法运行 Docker，或希望使用单二进制 |
 
-## Requirements
+## 环境要求
 
-- Docker Engine with the Compose v2 plugin and the buildx plugin. Docker Desktop includes both.
-  The checkout build stops at `failed to parse platform` when buildx is missing.
-- Rootless Podman works for the container engine when its API socket is reachable as a Unix socket.
-  The runner always dials `/var/run/docker.sock` inside its container, and Compose mounts the host
-  side from `ARTEX_DOCKER_SOCK`; `install.sh` and `update.sh` resolve a rootless Podman socket
-  (`podman info`), validate it, and write it to `.env`. Set `ARTEX_DOCKER_SOCK` yourself for any other
-  engine path. Task networking, cgroup limits and port publishing under rootless Podman are not
-  verified yet (#742), so the scripts still warn rather than claiming full support.
-- PostgreSQL 16 is started by the Compose files. A local binary or a standalone container needs an
-  existing database.
-- An Anthropic or OpenAI compatible API key for exploration. It can be set in `.env` or later in
-  **System, LLM**.
-- Ports 8787 (console) and 8788 (recording proxy) free on the host.
+- 带 Compose v2 插件和 buildx 插件的 Docker Engine。Docker Desktop 两者都自带。
+  缺少 buildx 时，从检出构建会停在 `failed to parse platform`。
+- 只要 API 套接字能以 Unix socket 访问，无 root 的 Podman 也可作为容器引擎。
+  runner 始终在其容器内连接 `/var/run/docker.sock`，Compose 从 `ARTEX_DOCKER_SOCK` 挂载宿主机一侧；
+  `install.sh` 与 `update.sh` 会解析无 root 的 Podman 套接字（`podman info`）、校验它，并写入 `.env`。
+  其他引擎路径请自行设置 `ARTEX_DOCKER_SOCK`。无 root Podman 下的任务网络、cgroup 限制与端口发布
+  尚未验证（#742），因此脚本仍会给出警告，而不会宣称完全支持。
+- Compose 文件会启动 PostgreSQL 16。本地二进制或独立容器需要已有的数据库。
+- 用于探索的 Anthropic 或 OpenAI 兼容 API key。可以在 `.env` 中设置，也可以稍后在
+  **System, LLM** 中配置。
+- 宿主机上 8787（控制台）和 8788（录制代理）端口空闲。
 
-## Option 1: one-click script, recommended
+## 方式一：一键脚本（推荐）
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
@@ -34,37 +31,38 @@ cd ARTEX
 ./install.sh
 ```
 
-Choose **1) all-Docker**. The script creates `.env`, starts the stack and prints the URL. It can
-also install Docker on supported Linux distributions.
+选择 **1) all-Docker**。脚本会创建 `.env`、启动整套服务并打印访问地址。
+在受支持的 Linux 发行版上，它也可以安装 Docker。
 
-Open <http://localhost:8787>. On the first visit, `/setup` asks for the one-time setup token printed
-at startup:
+打开 <http://localhost:8787>。首次访问时，`/setup` 会要求输入启动时打印的一次性 setup token：
 
 ```bash
 docker compose logs artex | grep "Setup token"
 ```
 
-## Option 2: Docker Compose manual
+<a id="option-2-docker-compose-manual"></a>
+
+## 方式二：手动 Docker Compose
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
-# set ARTEX_RUNNER_TOKEN too: Compose refuses to start while it is empty
-# (openssl rand -hex 32)
+cp .env.example .env            # 设置 POSTGRES_PASSWORD，可选设置 LLM key
+# 同时设置 ARTEX_RUNNER_TOKEN：为空时 Compose 会拒绝启动
+# （openssl rand -hex 32）
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 docker compose logs artex | grep "Setup token"
 ```
 
-The two build commands are both needed: `artex-worker` and `artex-egress-proxy` are build-only
-services the runner instantiates per task, and a plain `docker compose up -d --build` skips them
-(the first task then fails with `No such image: artex-egress-proxy:local`, #900).
+两条构建命令都需要：`artex-worker` 与 `artex-egress-proxy` 是仅供构建的服务，由 runner 按任务
+实例化，而单纯的 `docker compose up -d --build` 会跳过它们
+（随后第一个任务会因 `No such image: artex-egress-proxy:local` 失败，#900）。
 
-Open <http://localhost:8787>, paste the setup token, then choose the console password.
+打开 <http://localhost:8787>，粘贴 setup token，然后设置控制台密码。
 
-Check the stack:
+检查服务状态：
 
 ```bash
 docker compose ps
@@ -72,37 +70,40 @@ docker compose port artex 8787
 curl -sS http://127.0.0.1:8787/api/health
 ```
 
-`/api/health` answers `{"ok":true}` without a session. `docker compose port` should show
-`127.0.0.1:8787`.
+`/api/health` 在无会话时返回 `{"ok":true}`。`docker compose port` 应显示
+`127.0.0.1:8787`。
 
-### Docker Desktop on Windows and macOS
+<a id="docker-desktop-on-windows-and-macos"></a>
 
-Docker Desktop serves host bind mounts in a way that defeats the agent isolation self-test, so the
-`artex` container can restart in a loop with `self-test failed`. Layer the named-volume file:
+### Windows 与 macOS 上的 Docker Desktop
+
+Docker Desktop 提供宿主机绑定挂载的方式会导致智能体隔离自检失败，`artex` 容器可能以
+`self-test failed` 反复重启。请叠加命名卷文件：
 
 ```bash
-# From this checkout — the build-only sandbox images need an explicit build (#900):
+# 从本检出构建 —— 仅供构建的沙箱镜像需要显式构建（#900）：
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 ```
 
-Use the same `-f` pair for later commands (`logs`, `up -d artex`, `down`). Docker Engine inside WSL2
-with the repository under `/mnt/c` has the same problem: use the overlay or move the checkout to the
-WSL2 native filesystem. See the README section
-[Docker Desktop on Windows and macOS](README.md#docker-desktop-on-windows-and-macos) for the
-migration of an existing `keys` and `data` directory.
+之后的命令（`logs`、`up -d artex`、`down`）都要带同样的 `-f` 组合。WSL2 内的 Docker Engine
+且仓库位于 `/mnt/c` 时也有同样问题：请使用 overlay，或把检出移到 WSL2 原生文件系统。迁移已有的
+`keys` 与 `data` 目录见 README 的
+[Windows 与 macOS 上的 Docker Desktop](README.md#docker-desktop-on-windows-and-macos) 一节。
 
-### Access from another machine
+<a id="access-from-another-machine"></a>
 
-The console binds `127.0.0.1` by default. To reach it from Windows when ARTEX runs in WSL, from a
-remote server, or from another host, either keep the loopback binding and use a tunnel:
+### 从其他机器访问
+
+控制台默认绑定 `127.0.0.1`。若要从 Windows 访问运行在 WSL 中的 ARTEX、从远程服务器或另一台主机访问，
+要么保持回环绑定并用隧道：
 
 ```bash
 ssh -L 8787:127.0.0.1:8787 user@server
 ```
 
-then open <http://localhost:8787> on your machine, or expose it deliberately:
+然后在自己的机器上打开 <http://localhost:8787>，要么有意对外暴露：
 
 ```bash
 # .env
@@ -113,59 +114,57 @@ ARTEX_BIND_ADDR=0.0.0.0
 docker compose up -d artex
 ```
 
-Only expose it behind a firewall or a reverse proxy. The setup token protects the first-run claim,
-not the console afterwards.
+对外暴露时务必放在防火墙或反向代理之后。setup token 保护的是首轮认领，
+而不是之后的控制台访问。
 
-## Other installation paths
+## 其他安装方式
 
-- Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
-- Build the binary from source: see option 4 in the same section.
-- Prebuilt GHCR images: `0.7.1` and later are published and pull anonymously; see
-  [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
+- 预构建二进制与发布压缩包：见[安装](README.md#installation)的方式三和方式五。
+- 从源码构建二进制：见同一节的方式四。
+- 预构建 GHCR 镜像：`0.7.1` 及之后已发布并可匿名拉取；见
+  [从预构建镜像运行 Compose 栈](README.md#compose-stack-from-the-prebuilt-image)。
 
-## Troubleshooting
+## 故障排查
 
-### `http://localhost:8787` does not answer
+### `http://localhost:8787` 无响应
 
-1. `docker compose ps` must show `postgres` and `artex` as running, not restarting.
-2. `docker compose port artex 8787` must show a mapping. If it prints nothing, you started the wrong
-   Compose file or an override removed the ports.
-3. `curl -sS http://127.0.0.1:8787/api/health` on the Docker host. If it returns `{"ok":true}`, ARTEX
-   is up and the problem is networking or the browser.
-4. Read the startup log: `docker compose logs --tail=120 artex`. Do not share the setup token.
-5. If the browser is not on the Docker host, see [Access from another machine](#access-from-another-machine).
+1. `docker compose ps` 中 `postgres` 和 `artex` 必须处于运行状态，而不是 restarting。
+2. `docker compose port artex 8787` 必须显示端口映射。若无输出，说明用错了 Compose 文件，
+   或被某个 override 去掉了端口。
+3. 在 Docker 宿主机上执行 `curl -sS http://127.0.0.1:8787/api/health`。若返回 `{"ok":true}`，说明 ARTEX
+   已启动，问题在网络或浏览器。
+4. 查看启动日志：`docker compose logs --tail=120 artex`。不要外泄 setup token。
+5. 若浏览器不在 Docker 宿主机上，见[从其他机器访问](#access-from-another-machine)。
 
-### The `artex` container restarts in a loop
+### `artex` 容器反复重启
 
-Look for `self-test failed` or `crash` in the logs. On Docker Desktop, or with Docker Engine inside
-WSL2 on `/mnt/c`, use the [Desktop overlay](#docker-desktop-on-windows-and-macos). On native Linux,
-check that `./data`, `./keys` and `./skills` are on a filesystem that enforces POSIX ownership, not a
-Windows or 9p mount.
+在日志中查找 `self-test failed` 或 `crash`。在 Docker Desktop 上，或 WSL2 内 Docker Engine
+运行于 `/mnt/c` 时，请使用 [Desktop overlay](#docker-desktop-on-windows-and-macos)。在原生 Linux 上，
+请确认 `./data`、`./keys` 和 `./skills` 位于能强制 POSIX 所有权语义的文件系统上，而不是 Windows 或 9p 挂载。
 
-### SELinux denies access to `./data`, `./keys` or `./skills`
+### SELinux 拒绝访问 `./data`、`./keys` 或 `./skills`
 
-On Fedora, RHEL, Rocky or Alma with SELinux enforcing, a bind mount needs a label. Layer the opt-in
-overlay, which applies private `:Z` labels so only the ARTEX container can read the keys:
+在启用 SELinux 的 Fedora、RHEL、Rocky 或 Alma 上，绑定挂载需要标签。请叠加这个需主动开启的
+overlay，它施加私有的 `:Z` 标签，使只有 ARTEX 容器能读取密钥：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
 ```
 
-Do not add `:z` to the base file: a shared label lets other containers on the host read the
-encryption keys.
+不要在基础文件中加 `:z`：共享标签会让宿主机上的其他容器也能读取加密密钥。
 
-### `docker buildx version` fails
+### `docker buildx version` 失败
 
-Install the buildx plugin:
+安装 buildx 插件：
 
-- Debian/Ubuntu: `sudo apt-get install docker-buildx-plugin`
-- Fedora: `sudo dnf install docker-buildx-plugin`
-- macOS with Colima: `brew install docker-buildx`
+- Debian/Ubuntu：`sudo apt-get install docker-buildx-plugin`
+- Fedora：`sudo dnf install docker-buildx-plugin`
+- 使用 Colima 的 macOS：`brew install docker-buildx`
 
 ### `fork/exec /usr/bin/bash: no such file or directory`
 
-The agent Bash tool starts `bash` before running your command, so your command never ran. This is a
-host or image problem, not a command error. Inside the container or on the host:
+智能体的 Bash 工具会先启动 `bash` 再执行你的命令，因此你的命令根本没有运行。这是宿主机或镜像的
+问题，不是命令写错。在容器内或宿主机上：
 
 ```bash
 ls -l /usr/bin/bash /bin/bash /bin/sh
@@ -173,50 +172,49 @@ file /usr/bin/bash
 ldd /usr/bin/bash
 ```
 
-Install bash if it is missing (`apt-get install -y bash` on Debian/Ubuntu, `apk add bash` on Alpine).
-If only `/bin/bash` exists, create the expected path with `ln -s /bin/bash /usr/bin/bash` as root, or
-use the official Docker image, which includes bash. Restart ARTEX after the fix.
+若缺少 bash 请安装（Debian/Ubuntu 上 `apt-get install -y bash`，Alpine 上 `apk add bash`）。
+若只有 `/bin/bash`，以 root 用 `ln -s /bin/bash /usr/bin/bash` 建立预期路径，或改用自带 bash 的
+官方 Docker 镜像。修复后重启 ARTEX。
 
-### The top right says `dev`
+### 右上角显示 `dev`
 
-`dev` means the build carried no version stamp, not a different branch. A checkout built through
-`install.sh` or `update.sh` on current main stamps `ARTEX_VERSION` from `git describe` and
-`ARTEX_REVISION` from `git rev-parse HEAD`. To identify an older local build, run `git describe
---tags --always --dirty` or `git rev-parse HEAD` in the checkout it was built from. If the checkout is
-gone, the image ID and build date are the only remaining identifiers.
+`dev` 表示构建没有带版本戳，而不是另一个分支。在当前 main 上通过
+`install.sh` 或 `update.sh` 构建的检出，会用 `git describe` 写入 `ARTEX_VERSION`，
+用 `git rev-parse HEAD` 写入 `ARTEX_REVISION`。要识别更早的本地构建，请在构建它的检出中执行
+`git describe --tags --always --dirty` 或 `git rev-parse HEAD`。若检出已不存在，
+镜像 ID 和构建日期是仅剩的标识。
 
-### Port 8787 or 8788 is already allocated
+### 8787 或 8788 端口已被占用
 
-Stop the process using the port (`ss -ltnp | grep 8787`) or change the host side of the mapping in
-`docker-compose.yml`. The container side stays 8787.
+停掉占用端口的进程（`ss -ltnp | grep 8787`），或修改 `docker-compose.yml` 中映射的宿主机一侧。
+容器内一侧保持 8787。
 
-### I lost the setup token
+### 我丢了 setup token
 
-The token is printed at startup. Read it again from the current container log:
+该 token 在启动时打印。可从当前容器日志再次读取：
 
 ```bash
 docker compose logs artex | grep -i "setup token"
 ```
 
-If the first-run setup is already complete, use the console password instead. Restarting the stack
-does not reset an existing password.
+如果首轮设置已完成，请改用控制台密码。重启服务不会重置已有密码。
 
-### The GHCR image cannot be pulled
+### GHCR 镜像拉取失败
 
-`ghcr.io/baarai/artex:0.7.1` pulls without GHCR credentials. A `denied` error means the tag is
-misspelled or predates the first publish: set `ARTEX_IMAGE_TAG` to a published tag (`0.7.1` or
-`latest`), or use the checkout build in [Option 2](#option-2-docker-compose-manual).
+`ghcr.io/baarai/artex:0.7.1` 无需 GHCR 凭据即可拉取。出现 `denied` 错误说明标签拼错，
+或该标签早于首次发布：把 `ARTEX_IMAGE_TAG` 设为已发布的标签（`0.7.1` 或
+`latest`），或使用[方式二](#option-2-docker-compose-manual)的检出构建。
 
-## Update and back up
+## 更新与备份
 
-Update a checkout build with `./update.sh`, or after a `git pull` rebuild the images with the two
-`docker compose … build` commands from [Option 2](#option-2-docker-compose-manual) (the
-`--profile build-only` one rebuilds the per-task sandbox images too) and run `docker compose up -d`.
-Back up PostgreSQL, `./data` and `./keys`: see [Backups](README.md#backups). A database
-dump without `keys/secret.key` cannot restore the encrypted secrets.
+用 `./update.sh` 更新检出构建；或在 `git pull` 之后用[方式二](#option-2-docker-compose-manual)中的两条
+`docker compose … build` 命令重建镜像（带 `--profile build-only` 的那条同时重建按任务的沙箱镜像），
+再执行 `docker compose up -d`。
+备份 PostgreSQL、`./data` 和 `./keys`：见[备份](README.md#backups)。没有 `keys/secret.key` 的数据库
+导出无法恢复加密密钥。
 
-## Getting help
+## 获取帮助
 
-Open an installation issue with your OS, Docker setup, installation method, `docker compose ps`,
-the exact error and the last 120 log lines. Remove the setup token, passwords, API keys and target
-data first. The issue form asks for these fields.
+提交安装 issue 时请附上操作系统、Docker 环境、安装方式、`docker compose ps`、
+完整错误信息和最后 120 行日志。请先删除 setup token、密码、API key 和目标数据。
+issue 表单会要求填写这些字段。

@@ -1,51 +1,42 @@
-# Browser navigation
+# 浏览器导航
 
-Page navigation is represented in query parameters. User actions push a history
-entry; restoring an initial saved preference replaces the current entry. Rendering,
-polling and back/forward handling never mirror stale component state into the URL.
-The native history API integrates with Next's router and preserves other query
-parameters and the hash. A stable server snapshot supports the static export.
+页面导航用查询参数表示。用户操作会压入一条历史记录；恢复初始保存的偏好会替换当前记录。
+渲染、轮询以及前进/后退处理从不把过期的组件状态镜像进 URL。
+原生 history API 与 Next 的路由集成，并保留其他查询参数和 hash。稳定的服务端快照支持静态导出。
 
-| View | Query parameter |
+| 视图 | 查询参数 |
 | --- | --- |
-| Task detail, finding detail, task archive, assets, models, rules, tools, notifications | `tab` |
-| Findings grouping | `view` |
-| Conversation, including an explicit empty draft | `c` |
-| Workspace directory | `path` |
-| Traffic / tool execution / LLM record inspector | `exchange` / `command` / `record` |
-| Return from a finding opened inside a task | `from_task` |
+| 任务详情、发现详情、任务归档、资产、模型、规则、工具、通知 | `tab` |
+| 发现分组 | `view` |
+| 会话，包括显式的空草稿 | `c` |
+| 工作区目录 | `path` |
+| 流量 / 工具执行 / LLM 记录检查器 | `exchange` / `command` / `record` |
+| 从任务内打开的发现返回 | `from_task` |
 
-`context_task` retains its existing meaning for inherited finding access. The new
-return parameter does not change which finding data the API supplies.
+`context_task` 对继承式发现访问保留原有含义。新的返回参数不改变 API 提供哪些发现数据。
 
-Inspector payloads remain in memory (at most 100 visited rows). Back/forward can
-restore visited rows across client navigations; after a full reload, the selected
-record must be in the loaded list. They are not arbitrary-record permalink APIs.
-Payloads, credentials, and form contents are not written into the URL or browser
-storage. Creation/edit dialogs and filters remain ordinary form state.
+检查器载荷保留在内存中（最多 100 条访问过的行）。前进/后退可在客户端导航之间恢复访问过的行；
+整页刷新后，所选记录必须位于已加载列表中。它们不是任意记录的永久链接 API。
+载荷、凭据和表单内容不会写入 URL 或浏览器存储。创建/编辑对话框和筛选器仍是普通表单状态。
 
-## Regression checks
+## 回归检查
 
-Run `npm run test:navigation` in `web/` for the history logic. The test is included
-in CI and the repository verification script.
+在 `web/` 中运行 `npm run test:navigation` 检查历史逻辑。该测试已纳入 CI 与仓库验证脚本。
 
-For the browser checks, use a Python environment with Playwright and its Chromium
-browser installed, then start the mock frontend:
+浏览器检查需使用已安装 Playwright 及其 Chromium 的 Python 环境，然后启动模拟前端：
 
 ```sh
 cd web
 NEXT_PUBLIC_MOCK=1 npm run dev -- --hostname 127.0.0.1 --port 18791
 ```
 
-In another terminal:
+在另一个终端中：
 
 ```sh
 ARTEX_TEST_URL=http://127.0.0.1:18791 python3 web/scripts/navigation-browser.py
 ```
 
-The browser script uses the existing demo fixtures, emits a JSON result and a
-screenshot alongside the script, and exits unsuccessfully if a case fails. It
-covers back, forward, refresh, repeated tab selection, invalid tabs, task → finding
-→ contextual return, chat selection/draft, record inspectors, and workspace
-directories. `ARTEX_TEST_FILTER` selects cases whose names contain the given text.
-Use this script against the mock frontend, not a production dataset.
+浏览器脚本使用现有的演示夹具，在脚本旁输出 JSON 结果和截图，任一用例失败即以非零状态退出。
+它覆盖后退、前进、刷新、重复选择标签、无效标签、任务 → 发现
+→ 上下文返回、会话选择/草稿、记录检查器以及工作区目录。`ARTEX_TEST_FILTER` 可筛选名称包含指定文本的用例。
+请对模拟前端使用该脚本，而不是生产数据集。

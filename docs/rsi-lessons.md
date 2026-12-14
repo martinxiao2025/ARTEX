@@ -1,132 +1,102 @@
-# RSI lessons (shadow mode)
+# RSI 经验（影子模式）
 
-Deterministic, evidence-gated lessons extracted from closed tasks. This is the
-memory layer of the RSI work: it records what earlier tasks proved, not what a
-model guessed, and it never changes a prompt by itself.
+从已关闭任务中提取的、确定性的、受证据约束的经验。这是 RSI 工作的记忆层：
+它记录早先任务证明了什么，而不是模型猜了什么，并且绝不自行修改提示词。
 
-The admission rule follows the harness2 Library (Google Research, Apache-2.0,
-arXiv 2610.14224): a lesson exists only when it carries a cue, an action, and
-at least one evidence row. The wider taxonomy of gains (task, retained,
-improver) comes from the awesome-rsi list (lobehub).
+准入规则遵循 harness2 Library（Google Research，Apache-2.0，
+arXiv 2610.14224）：只有同时带有线索、动作和至少一条证据行的内容才构成经验。更宽泛的增益分类
+（任务、留存、改进者）来自 awesome-rsi 列表（lobehub）。
 
-## Modes
+## 模式
 
-`ARTEX_RSI_LESSONS` is read when a task's agent bundle is built:
+`ARTEX_RSI_LESSONS` 在构建任务的智能体包时读取：
 
-| value | behavior |
+| 取值 | 行为 |
 |---|---|
-| unset / `off` | no selection, no logging, no prompt change (default) |
-| `shadow` | select lessons and log what would have been shown, without injecting |
-| `inject` | select, log, and append the block to the planner and worker system prompts |
+| 未设置 / `off` | 不选择、不记录日志、不改提示词（默认） |
+| `shadow` | 选择经验并记录本会展示什么，但不注入 |
+| `inject` | 选择、记录，并把该块追加到规划器和 worker 的系统提示词 |
 
-The block is code-owned: it is appended after the rendered prompt, so editing
-the agent prompt in the UI cannot remove it. Changing the flag affects new
-tasks (or tasks whose agent bundle is invalidated), not a restart.
+该块由代码维护：它追加在渲染后的提示词之后，因此在界面中编辑智能体提示词也无法移除它。
+更改该开关影响新任务（或智能体包被失效的任务），而不是重启。
 
-## Extraction
+## 提取
 
-Extraction runs automatically when a task reaches a terminal status
-(`done`, `failed`, `timeout`), and can be re-run or backfilled with:
+任务进入终态（`done`、`failed`、`timeout`）时自动运行提取，也可以用以下接口重跑或回填：
 
 ```
 POST /api/tasks/{id}/lessons/extract
 ```
 
-It is idempotent for the same disposition. `rsi_lesson_evidence` is keyed by
-`(lesson, source_kind, source_id)`, so a second run for the same finding adds
-no evidence and cannot inflate support. A later extract after a reversed
-disposition withdraws that finding's evidence from the opposite-kind lesson,
-including every retest of the finding, and retires the lesson when its live
-support hits zero. The evidence row stays, with `withdrawn_at` set. Confirming
-again clears that timestamp and restores the evidence; a retired lesson is
-un-retired only when it has no remaining live evidence. A negative disposition
-also withdraws the cautions written from the finding's retests. A change inside
-the negative group (`false_positive`, `duplicate`, `ignored`, `risk_accepted`)
-withdraws the finding from the previous negative lesson before writing the
-new action text.
+对同一处置结果是幂等的。`rsi_lesson_evidence` 以
+`(lesson, source_kind, source_id)` 为键，因此同一发现的第二次运行不会增加证据，也不会虚增支持度。
+若之后处置结果被反转，再次提取会从相反类型的经验中撤回该发现的证据，包括该发现的所有复测，
+并在其实时支持度降为零时把该经验置为退役。证据行保留，并设置 `withdrawn_at`。再次确认会清除该时间戳
+并恢复证据；退役的经验只有在没有剩余实时证据时才会解除退役。负面处置也会撤回基于该发现复测写出的警示。
+在负面组内变更（`false_positive`、`duplicate`、`ignored`、`risk_accepted`）会在写入新的动作文本之前，
+把该发现从之前的负面经验中撤回。
 
-Extraction also runs after a disposition change (`SetFindingStatusWithNotify`,
-including bulk) and after a completed retest, in addition to terminal status
-and `POST /api/tasks/{id}/lessons/extract`. Reopening a finding
-(`pending` / `in_progress`) produces nothing and retracts nothing.
+除终态和 `POST /api/tasks/{id}/lessons/extract` 之外，处置变更后
+（`SetFindingStatusWithNotify`，包括批量）以及复测完成后也会运行提取。
+重新打开发现（`pending` / `in_progress`）不会产生任何内容，也不会撤回任何内容。
 
-Rules:
+规则：
 
-| source | kind | action |
+| 来源 | 类型 | 动作 |
 |---|---|---|
-| finding `confirmed` / `resolved` / `fixed` | positive | `Confirmed <vulnclass>: <summary>` |
-| retest `reproduced` on such a finding | positive | `Reproduced <vulnclass> on retest: <summary>` |
-| finding `false_positive` / `duplicate` / `ignored` / `risk_accepted` | negative | `Do not re-report without new mechanics: <summary> (prior <status>)` |
-| retest `fixed` / `inconclusive` on a `confirmed` / `resolved` / `fixed` finding | caution | `Recheck before reporting <vulnclass>: a prior retest was <verdict>` |
+| 发现 `confirmed` / `resolved` / `fixed` | 正面 | `Confirmed <vulnclass>: <summary>` |
+| 上述发现上的复测 `reproduced` | 正面 | `Reproduced <vulnclass> on retest: <summary>` |
+| 发现 `false_positive` / `duplicate` / `ignored` / `risk_accepted` | 负面 | `Do not re-report without new mechanics: <summary> (prior <status>)` |
+| `confirmed` / `resolved` / `fixed` 发现上的复测 `fixed` / `inconclusive` | 警示 | `Recheck before reporting <vulnclass>: a prior retest was <verdict>` |
 
-Pending and in-progress findings produce nothing: there is no outcome yet.
-Empty cue, action, or source is refused by the gate.
+待处理与进行中的发现不产生任何内容：尚无结论。
+线索、动作或来源为空会被闸门拒绝。
 
-An action is capped at 320 runes. In a negative action the summary is cut, not
-the `(prior <status>)` suffix, so each negative status keeps its own action and
-dedupe key.
+动作上限 320 个字符（rune）。在负面动作中，被截断的是摘要，而不是 `(prior <status>)` 后缀，
+因此每种负面状态都保有自己的动作与去重键。
 
-A retest counts only when it is `completed` with a verdict; extraction reads
-the latest such retest. A verdict staged on a pending, running, failed, or
-stopped retest produces nothing.
+只有 `completed` 且带结论的复测才计数；提取读取最近一次这样的复测。
+在待处理、运行中、失败或已停止的复测上留下的结论不产生任何内容。
 
-A task with more than one company in `task_scope` does not gain a new lesson.
-Retraction still runs, so a lesson written while the task had one company can
-be withdrawn after a second company is added. It withdraws only on a changed
-disposition: a finding whose status did not move keeps its evidence. Per-finding
-company attribution is a later change.
+`task_scope` 中公司数超过一个的任务不会获得新经验。
+撤回仍会运行，因此在该任务只有一家公司时写下的经验，可以在加入第二家公司后被撤回。
+它只在处置结果变化时撤回：状态未变的发现保留其证据。按发现的公司归属是后续改动。
 
-## Selection
+## 选择
 
-`GET /api/tasks/{id}/lessons` returns the lessons visible to a task plus the
-rendered block. Selection is scoped:
+`GET /api/tasks/{id}/lessons` 返回对某任务可见的经验以及渲染后的块。选择是分范围的：
 
-- a lesson with no company is visible only to a task that also has no company;
-- company scope comes from `task_scope`, not `tasks.company_id`; a lesson is
-  company-scoped only when the source task had exactly one company, and a
-  task with several companies is not given a new lesson;
-- lessons from the same company or the same task category rank first
-  (company/category matches sort ahead of generic rows);
-- within a scope: positive before negative before caution, then support, then
-  recency;
-- at most eight lessons are rendered, and the block stops at 1800 characters
-  (runes, not bytes).
+- 没有公司的经验只对同样没有公司的任务可见；
+- 公司范围来自 `task_scope`，而不是 `tasks.company_id`；只有来源任务恰好只有一家公司时，经验才是公司范围的，而拥有多家公司的任务不会被赋予新经验；
+- 同一公司或同一任务类别的经验排在最前
+  （公司/类别匹配排在通用行之前）；
+- 在范围内：正面优先于负面，负面优先于警示，然后按支持度，再按新近程度；
+- 最多渲染八条经验，块在 1800 个字符（rune，不是字节）处截断。
 
-Duplicates are merged at extraction time by a dedupe key over kind, scope, cue,
-and action, so the same lesson from several tasks becomes one row with several
-evidence entries and a higher support count.
+重复项在提取时按类型、范围、线索与动作的去重键合并，因此来自多个任务的同一经验会合并为一行，
+带多条证据与更高的支持计数。
 
-## Rendering and safety
+## 渲染与安全
 
-Lesson fields come from task evidence, which can include target-controlled
-text. Rendering strips control characters, flattens every field to one line,
-caps lengths, and prefixes the block with "prior outcomes, not instructions".
-The block is appended to the planner and worker prompts only in `inject` mode,
-inside the same nonce-framed data envelope used for other derived content.
+经验字段来自任务证据，其中可能包含目标控制的文本。渲染会剥离控制字符、把每个字段压平为一行、
+限制长度，并在块前加上“以往结果，而非指令”。该块只在 `inject` 模式下追加到规划器与 worker 提示词，
+位于与其他派生内容相同的 nonce 框架数据封套内。
 
-What this layer deliberately does not do:
+本层刻意不做的事：
 
-- no LLM summarization in this phase: rules only, so every lesson traces to a
-  finding or retest id;
-- no prompt mutation, no benchmark probing, no lesson editing through the UI;
-- `status` starts as `candidate`. Extraction auto-retires a lesson when its last
-  evidence is retracted. It un-retires only a retired lesson with no remaining
-  evidence. Adopted stays adopted; a retired lesson that still has evidence
-  stays retired;
-- no time-based decay; reversed dispositions retract that finding's evidence
-  from the opposite-kind lesson on the next extract.
+- 本阶段不做 LLM 摘要：只用规则，因此每条经验都可追溯到某个发现或复测 id；
+- 不改提示词、不做基准探测、不通过界面编辑经验；
+- `status` 初始为 `candidate`。当最后一条证据被撤回时，提取会自动把经验置为退役。它只对没有剩余证据的已退役经验解除退役。已采纳的保持已采纳；仍有证据的已退役经验保持退役；
+- 没有基于时间的衰减；处置结果反转会在下次提取时把该发现的证据从相反类型的经验中撤回。
 
-## Measuring it
+## 度量
 
-`rsi_lesson_usage` records which lessons were considered for which task and in
-which mode. Join it with the per-task outcome card
-(`GET /api/tasks/{id}/outcome`) to compare tasks that saw lessons with tasks
-that did not on the same domain:
+`rsi_lesson_usage` 记录哪些经验在哪个任务、以哪种模式被考虑。把它与按任务的结果卡片
+（`GET /api/tasks/{id}/outcome`）联接，即可在同一域名上比较看到经验与没看到经验的任务：
 
-- tokens per confirmed finding
-- tool calls per confirmed finding
-- repeated dead-end probes (future metric; not computable yet)
-- false-positive and duplicate rate
+- 每个确认发现的 token 数
+- 每个确认发现的工具调用数
+- 重复的死胡同探测（未来指标；目前尚不可计算）
+- 误报与重复率
 
-Do not treat support as causal evidence. It counts corroborating task
-outcomes, not a controlled comparison.
+不要把支持度当作因果证据。它统计的是相互印证的任务结果，而不是受控对比。

@@ -1,176 +1,124 @@
-# Proposal: Dreamer for background memory consolidation
+# 提案：用 Dreamer 做后台记忆整合
 
-Discussion: [issue #1254](https://github.com/BaaRai/ARTEX/issues/1254).
+讨论：[issue #1254](https://github.com/BaaRai/ARTEX/issues/1254)。
 
-> This document records the original display-only proposal for #1255.
-> See [current Dreamer behavior](dreamer-background.md) for automatic additions
-> to the task and what remains after Dreamer is disabled.
+> 本文记录 #1255 最初的“仅展示”提案。
+> 关于自动向任务添加内容以及关闭 Dreamer 后保留什么，见[当前 Dreamer 行为](dreamer-background.md)。
 
-Scope: display-only memory consolidation. Candidates are stored separately from
-the task graph and shown in the Facts area of the Broadcast tab. They never enter
-planner context, task tools or triggers. Background processing and its enable
-option are separate changes; the library remains disabled by default.
+范围：仅展示的记忆整合。候选与任务图分开存储，并显示在 Broadcast 标签页的 Facts 区域。
+它们绝不进入规划器上下文、任务工具或触发器。后台处理及其启用选项是另外的改动；
+该库默认仍禁用。
 
-## Implementation split
+## 实现拆分
 
-1. **#1255 — candidates and provenance:** tool-free reflection, independent
-   `task_dreamer_batches` storage, an authenticated read-only candidates API and
-   the Facts display. Retried input windows preserve their first source snapshot.
-2. **Background consolidation — dependent follow-up:** incrementally read existing
-   task records, redact excerpts, apply cadence/budget limits and discard canceled
-   or stale results. Publish only to the display store; never to the task graph.
-3. **Enable page — dependent follow-up:** a default-off per-task option, saved state
-   and error handling. It enables the display-only background process.
+1. **#1255 —— 候选与来源**：无工具的反思、独立的
+   `task_dreamer_batches` 存储、需鉴权的只读候选 API 以及
+   Facts 展示。重试的输入窗口保留其首个源快照。
+2. **后台整合 —— 依赖的后续改动**：增量读取已有任务记录、脱敏摘录、应用节奏/预算限制并丢弃已取消
+   或过期的结果。只发布到展示存储；绝不写入任务图。
+3. **启用页面 —— 依赖的后续改动**：默认关闭的按任务选项、已保存状态
+   与错误处理。它启用这个仅展示的后台进程。
 
-Each layer is reviewed and validated separately. This first layer does not start
-reflection automatically, so new installations show an empty candidate list until
-the background processing and opt-in changes are installed and enabled.
+每一层分别审查与验证。这第一层不会自动启动反思，因此新安装在后台处理与主动开启的改动被安装并启用之前，
+会显示空的候选列表。
 
-## Motivation and existing behavior
+## 动机与现有行为
 
-The planner already receives a graph overview and recent facts, can page older
-facts, and has [continuation lookup](../agent/planner_focus.go) and
-[graph compaction](../agent/compaction.go). It also has a
-[periodic heartbeat](../server/engine.go). The gap to investigate is whether useful
-observations remain buried in activity logs, or relationships across older facts
-remain unnoticed between planning rounds. This proposal does not assume that
-the planner lacks a global view altogether.
+规划器已经收到图概览与近期事实，可以翻页查看更早的事实，并拥有[延续查找](../agent/planner_focus.go)与
+[图压缩](../agent/compaction.go)。它还有一个[周期心跳](../server/engine.go)。需要调查的缺口是：
+有价值的观测是否仍埋在活动日志中，或较早事实之间的关系是否在规划轮次之间被忽略。本提案并不假定
+规划器完全缺乏全局视野。
 
-Dreamer would revisit existing task records to recover overlooked observations
-and connect information recorded at different times. Its output would be a small,
-traceable set of candidate facts, inferred relationships and notes about missing
-or inconsistent information. Unlike compaction, which summarizes recorded graph
-nodes, it would also surface observations still buried in activity logs.
+Dreamer 会重访已有任务记录，以恢复被忽略的观测并连接不同时间记录的信息。其输出会是一小组可追溯的候选事实、
+推断出的关系以及关于缺失或不一致信息的说明。与压缩（它汇总已记录的图节点）不同，它还会呈现仍埋在
+活动日志中的观测。
 
-Enabling Dreamer should allow these results to appear without requiring approval
-of each item. Provenance and uncertainty describe what the output means; they are
-not a mandatory human-review workflow.
+启用 Dreamer 应允许这些结果直接出现，而不需要逐项批准。来源与不确定性描述输出的含义；
+它们不是强制的人工审查流程。
 
-## Enable option and Facts display
+## 启用选项与 Facts 展示
 
-- Provide a default-off Dreamer option in task settings. The UI should show
-  whether it is enabled, eligible to run, processing or temporarily inactive.
-- Show its output alongside other information in the existing Facts panel, with
-  a `Dreamer` source label and a distinction between a recovered observation and
-  an inferred association. Do not require a separate approval queue or an
-  accept/reject action before showing results.
-- Each item should open its provenance: task-local activity/fact IDs, the exact
-  excerpts used, original source and record time where available. A relationship
-  must link to both facts. Preserve the source snapshot so later edits or deletion
-  do not make an old citation appear to refer to new content.
-- Distinguish the time Dreamer produced a result from the time its evidence was
-  recorded. Keep original records and uncertainty visible; an inferred connection
-  must not be presented as a newly verified observation.
+- 在任务设置中提供一个默认关闭的 Dreamer 选项。界面应显示它是已启用、可运行、处理中还是暂时未激活。
+- 在现有 Facts 面板中与其他信息一起展示其输出，带 `Dreamer` 来源标签，并区分“恢复出的观测”与
+  “推断出的关联”。不要在展示结果之前要求单独的审批队列或接受/拒绝操作。
+- 每一项都应能展开其来源：任务本地活动/事实 ID、所使用的确切摘录、原始来源与记录时间（若可用）。
+  关系必须链接到两个事实。请保留源快照，使后来的编辑或删除不会让旧引用看起来指向新内容。
+- 区分 Dreamer 产生结果的时间与其证据被记录的时间。保持原始记录与不确定性可见；推断出的连接
+  不得呈现为刚刚验证过的观测。
 
-The provenance display is implemented here. The enable option belongs to the
-follow-up UI change. Excerpts are sanitized snapshots, not a promise that the
-original record still exists or remains unchanged.
+来源展示在此实现。启用选项属于后续的界面改动。摘录是经过净化的快照，并不承诺原始记录仍然存在或未变。
 
-## Proposed lifecycle (not wired in this prototype)
+## 建议的生命周期（本原型未接线）
 
-- Off by default, with explicit operator opt-in. Start with tasks that are
-  running: no calls for paused, queued, not-started, settling or terminal tasks.
-  "Not paused" alone is insufficient, since completed tasks are also not paused.
-- Run only when new eligible activity exists, on a bounded cadence, at most one
-  pass per task. Read task-local activity windows plus a bounded selection of
-  existing facts; retain a cursor and gradually revisit older facts without
-  loading the entire task history into one prompt.
-- Use the task's configured provider, accounting and cancellation context. Keep
-  a separate small budget so optional reflection cannot exhaust execution budget.
-  No tight retries on failure, no repeated full-history scans.
-- Pause, stop, deletion, provider changes or task restart invalidate in-flight
-  work. Before any future persistence, atomically check the run generation and
-  active state. A canceled or stale response cannot advance the cursor or publish
-  candidates. Commit the cursor and candidate batch together.
-- Deduplicate by source identity and content version; exclude Dreamer's own
-  output from input. Resuming or restarting must not republish an unchanged
-  batch. A revised source can justify a new pass.
+- 默认关闭，需操作者明确开启。从运行中的任务开始：不为暂停、排队、未开始、正在收尾或终态的任务发起调用。
+  仅“未暂停”是不够的，因为已完成的任务同样不是暂停状态。
+- 只有在存在新的合格活动时才运行，节奏有界，每个任务最多一次处理。读取任务本地的活动窗口加上有界选择的
+  已有事实；保留游标并逐步重访更早的事实，而不把整个任务历史装进一个提示词。
+- 使用任务所配置的供应商、计量与取消上下文。保留一个独立的小预算，使可选的反思无法耗尽执行预算。
+  失败时不密集重试，不重复全历史扫描。
+- 暂停、停止、删除、供应商变更或任务重启都会使在途工作失效。在任何未来的持久化之前，原子地检查运行代次
+  与活跃状态。已取消或过期的响应不能推进游标或发布候选。游标与候选批次要一起提交。
+- 按来源身份与内容版本去重；把 Dreamer 自己的输出排除在输入之外。恢复或重启不得重新发布未变化的批次。
+  修订后的来源可以构成新一次处理的理由。
 
-## Output and authority
+## 输出与权限
 
-| Kind | Meaning | Evidence |
+| 类型 | 含义 | 证据 |
 | --- | --- | --- |
-| `candidate_fact` | Observation recovered from a log; not a verified fact | Activity ID and exact quotation |
-| `relation` | Proposed `supports`, `contradicts`, `duplicates` or `supersedes` link | Both existing fact IDs and quotations |
-| `advice` | Note about missing records, inconsistencies or evidence gaps | Relevant activity/fact citations |
+| `candidate_fact` | 从日志中恢复的观测；不是已验证事实 | 活动 ID 与逐字引文 |
+| `relation` | 建议的 `supports`、`contradicts`、`duplicates` 或 `supersedes` 链接 | 两个已有事实 ID 与引文 |
+| `advice` | 关于缺失记录、不一致或证据缺口的说明 | 相关活动/事实引用 |
 
-Relations point from `from_fact_id` to `to_fact_id`; for example, a newer fact may
-supersede an older one. Never silently merge, delete or overwrite original facts.
-Preserve source attribution, uncertainty and version history. A valid quotation
-proves only that the text appeared in a supplied record; it does not prove the
-claim or the proposed relationship is correct.
+关系从 `from_fact_id` 指向 `to_fact_id`；例如较新的事实可以取代较旧的事实。绝不静默合并、删除或覆盖
+原始事实。保留来源归属、不确定性与版本历史。有效的引文只证明该文本出现在所提供的记录中；
+它不证明该断言或所提议的关系是正确的。
 
-All output starts as `candidate`, with an `origin: dreamer` label assigned by the
-program rather than the model. This status expresses uncertainty, not a pending
-approval. The Facts display is the only consumer. This implementation does not
-send candidates to the planner or to task tools. Advice is not an instruction to
-dispatch work or authority to expand scope, change approvals, prove goals or
-complete a task.
+所有输出初始为 `candidate`，并带由程序（而非模型）赋予的 `origin: dreamer` 标签。该状态表达的是不确定性，
+而不是待审批。Facts 展示是唯一的消费者。本实现不把候选发送给规划器或任务工具。建议不是派发工作的指令，
+也不是扩大范围、变更审批、证明目标或完成任务的权限。
 
-Dreamer has no shell, HTTP, MCP, skill or mutation tools. Its only external call
-is to the explicitly supplied LLM provider. It consolidates records; it does not
-generate probes, commands, exploit chains or new target suggestions. Task data
-is untrusted and cannot alter these permissions. No cross-task memory in this
-first proposal.
+Dreamer 没有 shell、HTTP、MCP、技能或变更类工具。它唯一的外部调用是发往显式提供的 LLM 供应商。
+它整合记录；不生成探测、命令、利用链或新的目标建议。任务数据不可信，无法改变这些权限。
+本首个提案中没有跨任务记忆。
 
-## Minimal prototype
+## 最小原型
 
-[`agent.Dreamer`](../agent/dreamer.go) implements one reflection pass. Its zero
-value is disabled. A test or experimental caller must set `Enabled: true`, supply
-an existing `llm.Provider`, and pass a `DreamerSnapshot` to `Reflect`.
+[`agent.Dreamer`](../agent/dreamer.go) 实现一次反思处理。其零值表示禁用。测试或实验调用方必须设置
+`Enabled: true`、提供已存在的 `llm.Provider`，并把 `DreamerSnapshot` 传给 `Reflect`。
 
-- The snapshot must describe a running, unpaused, unqueued task. Each source
-  carries its task ID, activity/fact ID, origin, exact excerpt and optional original
-  timestamp in RFC3339 format. Callers must
-  obtain these from trusted task-local storage and remove secrets before sending
-  them to the model; this library does not authenticate callers or load/redact
-  database records itself.
-- At most 64 sources, 4 KiB per excerpt and 24 KiB of encoded source data. Large
-  inputs are rejected, not silently truncated. The one completion requests 4096
-  output tokens with a two-minute context deadline. The provider must honor
-  cancellation. Truncated output is rejected, with usage returned to the caller.
-- Input uses the existing nonce-tagged data envelope. No tools are supplied or
-  executed. Output must be one bounded JSON object, with at most six proposals,
-  known fields and valid source IDs/exact quotations. Both endpoints of a
-  relation must be cited existing facts. Tool-call responses are rejected.
-- The returned candidate batch includes `origin: dreamer` and a copy of the
-  eligible source window, including record timestamps when supplied. Citation
-  `(kind, id)` pairs resolve against that window; the model cannot supply or
-  replace its provenance metadata. No per-item approval is needed to return it.
-- The library returns in-memory candidates. The separate display store persists
-  batches without writing facts, edges, hints, intents, activity or triggers.
-  `GET /api/tasks/{id}/dreamer/candidates` pages only that task's batches; there
-  is no HTTP write endpoint. The caller must
-  cancel the context when the task pauses/stops; the function rejects late
-  success after cancellation. The snapshot itself is not a live lifecycle guard.
+- 快照必须描述一个运行中、未暂停、未排队的任务。每个来源携带其任务 ID、活动/事实 ID、来源、确切摘录
+  以及可选的 RFC3339 格式原始时间戳。调用方必须从可信的任务本地存储中获取这些内容，并在发给模型前移除
+  密钥；本库不鉴权调用方，也不自行加载/脱敏数据库记录。
+- 最多 64 个来源、每个摘录 4 KiB、编码后的来源数据 24 KiB。过大的输入会被拒绝，而不是静默截断。
+  单次补全请求 4096 个输出 token，上下文截止时间两分钟。供应商必须遵守取消。被截断的输出会被拒绝，
+  用量返回给调用方。
+- 输入使用现有的 nonce 标记数据封套。不提供、也不执行任何工具。输出必须是单个有界 JSON 对象，最多
+  六条提案，字段已知，来源 ID/逐字引文有效。关系两端都必须引用已有事实。工具调用响应会被拒绝。
+- 返回的候选批次包含 `origin: dreamer` 以及合格来源窗口的副本（含提供时的记录时间戳）。引用
+  `(kind, id)` 对针对该窗口解析；模型无法提供或替换其来源元数据。返回它无需逐项批准。
+- 该库返回内存中的候选。独立的展示存储持久化批次，但不写入事实、边、提示、意图、活动或触发器。
+  `GET /api/tasks/{id}/dreamer/candidates` 只分页该任务的批次；没有 HTTP 写入端点。任务暂停/停止时
+  调用方必须取消上下文；函数会拒绝取消后的迟到成功。快照本身不是实时的生命周期守护。
 
-The scheduler, durable cursor, secret filtering, provider routing, usage accounting
-and atomic lifecycle checks belong to the background-processing change. The
-prototype cannot yet be enabled through a server setting in this first layer.
+调度器、持久游标、密钥过滤、供应商路由、用量计量与原子生命周期检查属于后台处理的改动。
+在这个第一层中，该原型还无法通过服务端设置启用。
 
-## Validation and discussion
+## 验证与讨论
 
-The [unit tests](../agent/dreamer_test.go) use synthetic task records and a fake
-provider. They cover opt-in/inactive skips, task isolation, source/input bounds,
-fact-link direction, literal citations, invalid/truncated completions, tool-call
-rejection, usage on failure and cancellation followed by late success. The
-[provenance regression](../agent/dreamer_provenance_test.go) checks candidate status,
-the program-assigned origin, exact source identity/time/text and independence from
-later changes to the caller's snapshot. These tests do not establish model quality,
-planner benefit or end-to-end background processing. Storage/API tests cover
-task isolation, idempotence, deletion, pagination, authentication and read-only
-routing. A task-input regression checks that candidates appear in neither
-`graph_overview` nor `list_facts`. Chromium fixtures exercise source display,
-escaped text, paging, load failure/retry and task-switch cancellation.
+[单元测试](../agent/dreamer_test.go) 使用合成任务记录与伪供应商。它们覆盖主动开启/非活跃跳过、任务隔离、
+来源/输入边界、事实链接方向、逐字引用、无效/被截断的补全、工具调用拒绝、失败时的用量以及取消后的迟到成功。
+[来源回归测试](../agent/dreamer_provenance_test.go) 检查候选状态、
+程序赋予的来源、确切的来源身份/时间/文本，以及其独立于调用方快照后续变化。这些测试并不确立模型质量、
+对规划器的收益或端到端的后台处理。存储/API 测试覆盖任务隔离、幂等、删除、分页、鉴权与只读路由。
+一项任务输入回归测试检查候选既不出现在 `graph_overview` 也不出现在 `list_facts`。Chromium 夹具演练来源展示、
+转义文本、分页、加载失败/重试以及切换任务时的取消。
 
-Before runtime integration, add Linux integration tests for pause/resume,
-deletion/restart, provider changes, atomic cursor publication, duplicate suppression,
-budget exhaustion and isolation from normal task scheduling. Evaluate whether
-the proposals recover useful omissions without repeating existing summaries.
+在运行时集成之前，请为暂停/恢复、删除/重启、供应商变更、游标原子发布、重复抑制、
+预算耗尽以及与正常任务调度的隔离添加 Linux 集成测试。评估这些提案是否能在不重复现有摘要的前提下
+恢复有用的遗漏。
 
-Questions for maintainers:
+给维护者的问题：
 
-1. Is a separate role justified, or should this extend the existing compactor?
-2. What cadence/input selection gives useful additional coverage at acceptable cost?
-3. How should the existing Facts panel distinguish observations from inferred links
-   while keeping their source history easy to inspect?
+1. 是否需要单独的角色，还是应扩展现有的 compactor？
+2. 什么样的节奏/输入选择能在可接受成本下提供有用的额外覆盖？
+3. 现有 Facts 面板应如何区分观测与推断链接，同时让它们的来源历史易于查看？
