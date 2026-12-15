@@ -64,7 +64,7 @@ sudo chmod 0600 /opt/artex/config.json
 ## 构建与安装
 
 使用 `-tags embedui` 构建时，二进制内嵌界面。要从源码检出重建界面，请在 `web/` 中运行 `npm ci` 与
-`npm run build:static`，用 `mkdir -p server/webui` 创建父目录，并用 `web/out` 替换 `server/webui/dist`。
+`npm run build:static`，用 `mkdir -p internal/webui` 创建父目录，并用 `web/out` 替换 `internal/webui/dist`。
 用以下命令构建二进制：
 
 ```bash

@@ -102,6 +102,6 @@ Ghidra 分析对 CPU 和内存消耗很大，在大型二进制上需要数分�
 
 ## 测试
 
-客户端与工具无需运行 sidecar 即可覆盖：`go test ./ghidra/ ./agent/ -run 'TestClient|TestGhidra'`。
+客户端与工具无需运行 sidecar 即可覆盖：`go test ./internal/ghidra/ ./internal/agent/ -run 'TestClient|TestGhidra'`。
 测试使用 `httptest` 服务器，断言请求形状（multipart 上传、路径、查询参数、bearer token）、
 限制拒绝、响应大小上限与截断说明。

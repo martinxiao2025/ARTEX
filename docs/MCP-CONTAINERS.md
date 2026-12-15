@@ -94,10 +94,10 @@ MCP 容器只加入任务的内部网络，并继承其受限的出口代理。�
 ```sh
 docker build -f Dockerfile.mcp-rea --target runtime -t artex-mcp-runtime:test .
 docker build --target egress-proxy -t artex-egress-proxy:local .
-ARTEX_MCP_TEST_IMAGE=artex-mcp-runtime:test go test -race ./sandbox -run TestDockerMCPIsolation -count=1 -v
+ARTEX_MCP_TEST_IMAGE=artex-mcp-runtime:test go test -race ./internal/sandbox -run TestDockerMCPIsolation -count=1 -v
 ```
 
 它检查状态复用/恢复、任务隔离、工作区可见性、并发调用、大输入、代理拒绝、资源限制以及超时/崩溃/OOM/暂停/删除
 的清理。它不向任何业务目标发起请求。要验证可选的 REA 镜像，请运行
-`ARTEX_REA_TEST_IMAGE=artex-mcp-rea:local go test ./sandbox -run TestDockerREAImage -count=1 -v`；
+`ARTEX_REA_TEST_IMAGE=artex-mcp-rea:local go test ./internal/sandbox -run TestDockerREAImage -count=1 -v`；
 它会使用捆绑的 JDK/JADX 两次检查一个合成的纯资源 APK。

@@ -43,7 +43,7 @@ DELETE FROM llm_context WHERE ts < now() - interval '30 days';
     `system_static_bytes`，`system_dynamic_bytes` 为 `0`。
   - **如此选择的原因**：把未切分的单块放入 `system_static_bytes`，可确保 `system_static_bytes + system_dynamic_bytes`
     始终等于系统总字节数，且 `system_dynamic_bytes` 只度量位于缓存断点之后的内容。该边界覆盖智能体的所有片段
-    （`agent/deferred.go` 设为 `len(system)`；目标分解器为其单个片段设为 1）。规划器、执行器、chat 与主智能体回合
+    （`internal/agent/deferred.go` 设为 `len(system)`；目标分解器为其单个片段设为 1）。规划器、执行器、chat 与主智能体回合
     都开启不可信输出边界（默认开启），因此其后那一个片段是 `norma` 追加的常量说明（约 270 字节）；
     目标分解器不开启，因此其 `system_dynamic_bytes` 为 0。可选的 `ARTEX_CACHE_PREFIX` 执行器切分也把逐意图尾部移到边界之后。
 - **`tool_count` 与 `tools_bytes`**：`len(req.Tools)` 与 `len(json.Marshal(req.Tools))`（无工具时为 `0`）。Go 的 `encoding/json` 会确定性排序 map 键。
@@ -120,11 +120,11 @@ ORDER BY input_tokens DESC;
 
 ## 阶段 A 基线报告与对阶段 B、C 的建议
 
-> **测量范围说明**：本次本地验证环境未执行任何真实生产的 LLM 运行。下列数字来自 `db/llm_context_test.go` 中
+> **测量范围说明**：本次本地验证环境未执行任何真实生产的 LLM 运行。下列数字来自 `internal/db/llm_context_test.go` 中
 > 可复现的代表性夹具（`TestLLMContextRepresentativeFixtureReport`），参数取自 ARTEX 真实的 `plannerSystem`（约 12.5 KiB）、
 > `workerSystem`（约 11 KiB）、工具 schema 集合（14–16 个工具，约 9–10.5 KiB）、5 轮规划（每轮 2 个回合）、
-> 以及 2 个执行器意图（每个 10 个回合，含 3.5–8.5 KiB 的 Bash/工具输出），并结合对 `agent/planner.go`、`agent/worker.go`、
-> `agent/prompt.go` 与 `agent/deferred.go` 的静态审计。运维人员应在默认开启阶段 B 或 C 之前，
+> 以及 2 个执行器意图（每个 10 个回合，含 3.5–8.5 KiB 的 Bash/工具输出），并结合对 `internal/agent/planner.go`、`internal/agent/worker.go`、
+> `internal/agent/prompt.go` 与 `internal/agent/deferred.go` 的静态审计。运维人员应在默认开启阶段 B 或 C 之前，
 > 先用 `ARTEX_CONTEXT_TELEMETRY=1` 采集 3–5 个真实任务。
 
 ### 代表性夹具分解
@@ -152,15 +152,15 @@ ORDER BY input_tokens DESC;
 - **各通道系统提示词的实际波动（内置提示词）**：
 
   在生产中，`system_dynamic` 只包含那条常量不可信输出说明（约 270 字节，限开启该边界的通道），因为
-  `agent/deferred.go` 总是设置 `DynamicBoundary = len(system)`；可选的 `ARTEX_CACHE_PREFIX` 执行器切分把它设为 1，
+  `internal/agent/deferred.go` 总是设置 `DynamicBoundary = len(system)`；可选的 `ARTEX_CACHE_PREFIX` 执行器切分把它设为 1，
   并把逐意图尾部移到其后。表中的 0.0% 来自代表性夹具（`TestLLMContextRepresentativeFixtureReport`），该夹具未建模
-  `system_dynamic`。审计 `agent/worker.go` 与 `agent/planner.go` 中的内置模板与组装逻辑，可以看出实际变化的部分：
+  `system_dynamic`。审计 `internal/agent/worker.go` 与 `internal/agent/planner.go` 中的内置模板与组装逻辑，可以看出实际变化的部分：
 
   | 通道 | 任务内稳定 | 逐意图 / 逐轮波动 |
   |---|---|---|
   | `worker` | 基础 `workerDefaultTmpl`（`ProxyAddr`、`DataDir`）、`untrustedContentTail`、`workerTrafficBlock`、`noiseProfileBlock`、`frameLessonsBlock`（任务级）、`constraintBlock`（任务级，除非运维人员修改约束）、`def.FindingGuidance`、`<available-deferred-tools>` | `workerArtifactSpec(runDir)`（`tasks/<id>/i<intentID>`）、`renderIntentTask(intent)`、意图目标资产 JSON 块、收尾启动指令 |
   | `planner` | `plannerSystem`（`goal`、`dataDir`、`workDir`/`taskDir`、`untrustedDataRules`、`artifactSpec(taskDir)`、`noiseProfileBlock`）、`frameLessonsBlock`、`def.FindingGuidance`、`<available-deferred-tools>` | `constraintBlock(ts)` 每轮重新计算（除非运维人员修改约束，否则稳定；情境图概览已在用户回合中） |
-  | 仅自定义提示词 | — | `{{.Now}}`（`agent/prompt.go:46`，1 秒分辨率）。内置模板**不**引用 `{{.Now}}`（Go 的 `text/template` 会忽略未使用的 `Now` 字段）；只影响显式使用 `{{.Now}}` 的运维自定义提示词。 |
+  | 仅自定义提示词 | — | `{{.Now}}`（`internal/agent/prompt.go:46`，1 秒分辨率）。内置模板**不**引用 `{{.Now}}`（Go 的 `text/template` 会忽略未使用的 `Now` 字段）；只影响显式使用 `{{.Now}}` 的运维自定义提示词。 |
 
 - **预期收益**：
   - **`worker` 第 1 回合缓存复用（真实、有代码支撑）**：目前 `workerArtifactSpec(runDir)` 被拼接进单个 `sysBody`，

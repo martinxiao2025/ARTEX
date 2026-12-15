@@ -570,7 +570,7 @@ gh attestation verify <zip> --repo martinxiao2025/ARTEX   # 由本仓库的发�
 
 ```bash
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+cp -r web/out internal/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 ./start.sh
 ```
@@ -913,7 +913,7 @@ Brave/Tavily 搜索 key、Web 搜索与全局代理、自定义工具的执行�
 > 升级只替换程序，从不改动数据：Postgres 卷 `pgdata`、`./data`
 > （流量索引、任务文件、会话记录）、`./keys`（`jwt.key`、`secret.key`）和 `./skills` 都会
 > 保留。**无需任何手工数据库操作**：每次启动时，ARTEX 都会应用内嵌的
-> `schema.sql` 基线，然后按顺序执行 `db/migrations/` 中待应用的编号迁移，每个迁移各在独立事务中完成。
+> `schema.sql` 基线，然后按顺序执行 `internal/db/migrations` 中待应用的编号迁移，每个迁移各在独立事务中完成。
 > 重启新二进制即为升级。升级前请备份 `./data`、`keys/` 和数据库。
 
 > **在[ Docker Desktop overlay](#docker-desktop-on-windows-and-macos)（Windows/macOS）上**，`data`、
@@ -994,7 +994,7 @@ cp -r <extracted dir>/skills ./ && cp <extracted dir>/artex ./
 ```bash
 git pull
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+cp -r web/out internal/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 # 重启 ./start.sh
 ```

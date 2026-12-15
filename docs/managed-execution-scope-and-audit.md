@@ -23,10 +23,10 @@ issue 描述保留的是早期方案；下表指出本次修订取代了什么�
 
 | 原始要求 | 当前状态 | 证据与剩余边界 |
 | --- | --- | --- |
-| 隔离的命令执行，且不会静默回退到宿主机 | **main：已用 Docker 实现** | [agent/sandbox.go](../agent/sandbox.go)、[server/sandbox.go](../server/sandbox.go)、[sandbox/docker.go](../sandbox/docker.go)。`ARTEX_SANDBOX=required` 是默认值；`off` 会显式降低隔离。每个任务一个 worker 容器，而不是每个逻辑 worker/运行一个。 |
-| 私有执行网络与最终拨号范围检查 | **main：已为纳管路径实现** | [sandbox/policy.go](../sandbox/policy.go)、[sandbox/proxy.go](../sandbox/proxy.go)、[docker-compose.yml](../docker-compose.yml)。按任务隔离的内部网络与域名/CIDR 代理；面板 HTTP/WebFetch 有各自的范围检查。这还不等于完整的策略网关方案。 |
-| 运维人员设定的范围不能被智能体发现的资产扩大 | **main：已实现并有回归覆盖** | [server/sandbox.go](../server/sandbox.go)、[范围漂移测试](../server/sandbox_scope_drift_test.go)、[company-grant 测试](../server/sandbox_company_egress_test.go)。运维批准的范围与已批准的公司快照；任务拦截允许规则也会进入出网范围。仅目标闸门批准不会扩大任务出网。 |
-| 执行失败/超时的清理与删除 | **main：已由合并的 #764 加固** | [PR #764](https://github.com/martinxiao2025/ARTEX/pull/764)、[执行清理测试](../sandbox/exec_cleanup_test.go)、[并发测试](../sandbox/exec_concurrency_test.go)。无法证明完成/超时会移除被捕获的 worker；Delete 先移除 worker 再移除网络，并保留失败的清理状态。这并不证明所有策略撤销/隧道语义。 |
+| 隔离的命令执行，且不会静默回退到宿主机 | **main：已用 Docker 实现** | [internal/agent/sandbox.go](../internal/agent/sandbox.go)、[internal/httpapi/sandbox.go](../internal/httpapi/sandbox.go)、[internal/sandbox/docker.go](../internal/sandbox/docker.go)。`ARTEX_SANDBOX=required` 是默认值；`off` 会显式降低隔离。每个任务一个 worker 容器，而不是每个逻辑 worker/运行一个。 |
+| 私有执行网络与最终拨号范围检查 | **main：已为纳管路径实现** | [internal/sandbox/policy.go](../internal/sandbox/policy.go)、[internal/sandbox/proxy.go](../internal/sandbox/proxy.go)、[docker-compose.yml](../docker-compose.yml)。按任务隔离的内部网络与域名/CIDR 代理；面板 HTTP/WebFetch 有各自的范围检查。这还不等于完整的策略网关方案。 |
+| 运维人员设定的范围不能被智能体发现的资产扩大 | **main：已实现并有回归覆盖** | [internal/httpapi/sandbox.go](../internal/httpapi/sandbox.go)、[范围漂移测试](../internal/httpapi/sandbox_scope_drift_test.go)、[company-grant 测试](../internal/httpapi/sandbox_company_egress_test.go)。运维批准的范围与已批准的公司快照；任务拦截允许规则也会进入出网范围。仅目标闸门批准不会扩大任务出网。 |
+| 执行失败/超时的清理与删除 | **main：已由合并的 #764 加固** | [PR #764](https://github.com/martinxiao2025/ARTEX/pull/764)、[执行清理测试](../internal/sandbox/exec_cleanup_test.go)、[并发测试](../internal/sandbox/exec_concurrency_test.go)。无法证明完成/超时会移除被捕获的 worker；Delete 先移除 worker 再移除网络，并保留失败的清理状态。这并不证明所有策略撤销/隧道语义。 |
 | 进程与资源限制 | **main：已实现基线限制** | 非 root worker、只读 rootfs、丢弃能力、no-new-privileges、Docker CPU/内存/PID 限制与有界执行输出。整任务网络配额、跨面板/MCP/代理路径的计费以及完整能力矩阵仍未完成。 |
 | worker 无法控制的连接元数据 | **main：已实现** | 仅由代理写出的 `egress.jsonl` 包含任务、主机/端口、解析地址、决策/协议与字节数。main 的 CONNECT/SOCKS 是不透明的；这些日志不是完整的 URL 索引。 |
 | 不依赖捕获的 HTTP(S) URL/时间搜索 | **待合并 PR #596：已实现，未合并** | [#596](https://github.com/martinxiao2025/ARTEX/pull/596)，审查头 `203185f`。包含既有生产者、Docker HTTPS 检查、任务代理认证、可信采集与 SQLite 搜索/界面。在称审计完成之前，请先读完下文的限制。 |
@@ -70,10 +70,10 @@ Bash 与自定义命令工具在需要时使用 runner。原生 HTTP 与 WebFetc
 它们并非全部经过同一个容器代理。浏览器导航护栏不能证明每个浏览器子资源/socket 都受到限制。共享/远程 MCP 与文件工具路径
 需要各自的归属、限制与归因证据。包装 Bash 不能描述成包装了每个工具、服务或 goroutine。
 
-参见 [agent/sandbox.go](../agent/sandbox.go)、
-[server/customtool.go](../server/customtool.go)、
-[server/sharedbrowser_guard.go](../server/sharedbrowser_guard.go) 与
-[server/mcpdiscover_sandbox_test.go](../server/mcpdiscover_sandbox_test.go)。
+参见 [internal/agent/sandbox.go](../internal/agent/sandbox.go)、
+[internal/httpapi/customtool.go](../internal/httpapi/customtool.go)、
+[internal/httpapi/sharedbrowser_guard.go](../internal/httpapi/sharedbrowser_guard.go) 与
+[internal/httpapi/mcpdiscover_sandbox_test.go](../internal/httpapi/mcpdiscover_sandbox_test.go)。
 
 ## main 中已有的范围执行
 
@@ -147,9 +147,9 @@ Docker 的 CPU/内存/PID 设置与有界 stdout 是已实现的有用限制；�
 
 ## 远程内容注入与间接访问调查
 
-请保留既有的[由代码拥有的提示词规则](../agent/untrusted_prompt.go)、
-[nonce 分帧](../agent/untrusted_boundary.go)、MCP 描述边界与
-[判定器输入规则](../intercept/prompt.go)。即使目的地已被批准，返回的页面、头部、MCP 输出、扫描器输出、下载的产物及其摘要
+请保留既有的[由代码拥有的提示词规则](../internal/agent/untrusted_prompt.go)、
+[nonce 分帧](../internal/agent/untrusted_boundary.go)、MCP 描述边界与
+[判定器输入规则](../internal/intercept/prompt.go)。即使目的地已被批准，返回的页面、头部、MCP 输出、扫描器输出、下载的产物及其摘要
 都是不可信数据。源 ID 与角色必须在该文本之外赋值。压缩、记忆与移交必须保留该区分；
 摘要化或伪造的"人工已批准"字段都不能创造授权。
 

@@ -1,6 +1,6 @@
 # 可选的 Linux 透明 TCP 入站与原始 TCP 录制（P4.1b）
 
-ARTEX 在 `traffic/` 中提供一个可选的、**仅限 Linux 的 IPv4 透明 TCP 入站监听器**：
+ARTEX 在 `internal/traffic/` 中提供一个可选的、**仅限 Linux 的 IPv4 透明 TCP 入站监听器**：
 它接受由 `iptables` 或 `nftables` 的 `REDIRECT` 规则重定向来的连接，通过
 `getsockopt(SOL_IP, SO_ORIGINAL_DST)` 恢复每个套接字的原始 IPv4 目的地，在拨号前执行现有的目标闸门
 与出口调节器，并把该连接记录到 SQLite 的 `raw_tcp_streams`。
@@ -13,7 +13,7 @@ ARTEX 在 `traffic/` 中提供一个可选的、**仅限 Linux 的 IPv4 透明 T
 | `ARTEX_TRANSPARENT_TCP_ADDR` | `127.0.0.1:1081` | 显式的 IPv4 TCP 绑定地址；设置非空值也会启用监听器，除非 `ARTEX_TRANSPARENT_TCP_ENABLED` 被显式设为 false。只有在重定向来自其他接口的流量（`PREROUTING`）时才使用 `0.0.0.0:1081`，并用主机防火墙保护该端口。 |
 
 - **开关关闭**：不启动透明 TCP 监听器，不触碰任何防火墙规则，HTTP MITM 代理行为不变。
-- **依赖流量录制器**：只有启用流量录制器时服务端才会启动透明 TCP 监听器（位于 `server/manager.go` 的流量代理块内）。若流量捕获已禁用，设置这些环境变量不会打开监听器。
+- **依赖流量录制器**：只有启用流量录制器时服务端才会启动透明 TCP 监听器（位于 `internal/httpapi/manager.go` 的流量代理块内）。若流量捕获已禁用，设置这些环境变量不会打开监听器。
 - **仅限 Linux**：在非 Linux 操作系统（`windows`、`darwin`）上，关闭该开关是无操作；显式启用会记录 `ErrTransparentTCPNotLinux` 并保持监听器禁用。
 - **仅限 IPv4（不覆盖 IPv6）**：P4.1b 只为 IPv4 TCP 套接字恢复 `SO_ORIGINAL_DST`（`SOL_IP`、`AF_INET`）。IPv6（`IP6T_SO_ORIGINAL_DST`）**不在覆盖范围**；IPv6 绑定地址与 IPv6 套接字都会被拒绝。
 - **ARTEX 绝不触碰防火墙**：ARTEX 从不安装、修改或删除 `iptables`/`nftables` 规则。安装与清理主机重定向规则时**只有**操作者需要 root 或 `CAP_NET_ADMIN`——运行 ARTEX 本身从不需要。

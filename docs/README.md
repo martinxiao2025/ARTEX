@@ -95,13 +95,13 @@ ARTEX 的全部文档都在仓库里，按主题分组如下。每篇后面的�
 
 | 文档 | 内容 |
 | --- | --- |
-| [sidequestion/README.md](../sidequestion/README.md) | `/btw` 旁路提问：实现边界、持久化与恢复、HTTP 契约 |
-| [sidequestion/CONTEXT_BUDGET.md](../sidequestion/CONTEXT_BUDGET.md) | 旁路提问的上下文预算：token 估算、回放与滚动摘要、溢出恢复 |
-| [sidequestion/VALIDATION.md](../sidequestion/VALIDATION.md) | `/btw` 的验证记录（2026-09-10） |
+| [internal/sidequestion/README.md](../internal/sidequestion/README.md) | `/btw` 旁路提问：实现边界、持久化与恢复、HTTP 契约 |
+| [internal/sidequestion/CONTEXT_BUDGET.md](../internal/sidequestion/CONTEXT_BUDGET.md) | 旁路提问的上下文预算：token 估算、回放与滚动摘要、溢出恢复 |
+| [internal/sidequestion/VALIDATION.md](../internal/sidequestion/VALIDATION.md) | `/btw` 的验证记录（2026-09-10） |
 | [hardening/README.md](../hardening/README.md) | 可选加固：智能体获取第三方代码前要操作者审批的拦截规则 |
 | [egress-guard/README.md](../egress-guard/README.md) | 可选的出口守卫容器：按 DNS 解析结果维护出口允许列表 |
 | [wordlists/README.md](../wordlists/README.md) | 随附的 ffuf 字典、许可证，以及按需拉取社区字典的脚本 |
-| [knowledge/README.md](../knowledge/README.md) | 内嵌的安全分类知识包（ATT&CK、WSTG、CWE）及其生成方式 |
+| [internal/knowledge/README.md](../internal/knowledge/README.md) | 内嵌的安全分类知识包（ATT&CK、WSTG、CWE）及其生成方式 |
 | [scripts/benchmark/README.md](../scripts/benchmark/README.md) | L3 基准：衡量产品能否在真实应用里自主发现并证明漏洞 |
 | [scripts/sql/README.md](../scripts/sql/README.md) | 一次性上线两个任务查询索引（`CREATE INDEX CONCURRENTLY`）及其回滚 |
 | [scripts/submission_review/README.md](../scripts/submission_review/README.md) | 提交漏洞报告前的审查循环 |

@@ -10,12 +10,12 @@ ARTEX 支持可选的、**仅限运维人员**使用的 HTTP 篡改钩子，用�
 - **仅限运维人员**：钩子是全局管理员配置，只通过 `/api/traffic/hooks*` 管理，**从不作为智能体工具暴露**。
 - **创建即禁用**：每个钩子创建时都是 `enabled: false`，必须通过开关或更新显式启用。
 - **静态加密存储**：`traffic_tamper_hooks` 与 `traffic_tamper_hook_versions`（迁移 `0011_traffic_tamper_hooks.sql`）上的
-  `source` 与 `matchers` 使用 `db/secrets.go`（AES-256-GCM）静态加密，因为钩子可能包含硬编码的签名密钥或令牌。
+  `source` 与 `matchers` 使用 `internal/db/secrets.go`（AES-256-GCM）静态加密，因为钩子可能包含硬编码的签名密钥或令牌。
 
 ## 执行顺序、失败模式与限制
 
 - **顺序**：按阶段（`priority ASC, id ASC`），**声明式重写规则先执行**，随后**篡改钩子**看到的是规则处理后的消息。
-- **匹配器预过滤**：钩子复用完全相同的 `traffic/rewrite` 匹配器（`methods`、`host`、`url_regex`、`headers`、`body_regex`、`status`、`resp_headers`、`resp_body_regex`）。不匹配的交换永不调用 VM。
+- **匹配器预过滤**：钩子复用完全相同的 `internal/traffic/rewrite` 匹配器（`methods`、`host`、`url_regex`、`headers`、`body_regex`、`status`、`resp_headers`、`resp_body_regex`）。不匹配的交换永不调用 VM。
 - **仅 fail-open（0.7）**：任何返回的错误、panic、超时、步数上限、内存上限或禁止的 HTTP 变更，都会**原子性地回滚该钩子的全部变更**，
   原样放行钩子前的消息，在 `exchange_rewrites` 中记录一行 `outcome='error'` 的追踪记录并带上原因（`panic`、`timeout`、`step_limit`、
   `memory_limit`、`forbidden_mutation`、`forbidden_method`、`invalid_url`、`invalid_status`、`forbidden_header`、`invalid_header`、
