@@ -49,9 +49,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { t } from "@/i18n";
-import { api } from "@/lib/api";
-import { formatShortDateTime } from "@/lib/format";
 import {
   buildMatchers,
   DEFAULT_REQUEST_HOOK_SOURCE,
@@ -62,7 +59,10 @@ import {
   formatHeaderMatcherLines,
   isTraceLineMasked,
   parseHeaderLines,
-} from "@/lib/tamper-hooks";
+} from "@/features/traffic/tamper-hooks";
+import { t } from "@/i18n";
+import { api } from "@/lib/api";
+import { formatShortDateTime } from "@/lib/format";
 import type { TamperDryRunRequest, TamperHook, TamperHookPhase, TrafficExchange } from "@/lib/types";
 
 import {

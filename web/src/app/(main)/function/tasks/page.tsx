@@ -45,11 +45,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
-import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -120,10 +117,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { COVERAGE_PROFILES } from "@/features/coverage/coverage-frontier";
+import { AssetInterceptRulesEditor } from "@/features/tasks/asset-intercept-rules-editor";
+import { TaskLLMProfileChain } from "@/features/tasks/task-llm-profile-chain";
+import { TaskTemplateControls, type TaskTemplateDrafts } from "@/features/tasks/task-template-controls";
 import { useQueryState } from "@/hooks/use-query-state";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
-import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { setVisibleInterval } from "@/lib/polling";

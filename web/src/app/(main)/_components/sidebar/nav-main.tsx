@@ -28,18 +28,12 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import type { NavBadge, NavGroup, NavMainItem, NavMainLinkItem, NavMainParentItem } from "@/config/navigation";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { setVisibleInterval } from "@/lib/polling";
 import { cn } from "@/lib/utils";
-import type {
-  NavBadge,
-  NavGroup,
-  NavMainItem,
-  NavMainLinkItem,
-  NavMainParentItem,
-} from "@/navigation/sidebar/sidebar-items";
 
 interface NavMainProps {
   readonly items: readonly NavGroup[];

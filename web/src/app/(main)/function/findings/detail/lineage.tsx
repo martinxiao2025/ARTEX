@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { ExplorationGraph } from "@/components/exploration-graph";
+import { ExplorationGraph } from "@/features/coverage/exploration-graph";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Edge, TaskNode } from "@/lib/types";

@@ -17,9 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusBadge } from "@/components/status-badge";
-import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -46,6 +44,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DreamerSettings } from "@/features/tasks/dreamer-settings";
+import { TaskLLMProfileChain } from "@/features/tasks/task-llm-profile-chain";
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";

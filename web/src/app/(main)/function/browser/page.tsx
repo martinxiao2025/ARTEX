@@ -23,9 +23,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/i18n";
 import { api, openSSE } from "@/lib/api";
-import { MOCK } from "@/lib/mock/enabled";
 import type { SharedBrowserAction, SharedBrowserInput, SharedBrowserStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MOCK } from "@/mocks/enabled";
 
 import { initSharedBrowserPageState, sharedBrowserPageReducer } from "./_state/shared-browser-page.reducer";
 
@@ -33,7 +33,7 @@ import { initSharedBrowserPageState, sharedBrowserPageReducer } from "./_state/s
 // The page shows its viewed tab live (CDP screencast frames over SSE). Take over to
 // solve a CAPTCHA, enter an OTP or sign in; the agent's browser tools wait while
 // you hold control, and continue in the same tab with the same cookies after
-// Hand back. See server/sharedbrowser.go.
+// Hand back. See internal/sharedbrowser/sharedbrowser.go.
 
 const EMPTY: SharedBrowserStatus = {
   enabled: true,

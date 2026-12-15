@@ -21,7 +21,6 @@ import {
   TargetIcon,
 } from "lucide-react";
 
-import { DreamerFacts } from "@/components/dreamer-facts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -29,13 +28,14 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatFactScopeChips, parseFactScope } from "@/features/coverage/coverage-frontier";
+import { isUnverifiedFact } from "@/features/coverage/dreamer";
+import { DreamerFacts } from "@/features/coverage/dreamer-facts";
+import { taskAssetTypeLabel } from "@/features/tasks/task-assets";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatFactScopeChips, parseFactScope } from "@/lib/coverage-frontier";
-import { isUnverifiedFact } from "@/lib/dreamer";
 import { setVisibleInterval } from "@/lib/polling";
 import { type Tone, toneClasses, toneDot } from "@/lib/status";
-import { taskAssetTypeLabel } from "@/lib/task-assets";
 import type { Edge, ExploreKind, FindingAsset, NewAssetType, TaskNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

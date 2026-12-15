@@ -22,12 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { ApprovalExecutionFocus, useApprovalFocus, useApprovalHistory } from "@/components/approval-execution-focus";
-import { MentionTextarea } from "@/components/mention-textarea";
 import { ScrollToBottomButton, useStickyBottomScroll } from "@/components/scroll-to-bottom-button";
-import { SideQuestionButton, SideQuestionWorkspace } from "@/components/side-question-workspace";
-import { TodoPopover } from "@/components/todo-popover";
-import { Transcript } from "@/components/transcript";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,16 +48,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { ApprovalExecutionFocus, useApprovalFocus, useApprovalHistory } from "@/features/chat/approval-execution-focus";
+import { nextSelectedIdForAgentFilter, resolveDraftAgentKey } from "@/features/chat/chat-agent-filter";
+import { shouldSubmitOnKey, useChatSendMode } from "@/features/chat/chat-send-mode";
+import { MentionTextarea } from "@/features/chat/mention-textarea";
+import { SideQuestionButton, SideQuestionWorkspace } from "@/features/chat/side-question-workspace";
+import { TodoPopover } from "@/features/chat/todo-popover";
+import { Transcript } from "@/features/chat/transcript";
 import { useQueryState } from "@/hooks/use-query-state";
 import { useSideQuestions } from "@/hooks/use-side-questions";
 import { intlLocale, t } from "@/i18n";
-import { api } from "@/lib/api";
-import { nextSelectedIdForAgentFilter, resolveDraftAgentKey } from "@/lib/chat-agent-filter";
-import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
+import { api, isBtwCommand } from "@/lib/api";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, removeLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { updateQuery } from "@/lib/navigation";
-import { isBtwCommand } from "@/lib/side-questions";
 import type { Activity, Agent, ChatAttachment, Conversation, LLMProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

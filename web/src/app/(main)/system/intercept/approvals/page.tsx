@@ -1,4 +1,4 @@
-import { ApprovalRecords } from "@/components/approval-records";
+import { ApprovalRecords } from "@/features/intercept/approval-records";
 
 export default function ApprovalsPage() {
   return (

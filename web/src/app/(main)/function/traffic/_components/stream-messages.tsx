@@ -7,10 +7,10 @@ import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { createTrafficStreamPager, emptyTrafficStreamState } from "@/features/traffic/traffic-stream";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
-import { createTrafficStreamPager, emptyTrafficStreamState } from "@/lib/traffic-stream";
 import type { TrafficStreamDirection, TrafficStreamMessage } from "@/lib/types";
 
 // Binary payloads loaded in full are shown as hex of their first 64 KiB.

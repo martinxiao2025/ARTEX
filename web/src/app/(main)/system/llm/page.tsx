@@ -26,15 +26,15 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useQueryState } from "@/hooks/use-query-state";
-import { t } from "@/i18n";
-import { api } from "@/lib/api";
 import {
   OPENAI_COMPATIBLE_BASE_PLACEHOLDER,
   OPENAI_COMPATIBLE_PRESET,
   openAICompatiblePresetMissingBaseURL,
   openAICompatiblePresetSelected,
-} from "@/lib/openai-compatible";
+} from "@/features/llm/openai-compatible";
+import { useQueryState } from "@/hooks/use-query-state";
+import { t } from "@/i18n";
+import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import type { LLMPoolMember, LLMPoolStatus, LLMProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";

@@ -1,4 +1,4 @@
-import { type AgentFilterOption, resolveDraftAgentKey } from "@/lib/chat-agent-filter";
+import { type AgentFilterOption, resolveDraftAgentKey } from "@/features/chat/chat-agent-filter";
 import {
   createRequests,
   isRequestAction,

@@ -4,10 +4,14 @@ import { useEffect, useState } from "react";
 
 import Link from "next/link";
 
+import {
+  createPostureRefresher,
+  readPostureCounts,
+  type TargetGatePostureCounts,
+} from "@/features/tasks/target-gate-posture";
 import { t } from "@/i18n";
 import { api, TARGET_GATE_POSTURE_REFRESH_EVENT } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
-import { createPostureRefresher, readPostureCounts, type TargetGatePostureCounts } from "@/lib/target-gate-posture";
 
 type Posture = { kind: "loading" } | { kind: "unavailable" } | ({ kind: "ready" } & TargetGatePostureCounts);
 

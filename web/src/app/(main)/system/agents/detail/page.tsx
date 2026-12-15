@@ -7,8 +7,8 @@ import { useSearchParams } from "next/navigation";
 
 import { ArrowLeftIcon } from "lucide-react";
 
-import { AgentEditor } from "@/components/agent-editor";
 import { Button } from "@/components/ui/button";
+import { AgentEditor } from "@/features/agents/agent-editor";
 import { t } from "@/i18n";
 
 // Deep-link editor page for one agent. The primary flow is the drawer on

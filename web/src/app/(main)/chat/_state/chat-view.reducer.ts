@@ -1,4 +1,4 @@
-import { mergeActivities } from "@/lib/activity-merge";
+import { mergeActivities } from "@/features/chat/activity-merge";
 import {
   createRequests,
   isRequestAction,

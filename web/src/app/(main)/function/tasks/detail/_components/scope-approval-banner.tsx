@@ -6,10 +6,10 @@ import { ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { pendingScopeApprovals, type ScopeApproval } from "@/features/tasks/scope-approval";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
-import { pendingScopeApprovals, type ScopeApproval } from "@/lib/scope-approval";
 import type { TaskScopeRow } from "@/lib/types";
 
 // Agent-added scope rows only cover the task until an operator promotes them;

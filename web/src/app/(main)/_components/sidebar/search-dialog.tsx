@@ -17,9 +17,9 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
+import type { NavMainItem } from "@/config/navigation";
+import { sidebarItems } from "@/config/navigation";
 import { t } from "@/i18n";
-import type { NavMainItem } from "@/navigation/sidebar/sidebar-items";
-import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
 
 type SearchItem = {
   id: string;

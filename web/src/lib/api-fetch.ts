@@ -1,10 +1,5 @@
 import { t } from "@/i18n";
-import { clearSession } from "@/lib/auth";
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("artex_token");
-}
+import { clearSession, readToken } from "@/lib/auth";
 
 // ApiError is what http() throws for a non-2xx response: the message is the
 // server's {error} (or "METHOD path: status"), and status lets callers tell
@@ -48,7 +43,7 @@ export async function errorMessage(r: Response, fallback: string): Promise<strin
 //   - 403: throws ForbiddenError with the server's message.
 // Any other response is returned for the caller to read.
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const token = getToken();
+  const token = readToken();
   const r = await fetch(`/api${path}`, {
     ...init,
     credentials: "same-origin",

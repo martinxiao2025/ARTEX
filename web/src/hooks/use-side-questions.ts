@@ -5,9 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { t } from "@/i18n";
-import { openSSE } from "@/lib/api";
+import { isBtwCommand, openSSE, type SideExchange, type SideHistory, sideAPI } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
-import { isBtwCommand, type SideExchange, type SideHistory, sideAPI } from "@/lib/side-questions";
 
 // crypto.randomUUID is only available in secure contexts (https/localhost); it degrades when accessed via IP+http.
 function newSideRequestID(): string {

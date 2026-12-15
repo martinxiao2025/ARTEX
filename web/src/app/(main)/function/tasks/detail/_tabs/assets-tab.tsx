@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { AssetDslSearch } from "@/components/asset-dsl-search";
-import { ScopeTextEditor } from "@/components/scope-text-editor";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,13 +36,15 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AssetDslSearch } from "@/features/assets/asset-dsl-search";
+import { parseCompanyScopeText } from "@/features/assets/company-scope";
+import { ScopeTextEditor } from "@/features/assets/scope-text-editor";
+import { taskAssetSourceLabel } from "@/features/tasks/task-assets";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { parseCompanyScopeText } from "@/lib/company-scope";
 import { formatBytes } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import { httpStatusTone } from "@/lib/status";
-import { taskAssetSourceLabel } from "@/lib/task-assets";
 import type { Asset, NewAssetType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

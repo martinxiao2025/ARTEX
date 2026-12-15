@@ -20,8 +20,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { HttpCodeBlock } from "@/components/http-code-block";
-import { LinkTrafficDialog } from "@/components/link-traffic-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -45,6 +43,8 @@ import { SortableHead } from "@/components/ui/sortable-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { HttpCodeBlock } from "@/features/traffic/http-code-block";
+import { LinkTrafficDialog } from "@/features/traffic/link-traffic-dialog";
 import { useRecordHistory } from "@/hooks/use-record-history";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";

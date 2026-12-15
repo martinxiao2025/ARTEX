@@ -2,8 +2,8 @@
 
 import * as React from "react";
 
-import { ExplorationGraph } from "@/components/exploration-graph";
 import { Card, CardContent } from "@/components/ui/card";
+import { ExplorationGraph } from "@/features/coverage/exploration-graph";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import type { Edge, TaskNode } from "@/lib/types";

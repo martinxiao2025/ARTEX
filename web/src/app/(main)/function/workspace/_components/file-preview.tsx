@@ -5,10 +5,10 @@ import * as React from "react";
 import { DownloadIcon, WrapTextIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { JsonBody, MarkupBody } from "@/components/http-code-block";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { JsonBody, MarkupBody } from "@/features/traffic/http-code-block";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";

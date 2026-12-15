@@ -4,16 +4,16 @@ import * as React from "react";
 
 import { Loader2Icon, PlusIcon, SendIcon, XIcon } from "lucide-react";
 
-import { HttpCodeBlock } from "@/components/http-code-block";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { HttpCodeBlock } from "@/features/traffic/http-code-block";
+import { parseRawRequest, splitReplayHeaders } from "@/features/traffic/replay";
 import { t } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
-import { parseRawRequest, splitReplayHeaders } from "@/lib/replay";
 import { httpStatusTone } from "@/lib/status";
 import type { TrafficExchange, TrafficReplayHeader, TrafficReplayResult } from "@/lib/types";
 import { cn } from "@/lib/utils";

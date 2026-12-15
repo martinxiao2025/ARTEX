@@ -10,9 +10,9 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { openSSE } from "@/lib/api";
 import { apiFetch, errorMessage } from "@/lib/api-fetch";
-import { MOCK } from "@/lib/mock/enabled";
 import type { LogLine } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MOCK } from "@/mocks/enabled";
 
 import { HISTORY_LINES_MAX, initialLogsPageState, logsPageReducer } from "./_state/logs-page.reducer";
 

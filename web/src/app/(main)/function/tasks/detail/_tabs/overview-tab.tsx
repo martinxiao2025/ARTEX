@@ -28,19 +28,19 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { intlLocale, t } from "@/i18n";
-import { api, type TaskEgressView } from "@/lib/api";
-import { canSubmitWaiver, frontierProgressPct, MAX_WAIVER_REASON_LEN } from "@/lib/coverage-frontier";
-import { formatBytes, formatShortDateTime, formatTokens } from "@/lib/format";
-import { setVisibleInterval } from "@/lib/polling";
-import { scopeAddTarget } from "@/lib/scope-approval";
-import { taskAssetTypeLabel } from "@/lib/task-assets";
+import { canSubmitWaiver, frontierProgressPct, MAX_WAIVER_REASON_LEN } from "@/features/coverage/coverage-frontier";
+import { scopeAddTarget } from "@/features/tasks/scope-approval";
+import { taskAssetTypeLabel } from "@/features/tasks/task-assets";
 import {
   egressEntryKey,
   egressRecentLimit,
   newestFirstEgressEntries,
   olderEgressEntriesHidden,
-} from "@/lib/task-egress-view";
+} from "@/features/tasks/task-egress-view";
+import { intlLocale, t } from "@/i18n";
+import { api, type TaskEgressView } from "@/lib/api";
+import { formatBytes, formatShortDateTime, formatTokens } from "@/lib/format";
+import { setVisibleInterval } from "@/lib/polling";
 import type {
   AssetInterceptKind,
   AssetInterceptRule,
