@@ -205,6 +205,6 @@ setuid 程序，且 `docker-compose.yml` 设置了 `no-new-privileges`。这些�
   （抵消掩盖镜像 `0700` 的宿主机绑定挂载），并在 `IsolationSelfTest` 中校验
   `keys/`、`jwt.key`、`secret.key` 和 `config.json` 对执行器 UID 不可读，
   若隔离检查失败则拒绝启动，除非显式设置 `ARTEX_ALLOW_UNISOLATED=1`。
-- **密钥轮换**：使用 `scripts/rotate-secrets.sh`（见 `docs/OPS.md`）
+- **密钥轮换**：使用 `scripts/ops/rotate-secrets.sh`（见 `docs/operations/OPS.md`）
   原子地轮换 `jwt.key` 与 `secret.key`，在一个事务中重新加密数据库中所有静态密钥，
   并使所有活跃的 JWT 会话失效。

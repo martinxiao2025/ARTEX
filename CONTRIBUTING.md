@@ -84,7 +84,7 @@ Windows 宿主机上有约二十二个测试会失败：它们断言只在 Linux
 要复现干净的依赖安装，先运行 `(cd web && npm ci)`。除非 lockfile 更新，验证脚本会复用已有的
 `web/node_modules`。
 
-每新增一个 `test:*` 脚本，验证脚本都会自动运行它。运行 `bash scripts/test-verify.sh` 可在不安装依赖的情况下
+每新增一个 `test:*` 脚本，验证脚本都会自动运行它。运行 `bash scripts/ci/test-verify.sh` 可在不安装依赖的情况下
 检查验证脚本自身：步骤是否齐全、失败是否逐项上报、gofmt 报错是否被如实报告。
 
 ## 检查 Go 依赖

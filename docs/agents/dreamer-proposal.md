@@ -24,8 +24,8 @@
 
 ## 动机与现有行为
 
-规划器已经收到图概览与近期事实，可以翻页查看更早的事实，并拥有[延续查找](../internal/agent/planner_focus.go)与
-[图压缩](../internal/agent/compaction.go)。它还有一个[周期心跳](../internal/interfaces/httpapi/engine.go)。需要调查的缺口是：
+规划器已经收到图概览与近期事实，可以翻页查看更早的事实，并拥有[延续查找](../../internal/agent/planner_focus.go)与
+[图压缩](../../internal/agent/compaction.go)。它还有一个[周期心跳](../../internal/interfaces/httpapi/engine.go)。需要调查的缺口是：
 有价值的观测是否仍埋在活动日志中，或较早事实之间的关系是否在规划轮次之间被忽略。本提案并不假定
 规划器完全缺乏全局视野。
 
@@ -83,7 +83,7 @@ Dreamer 没有 shell、HTTP、MCP、技能或变更类工具。它唯一的外�
 
 ## 最小原型
 
-[`agent.Dreamer`](../internal/agent/dreamer.go) 实现一次反思处理。其零值表示禁用。测试或实验调用方必须设置
+[`agent.Dreamer`](../../internal/agent/dreamer.go) 实现一次反思处理。其零值表示禁用。测试或实验调用方必须设置
 `Enabled: true`、提供已存在的 `llm.Provider`，并把 `DreamerSnapshot` 传给 `Reflect`。
 
 - 快照必须描述一个运行中、未暂停、未排队的任务。每个来源携带其任务 ID、活动/事实 ID、来源、确切摘录
@@ -105,9 +105,9 @@ Dreamer 没有 shell、HTTP、MCP、技能或变更类工具。它唯一的外�
 
 ## 验证与讨论
 
-[单元测试](../internal/agent/dreamer_test.go) 使用合成任务记录与伪供应商。它们覆盖主动开启/非活跃跳过、任务隔离、
+[单元测试](../../internal/agent/dreamer_test.go) 使用合成任务记录与伪供应商。它们覆盖主动开启/非活跃跳过、任务隔离、
 来源/输入边界、事实链接方向、逐字引用、无效/被截断的补全、工具调用拒绝、失败时的用量以及取消后的迟到成功。
-[来源回归测试](../internal/agent/dreamer_provenance_test.go) 检查候选状态、
+[来源回归测试](../../internal/agent/dreamer_provenance_test.go) 检查候选状态、
 程序赋予的来源、确切的来源身份/时间/文本，以及其独立于调用方快照后续变化。这些测试并不确立模型质量、
 对规划器的收益或端到端的后台处理。存储/API 测试覆盖任务隔离、幂等、删除、分页、鉴权与只读路由。
 一项任务输入回归测试检查候选既不出现在 `graph_overview` 也不出现在 `list_facts`。Chromium 夹具演练来源展示、

@@ -40,16 +40,19 @@ ARTEX 是自托管的多智能体攻击性安全平台：Go 单体后端（模�
 | `internal/testsupport/testrepo/`、`internal/testsupport/testfs/`、`internal/testsupport/testnet/`、`internal/runtime/isolation/isolationtest/`、`internal/runtime/dnslog/dnslogtest/` | 测试辅助，只被测试 import |
 | `internal/layering/` | 架构守卫测试，固定包之间的依赖方向 |
 | `web/` | Next.js 16 前端，静态导出后由 `-tags embedui` 内嵌 |
+| `integrations/browser-extension/` | 可选浏览器扩展的静态文件 |
 | `skills/` | 运行时提示词，每个子目录一个 `SKILL.md` |
 | `hardening/`、`egress-guard/`、`wordlists/` | 可选的拦截规则、可选的出口守卫 overlay、随附的 ffuf 字典 |
 | `deploy/` | Helm chart（`deploy/helm/artex`）与开发容器的启动脚本 |
-| `scripts/` | `verify.sh`、备份与密钥轮换、基准、知识包生成、各脚本的测试 |
-| `docs/` | 专题文档，按主题分组的索引在 `docs/README.md` |
+| `scripts/` | `verify.sh` 是稳定检查入口；其余脚本按 `ci/`、`ops/`、`release/`、`security/`、`benchmark/`、`knowledge/`、`sql/`、`submission_review/` 分类 |
+| `docs/` | 专题文档，按 `architecture/`、`operations/`、`sandbox/`、`traffic/`、`agents/`、`integrations/`、`development/` 分组；索引在 `docs/README.md` |
 
-全部 Go 包都在 `cmd/` 或 `internal/` 下，包之间无环且分层，规则由 `internal/layering/` 的测试固定：`db` 只依赖
-契约包（`notification`、`sidequestion`、`llmpolicy`）与 `config`；`httpapi` 在最上层，只被 `cmd/` 装配；
-闸门、隔离与沙箱不依赖上层。已知的例外是 Unix 上的 `isolation`：它把自己接入 `agent`，并借用 `traffic`
-的文件安全函数。新增 import 之前先看 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 第 2 节。
+全部 Go 包都在 `cmd/` 或 `internal/` 下，包之间无环且分层，规则由 `internal/layering/` 的测试固定：
+`internal/data/db` 只依赖 `internal/contract/notification`、`internal/contract/sidequestion`、
+`internal/llm/llmpolicy` 与 `internal/platform/config`；`internal/interfaces/httpapi` 在最上层，只被 `cmd/` 装配；
+安全闸门、隔离与沙箱不依赖 HTTP/编排上层。已知的例外是 Unix 上的 `internal/runtime/isolation`：它把自己接入
+`internal/agent`，并借用 `internal/traffic` 的文件安全函数。新增 import 之前先看
+[docs/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) 第 2 节。
 
 ## 常用命令
 
@@ -104,10 +107,10 @@ npm run build:static                             # 在 web/ 下；产物在 web/
   `sse`、`polling`、`reducers`、`preferences`。演示模式的 mock 在 `src/mocks/`，导航与界面配置在
   `src/config/`。API 调用一律经 `@/lib/api`，会话 token 只经 `auth.readToken()` 读取。
 - **配置**：环境变量优先于 `config.json`（`config` 包）。LLM 配置档、通知等运行时设置在数据库里，
-  不在配置文件里。新增环境变量时同步补 [docs/OPS.md](docs/OPS.md) 第 2 节与 `.env.example`；
+  不在配置文件里。新增环境变量时同步补 [docs/OPS.md](docs/operations/OPS.md) 第 2 节与 `.env.example`；
   compose 要透传的还要加进 `docker-compose.yml`。
 - **镜像**：`Dockerfile` 的每条 `FROM` 都固定为 `tag@sha256:…`，`internal/runtime/sandbox/dockerfile_pins_test.go` 会检查。
-- 代码注释里的 `CONTRACT.md §N` 指什么，见 [docs/SANDBOX.md](docs/SANDBOX.md) 开头。
+- 代码注释里的 `CONTRACT.md §N` 指什么，见 [docs/SANDBOX.md](docs/sandbox/SANDBOX.md) 开头。
 
 ## 数据库与种子
 
@@ -127,9 +130,9 @@ npm run build:static                             # 在 web/ 下；产物在 web/
 - Windows 宿主机上有约二十二个测试会失败，它们断言只在 Linux 上成立的行为（POSIX 路径、权限位、符号链接），
   不是代码回归；另有少数对计时敏感的测试偶尔失败，重跑即可。需要符号链接的新用例用
   `internal/interfaces/httpapi/symlink_confinement_test.go` 的 `mustSymlink`，它在没有符号链接权限时跳过。
-- 传输层测试怀疑有顺序依赖时，按 [docs/go-test-isolation.md](docs/go-test-isolation.md) 重复运行。
+- 传输层测试怀疑有顺序依赖时，按 [docs/go-test-isolation.md](docs/development/go-test-isolation.md) 重复运行。
 - 改了 `hardening/intercept-rules.sql`，`go test ./hardening` 必须通过。
-- 改了 `internal/runtime/sandbox/` 的约定、runner 或 worker 镜像，同步更新 [docs/SANDBOX.md](docs/SANDBOX.md)。
+- 改了 `internal/runtime/sandbox/` 的约定、runner 或 worker 镜像，同步更新 [docs/SANDBOX.md](docs/sandbox/SANDBOX.md)。
 - 新增 import 之后跑 `go test ./internal/layering`：它读出两个目标平台的实际依赖图，检查包之间的依赖方向。
 
 ## 提交
@@ -160,8 +163,8 @@ npm run build:static                             # 在 web/ 下；产物在 web/
 ## 接下来读什么
 
 - [docs/README.md](docs/README.md)：全部文档的分类索引。
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：代码级地图、执行流程、信任边界。
-- [docs/OPS.md](docs/OPS.md)：启动、配置优先级、环境变量、备份与密钥轮换。
-- [docs/SANDBOX.md](docs/SANDBOX.md)：面板、runner、worker 的分工与内部 API。
+- [docs/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)：代码级地图、执行流程、信任边界。
+- [docs/OPS.md](docs/operations/OPS.md)：启动、配置优先级、环境变量、备份与密钥轮换。
+- [docs/SANDBOX.md](docs/sandbox/SANDBOX.md)：面板、runner、worker 的分工与内部 API。
 - [CONTRIBUTING.md](CONTRIBUTING.md)：开发环境、调试、跑测试、PR 规则。
 - [SECURITY.md](SECURITY.md)：漏洞报告渠道。

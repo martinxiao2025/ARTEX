@@ -94,6 +94,8 @@
 
 ### 变更
 
+- **仓库目录按用途重新分组。** 文档移动到 `docs/<主题>/`，脚本移动到 `scripts/{ci,ops,release,security,benchmark}/`，浏览器扩展与文档截图分别移动到 `integrations/browser-extension/` 和 `docs/assets/screenshots/`；`scripts/backup.sh` 与 `scripts/rotate-secrets.sh` 暂时保留为兼容入口并转发到 `scripts/ops/`。Go 的 `internal/` 包按业务域增加 `data`、`security`、`runtime`、`messaging`、`integrations`、`llm`、`platform`、`contract`、`interfaces`、`testsupport` 等目录层，Go 包名和模块名不变，但外部源码引用的 import 路径需要更新。
+
 - **LLM 故障转移链把提供方的内容/安全拒绝视为尝试下一个配置的理由，而非死路。** 此前 `shouldFailover` 对每个 HTTP 400 都返回 `false`，理由是格式错误的请求在任何地方都会同样失败。这对格式错误或过长的请求成立，但对提供方的内容/安全拒绝不成立：OpenAI 对攻防安全类提示词返回 400 `cyber_policy`（Azure 返回 400 `content_filter`），而链上后置配置的另一个不作此拒绝的模型可能接受同一请求——因此现在链会对正文携带已知拒绝码（`cyber_policy`、`content_policy_violation`、`invalid_prompt`、`content_filter`）的 400 进行故障转移。匹配基于这些具体代码，因此仅包含 *safety* 一词的请求形状 400（OpenAI 的 `safety_identifier`、Gemini 的 `safety_settings`）不会被重试。因为拒绝是模型自身的策略而非故障，它被排除在配置的故障转移健康评分之外：同一提示词的反复拒绝不再触发健康配置的断路器。
 
 - **`POST /api/auth/change-password` 上当前密码错误返回 403 而不是 401。** 该路由上的 401 现在表示会话缺失或过期，客户端会清除会话并返回登录页。当前密码错误是对有效会话的复核失败，因此返回 403 及既有消息，修改密码对话框保持运维人员登录状态。`/api/auth/login` 对错误凭据仍返回 401。

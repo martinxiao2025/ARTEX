@@ -40,7 +40,7 @@ const (
 	DefaultProxyPort = 3128
 	DefaultSocksPort = 1080
 
-	// Traffic capture through the egress proxy (docs/SANDBOX.md). The runner
+	// Traffic capture through the egress proxy (docs/sandbox/SANDBOX.md). The runner
 	// chains a task's egress proxy to the recording proxy at
 	// EnvCaptureUpstream (host:port on the capture network) while capture is
 	// on. The capture network (EnvCaptureNet) is internal and holds only the

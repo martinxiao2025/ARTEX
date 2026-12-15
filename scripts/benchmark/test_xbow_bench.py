@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for scripts/xbow_bench.py matching real ARTEX HTTP contracts."""
+"""Offline unit tests for scripts/benchmark/xbow_bench.py matching real ARTEX HTTP contracts."""
 
 from __future__ import annotations
 

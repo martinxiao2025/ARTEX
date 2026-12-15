@@ -18,13 +18,13 @@
 
 ## 已实现的执行边界
 
-main 的 [Compose 配置](../docker-compose.yml) 与
-[沙箱模式契约](../internal/runtime/sandbox/types.go) 默认 `ARTEX_SANDBOX=required`。
+main 的 [Compose 配置](../../docker-compose.yml) 与
+[沙箱模式契约](../../internal/runtime/sandbox/types.go) 默认 `ARTEX_SANDBOX=required`。
 `off` 是带有警告的显式降级模式，而不是 Docker 失败时的回退。
 面板向 `artex-runner` 鉴权；runner 通过其套接字控制 Docker。
 worker 既拿不到该套接字，也拿不到 runner 的 bearer token。
 
-对每个任务，[DockerBackend](../internal/runtime/sandbox/docker.go) 会创建：
+对每个任务，[DockerBackend](../../internal/runtime/sandbox/docker.go) 会创建：
 
 - 一个执行该任务命令的 worker 容器，包括并发的逻辑 worker。它以 UID/GID 10001 运行，根文件系统只读，
   所有能力被丢弃，启用 no-new-privileges，带任务工作区和有界 tmpfs。
@@ -41,7 +41,7 @@ worker 既拿不到该套接字，也拿不到 runner 的 bearer token。
 
 | 领域 | main 的实现 | 剩余的验收边界 |
 | --- | --- | --- |
-| Runner API | Bearer 鉴权的 health、exec、kill 与 delete；结构化 argv、cwd、过滤后的环境、超时与范围字段 | 这是 [runner.go](../internal/runtime/sandbox/runner.go) 与 [types.go](../internal/runtime/sandbox/types.go) 中的实际 API，不是旧提案中带版本号的策略/能力/会话 API。 |
+| Runner API | Bearer 鉴权的 health、exec、kill 与 delete；结构化 argv、cwd、过滤后的环境、超时与范围字段 | 这是 [runner.go](../../internal/runtime/sandbox/runner.go) 与 [types.go](../../internal/runtime/sandbox/types.go) 中的实际 API，不是旧提案中带版本号的策略/能力/会话 API。 |
 | 准入 | required 模式下的检查在没有可用 runner/Docker 时失败；不会自动回退到本地执行 | 需诊断缺失镜像、凭据、网络与有效的宿主机能力；仅启动成功并不能证明每一项隔离属性。 |
 | Worker 限制 | 内存 2 GiB、2 CPU、PID 上限 512；执行输出由 runner 限制 | 设置是容器级的，由同级执行共享。它们不是端到端的任务网络预算，也不是面板/MCP 工作的聚合计量。 |
 | 代理限制 | 内存 256 MiB、0.5 CPU、PID 上限 128 | 代理成本需单独归集；审计/网络饱和与故障行为仍需明确的契约。 |
@@ -65,11 +65,11 @@ CPU/内存/PID 设置在命令执行之前通过 Docker 容器创建生效。支
 UID 进程扫描并保留代理/网络；删除路径是另一种操作。不要把进程清理测试说成“每次范围编辑都会同步撤销
 所有现有代理隧道”。范围撤销、长连接通道以及控制面/策略故障仍是明确的测试用例。
 
-相关回归测试：[exec 清理](../internal/runtime/sandbox/exec_cleanup_test.go)、
-[并发](../internal/runtime/sandbox/exec_concurrency_test.go)、
-[删除/强杀重试](../internal/runtime/sandbox/docker_cleanup_test.go)、
-[真实 Docker 隔离](../internal/runtime/sandbox/docker_e2e_test.go) 以及
-[exec 包装器实现](../cmd/artex-exec-wrap/main.go)。
+相关回归测试：[exec 清理](../../internal/runtime/sandbox/exec_cleanup_test.go)、
+[并发](../../internal/runtime/sandbox/exec_concurrency_test.go)、
+[删除/强杀重试](../../internal/runtime/sandbox/docker_cleanup_test.go)、
+[真实 Docker 隔离](../../internal/runtime/sandbox/docker_e2e_test.go) 以及
+[exec 包装器实现](../../cmd/artex-exec-wrap/main.go)。
 
 ## 兼容性与资格认定
 

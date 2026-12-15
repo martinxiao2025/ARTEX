@@ -7,7 +7,7 @@
 # podman CLI, so no real engine is touched. The same cases run against both
 # scripts, and the two resolvers must stay identical.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 
 extract_resolver(){
   sed -n '/^resolve_docker_sock(){/,/^}/p; /^persist_docker_sock(){/,/^}/p' "$1"

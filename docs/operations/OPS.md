@@ -73,7 +73,7 @@ cd web && npm run dev                    # 界面在 :5173，/api 代理到后�
 
 | 变量 | 设置在 | 含义与默认值 | 代码 |
 | --- | --- | --- | --- |
-| `ARTEX_SANDBOX` | 面板 | `required`（默认）：智能体命令只在每任务的 worker 容器里执行；`off`：显式降级，见 [SANDBOX.md](SANDBOX.md) | `sandbox.ModeFromEnv` |
+| `ARTEX_SANDBOX` | 面板 | `required`（默认）：智能体命令只在每任务的 worker 容器里执行；`off`：显式降级，见 [SANDBOX.md](../sandbox/SANDBOX.md) | `sandbox.ModeFromEnv` |
 | `ARTEX_RUNNER_URL` | 面板 | runner 内部执行 API 的地址；默认 `http://artex-runner:8789` | `sandbox.PanelConfigFromEnv` |
 | `ARTEX_RUNNER_TOKEN` | 面板、runner | 两端共享的 Bearer 令牌；runner 未设置时拒绝启动 | `cmd/artex-runner/main.go` |
 | `ARTEX_RUNNER_BACKEND` | runner | `docker`（默认）或 `kubernetes` | `cmd/artex-runner/main.go` |
@@ -84,19 +84,19 @@ cd web && npm run dev                    # 界面在 :5173，/api 代理到后�
 
 上两张表没有列的变量，按用途到各自的源头查：
 
-- 构建参数（目标平台、输出路径、压缩方式等）列在 [`build.sh`](../build.sh) 的文件头注释里。
+- 构建参数（目标平台、输出路径、压缩方式等）列在 [`build.sh`](../../build.sh) 的文件头注释里。
 - runner 启动 worker 与出口代理时注入的内部变量（`ARTEX_TASK_ID`、`ARTEX_SCOPE_DOMAINS`、`ARTEX_CAPTURE_TOKEN` 等）
-  定义在 [`internal/runtime/sandbox/types.go`](../internal/runtime/sandbox/types.go) 的常量块里，不需要人工设置。
-- Kubernetes 后端的 `ARTEX_KUBE_*` 在 [`internal/runtime/sandbox/kube.go`](../internal/runtime/sandbox/kube.go) 的 `KubeConfigFromEnv` 注释里逐项说明；
-  Helm 部署的可调项在 [`deploy/helm/artex/values.yaml`](../deploy/helm/artex/values.yaml)。
+  定义在 [`internal/runtime/sandbox/types.go`](../../internal/runtime/sandbox/types.go) 的常量块里，不需要人工设置。
+- Kubernetes 后端的 `ARTEX_KUBE_*` 在 [`internal/runtime/sandbox/kube.go`](../../internal/runtime/sandbox/kube.go) 的 `KubeConfigFromEnv` 注释里逐项说明；
+  Helm 部署的可调项在 [`deploy/helm/artex/values.yaml`](../../deploy/helm/artex/values.yaml)。
 - 出口代理自身的监听端口与审计日志路径（`ARTEX_PROXY_PORT`、`ARTEX_SOCKS_PORT`、`ARTEX_EGRESS_LOG_PATH`、
-  `ARTEX_DENY_RULES`）由 runner 传给 `artex-egress-proxy`，见 [`cmd/artex-egress-proxy/main.go`](../cmd/artex-egress-proxy/main.go)。
+  `ARTEX_DENY_RULES`）由 runner 传给 `artex-egress-proxy`，见 [`cmd/artex-egress-proxy/main.go`](../../cmd/artex-egress-proxy/main.go)。
 
 ## 3. 备份与恢复
 
 ```bash
-scripts/backup.sh                       # 仅数据库导出，保留 14 份轮转
-scripts/backup.sh --with-data --keep 30 # 同时归档 data/ 绑定挂载
+scripts/ops/backup.sh                       # 仅数据库导出，保留 14 份轮转
+scripts/ops/backup.sh --with-data --keep 30 # 同时归档 data/ 绑定挂载
 ```
 
 导出在 `postgres` compose 服务内运行，因此宿主机不需要 `psql`。恢复到空数据库：
@@ -145,24 +145,24 @@ Schema 迁移是只进不退的（`internal/data/db/migrations`，规则见 `int
 - `scripts/verify.sh` —— 本地检查（gofmt、build、vet、测试、
   Web 类型检查与单元测试、shellcheck、python 检查）。`--full` 额外包含 `-race` 与
   Web 静态构建；`--go-only` / `--web-only` 可缩小范围。
-- `./scripts/backup.sh --help` —— 备份选项。
+- `./scripts/ops/backup.sh --help` —— 备份选项。
 
 未配置 Postgres 时，依赖数据库的测试会自行跳过；这是预期行为。把 `ARTEX_PG_DSN` 或 `ARTEX_PG_*`
 分量变量指向一个 PostgreSQL 即可运行它们。`go test -p 1 ./...` 让测试包依次运行（它们共享一个
 Postgres 服务），每个包使用带后缀的按包数据库（`SuffixTestDatabase`）。对着 compose 的数据库跑全量的
-命令见[参与贡献](../CONTRIBUTING.md#跑测试)。
+命令见[参与贡献](../../CONTRIBUTING.md#跑测试)。
 
 ## 轮换 `jwt.key` 与 `secret.key`
 
 只要密钥材料可能已泄漏（例如在非隔离模式下运行之后，或发生安全事件之后），就应运行
-`scripts/rotate-secrets.sh`：
+`scripts/ops/rotate-secrets.sh`：
 
 ```bash
 # 配合 PostgreSQL（原子地重新加密所有 enc:v1:* 行并提升 auth.password_version）：
-ARTEX_PG_DSN="$ARTEX_PG_DSN" scripts/rotate-secrets.sh --key-dir ./keys
+ARTEX_PG_DSN="$ARTEX_PG_DSN" scripts/ops/rotate-secrets.sh --key-dir ./keys
 
 # 在 Docker Compose 内：
-docker compose exec artex /app/scripts/rotate-secrets.sh --key-dir /app/keys --dsn "$ARTEX_PG_DSN" --artex-bin /app/artex
+docker compose exec artex /app/scripts/ops/rotate-secrets.sh --key-dir /app/keys --dsn "$ARTEX_PG_DSN" --artex-bin /app/artex
 docker compose restart artex
 ```
 

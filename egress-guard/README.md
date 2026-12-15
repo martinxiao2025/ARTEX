@@ -48,7 +48,7 @@ docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress
 ```
 
 - **与沙箱出口代理同源。** 导出时运行的是每任务 `artex-egress-proxy` 策略所依据的那套推导
-  （见 `docs/SANDBOX.md`）：操作者批准的任务范围（`approved_by_operator = true`）、批准时
+  （见 `docs/sandbox/SANDBOX.md`）：操作者批准的任务范围（`approved_by_operator = true`）、批准时
   冻结的公司授权，以及已启用的操作者任务允许规则。智能体添加的、自动添加的和扩展出来的行
   只用于覆盖，绝不导出。
 - **所有任务共用一份允许列表。** overlay 过滤的是整个 ARTEX 网络，所以清单是所有导出任务的

@@ -32,7 +32,7 @@
    runner 在创建代理时读取这些网络，并作为 `ARTEX_NEVER_CIDRS` 传入。当范围覆盖宿主机的其他地址（LAN、公网）时，它们仍然可达。
    管理 overlay 范围 `100.64.0.0/10` 与 `fd7a:115c:a1e0::/48`（包括映射/NAT64/6to4 形式）也无论范围如何都被拒绝，
    包括使用 `EgressPolicy` 的面板工具。LLM/通知端点例外不会打开任务出网。升级时，请在恢复任务之前替换并验证既有任务代理；
-   仅重启 runner 不够。参见[管理网络目的地](../SECURITY.md#management-network-destinations)。
+   仅重启 runner 不够。参见[管理网络目的地](../../SECURITY.md#management-network-destinations)。
    `ARTEX_TASK_DNS` 可以固定代理的解析器；worker 从不解析名字。`deny_rules` 列表（`exact_domain`、`domain_suffix`、`fuzzy_domain`、
    `exact_ip`、`cidr`）在允许列表**之前**应用，并作用于解析后的地址，因此即使主机在范围内，规则也会拒绝。
    Exec 与 stdio MCP 请求都会把该列表带给 runner，由其交给代理；面板把启用的全局资产阻断与任务级 `action=block` 规则
@@ -78,7 +78,7 @@ ARTEX_SANDBOX=off
 ### required 模式下的工具可用性
 
 任务命令使用 worker 镜像中安装的工具。标准 worker 包含 Bash、curl、DNS 工具、Git、jq、Nmap 与 Python。
-面板与 worker 在主 [Dockerfile](../Dockerfile) 中各有独立的 stage（runtime 与 worker target），包列表写在其 apt 安装指令里。
+面板与 worker 在主 [Dockerfile](../../Dockerfile) 中各有独立的 stage（runtime 与 worker target），包列表写在其 apt 安装指令里。
 任务出网策略同样适用于在 worker 内发起的任何运行时依赖下载。
 
 ### Android 模拟器（可选 KVM）
@@ -89,7 +89,7 @@ worker 以 uid 10001 运行）。宿主机必须暴露该设备，worker 镜像�
 会扩大沙箱范围。
 
 worker PATH 上的 `nmap` 是通过任务代理执行的 TCP connect 扫描
-（[cmd/artex-nmap](../cmd/artex-nmap)，安装为 `/usr/local/bin/nmap`）。worker 没有默认路由，且原版 nmap 忽略 `ALL_PROXY`，
+（[cmd/artex-nmap](../../cmd/artex-nmap)，安装为 `/usr/local/bin/nmap`）。worker 没有默认路由，且原版 nmap 忽略 `ALL_PROXY`，
 因此 `/usr/bin/nmap` 对已批准目标的每个端口都报告 `filtered (net-unreach)`。该 shim 对每个目标与端口通过任务代理建立一次
 SOCKS5 CONNECT，因此代理的范围、never 列表与审计日志决定每个连接。只有当代理建立了连接时，端口才是 `open`。
 其他每个端口都是 `inconclusive`，因为代理对超出范围或列入拒绝列表的地址、关闭端口、被过滤端口与不可达主机的拒绝方式相同；

@@ -2,7 +2,7 @@
 
 受众：已经装好 Docker、但从未见过 ARTEX 的首次自托管用户。
 时长：75 到 90 秒。格式：16:9、1080p、终端与浏览器画面、字幕，可选平静的
-配音。命令必须与 [INSTALL.md](../INSTALL.md) 一致；若指南变更，请在同一个 pull request 中更新本脚本。
+配音。命令必须与 [INSTALL.md](../../INSTALL.md) 一致；若指南变更，请在同一个 pull request 中更新本脚本。
 
 ## 录制前
 

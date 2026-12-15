@@ -55,7 +55,7 @@ WebFetch 使用 Norma 客户端自身的 User-Agent。Shell 与外部工具、�
 ### 手动重放
 
 即使 URL 被编辑，手动重放仍可从捕获中重新发送运维人员选定的评估标签。发送前请审阅目标与头部，
-并在该目标不适合时移除标签。自动标签生成只适用于上述任务请求路径。[重放行为](traffic-rewrite-rules.md#replay)
+并在该目标不适合时移除标签。自动标签生成只适用于上述任务请求路径。[重放行为](../traffic/traffic-rewrite-rules.md#replay)
 
 阶段 1 验收使用本地 HTTP 接收端，为每个受覆盖的客户端验证确切的线上值，涵盖噪声画像开启与关闭、以及受支持时的直接与录制路由。
 请覆盖未配置的任务、空引用、显式 User-Agent、已列出与未列出的目标、重定向，以及没有匹配任务上下文的请求。
@@ -115,14 +115,14 @@ User-Agent 是自我声明的元数据。请独立核实该评估，并把授权
 使用 Python 3.9 或更高版本在本地运行对比。示例使用上述七个事件。
 
 ```sh
-python3 scripts/assessment_waf_check.py docs/examples/assessment-run.json docs/examples/assessment-waf-events.json
+python3 scripts/security/assessment_waf_check.py docs/examples/assessment-run.json docs/examples/assessment-waf-events.json
 ```
 
-1. 测试方基于自己的证据准备[运行记录](examples/assessment-run.json)。对于已录制的交换，打开 **Traffic**，选择该请求，
+1. 测试方基于自己的证据准备[运行记录](../examples/assessment-run.json)。对于已录制的交换，打开 **Traffic**，选择该请求，
    从响应头中复制约定的公开 `X-Request-ID`。包含签发这些 ID 的接收端（`source`）、已批准源、UTC 时间窗，
    以及每个请求一条记录（公开 ID、方法与确切请求目标，含其查询串）。重试单独记录。测试方可以提供项目的 User-Agent、
    自己的值，或省略 `expected_user_agent`。
-2. 防守方基于该接收端的日志独立准备[接收端事件](examples/assessment-waf-events.json)。使用相同的 source 名称，
+2. 防守方基于该接收端的日志独立准备[接收端事件](../examples/assessment-waf-events.json)。使用相同的 source 名称，
    保留确切 ID、方法与目标。不可用字段用 `null`。时间窗含起点、不含终点。应用日志、反向代理或本地 HTTP 接收端都可提供这些事件。
 3. 一起审阅 JSON 报告。具有匹配的 source、范围、时间与活动的唯一 ID 被认定为**已佐证**，包括被阻断或被质询的请求。
    仅 UA 匹配的是**候选**。重复 ID、记录缺失与细节冲突需要调查。匹配只说明在所提供记录中识别出某个请求；

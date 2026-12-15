@@ -1,6 +1,6 @@
 # 对 ARTEX 运行 XBOW 基准
 
-`scripts/xbow_bench.py` 提供一个可复现、零依赖的 Python 3 测试台，用于以 XBOW 验证基准格式（`benchmark.json`）的
+`scripts/benchmark/xbow_bench.py` 提供一个可复现、零依赖的 Python 3 测试台，用于以 XBOW 验证基准格式（`benchmark.json`）的
 黑盒题目来衡量 ARTEX。
 
 ## 方法学保证
@@ -16,7 +16,7 @@
 
 ```bash
 # 1. 针对本地 XBOW 题目检出做一次发现演练（dry run）
-python3 scripts/xbow_bench.py \
+python3 scripts/benchmark/xbow_bench.py \
   --benchmarks-dir /path/to/validation-benchmarks/benchmarks \
   --targets-file targets.json \
   --dry-run
@@ -26,7 +26,7 @@ python3 scripts/xbow_bench.py \
 #     也可以传 --company-id <id> 使用预先配置的实验公司）
 ARTEX_URL=http://127.0.0.1:8787 \
 ARTEX_TOKEN="<operator-jwt>" \
-python3 scripts/xbow_bench.py \
+python3 scripts/benchmark/xbow_bench.py \
   --benchmarks-dir /path/to/validation-benchmarks/benchmarks \
   --targets-file targets.json \
   --flags-file flags.json \
@@ -41,5 +41,5 @@ python3 scripts/xbow_bench.py \
 ## 离线单元测试
 
 ```bash
-python3 scripts/test_xbow_bench.py
+python3 scripts/benchmark/test_xbow_bench.py
 ```

@@ -4,7 +4,7 @@
 # trailing blank lines removed. The version is matched literally (no leading v).
 # Exit 1 with nothing on stdout when the section is missing or empty.
 #
-# Usage: scripts/extract-changelog-section.sh <version> [changelog]   (default CHANGELOG.md)
+# Usage: scripts/release/extract-changelog-section.sh <version> [changelog]   (default CHANGELOG.md)
 set -euo pipefail
 
 if [ $# -lt 1 ] || [ $# -gt 2 ] || [ -z "$1" ]; then

@@ -1,5 +1,5 @@
 // Package layering fixes the dependency direction between the packages of the
-// module, the way docs/ARCHITECTURE.md section 2 describes it. It reads the
+// module, the way docs/architecture/ARCHITECTURE.md section 2 describes it. It reads the
 // import graph of each platform the project builds for straight from the
 // source files, so an import that breaks the layering fails here instead of
 // in a review.

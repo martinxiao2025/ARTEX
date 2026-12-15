@@ -104,30 +104,30 @@ docker compose logs artex | grep "Setup token"
 
 | 任务 | 发现 |
 | :---: | :---: |
-| ![Tasks](screenshots/tasks.png) | ![Findings](screenshots/findings.png) |
+| ![Tasks](docs/assets/screenshots/tasks.png) | ![Findings](docs/assets/screenshots/findings.png) |
 
 | 任务执行：会话与工具调用 | 探索图 |
 | :---: | :---: |
-| ![Execution](screenshots/sessions.png) | ![Exploration graph](screenshots/graph.png) |
+| ![Execution](docs/assets/screenshots/sessions.png) | ![Exploration graph](docs/assets/screenshots/graph.png) |
 
 | 资产覆盖图 | 流量录制 |
 | :---: | :---: |
-| ![Asset coverage graph](screenshots/assets_test.png) | ![Traffic](screenshots/traffic.png) |
+| ![Asset coverage graph](docs/assets/screenshots/assets_test.png) | ![Traffic](docs/assets/screenshots/traffic.png) |
 
 | 人在回路对话 | 拦截审批 |
 | :---: | :---: |
-| ![Chat](screenshots/chat.png) | ![Interception](screenshots/intercept.png) |
+| ![Chat](docs/assets/screenshots/chat.png) | ![Interception](docs/assets/screenshots/intercept.png) |
 
 <details>
 <summary>更多截图（资产、智能体、LLM、日志）</summary>
 
 | 资产 | 智能体管理 |
 | :---: | :---: |
-| ![Assets](screenshots/assets.png) | ![Agent](screenshots/agents.png) |
+| ![Assets](docs/assets/screenshots/assets.png) | ![Agent](docs/assets/screenshots/agents.png) |
 
 | LLM 配置 | 后端日志 |
 | :---: | :---: |
-| ![LLM](screenshots/llm.png) | ![Logs](screenshots/logs.png) |
+| ![LLM](docs/assets/screenshots/llm.png) | ![Logs](docs/assets/screenshots/logs.png) |
 
 </details>
 
@@ -226,14 +226,14 @@ sequenceDiagram
 - **录制型 MITM 代理**（`:8788`），自带生成的 CA：每一次 Bash/HTTP 工具调用都会被留痕，
   请求/响应证据可以绑定到发现上。在沙箱模式下，执行器经代理的 HTTP(S) 流量同样会被录制：
   任务的出口代理先对照任务范围检查每个请求，再交给录制代理
-  （[docs/SANDBOX.md](docs/SANDBOX.md#traffic-capture-of-worker-commands)）。
-- **浏览器扩展**（`extension/`）用于需要登录的目标：登录一次（含验证码、邮箱 OTP、
+  （[docs/SANDBOX.md](docs/sandbox/SANDBOX.md#traffic-capture-of-worker-commands)）。
+- **浏览器扩展**（`integrations/browser-extension/`）用于需要登录的目标：登录一次（含验证码、邮箱 OTP、
   2FA），捕获会话，请求/响应进入同一个流量库。
 
   <details>
   <summary>使用流量捕获扩展</summary>
 
-  - 从 `extension/` 加载未打包扩展（Chrome/Edge：开发者模式 → 加载已解压的扩展程序）；
+  - 从 `integrations/browser-extension/` 加载未打包扩展（Chrome/Edge：开发者模式 → 加载已解压的扩展程序）；
   - 在弹窗中填入 ARTEX 地址和 token，然后在正在浏览的标签页上点击 **Start capture**；
   - 正常使用站点；文本类请求/响应会批量发到 `POST /api/traffic/ingest`
     （需鉴权）。二进制响应体（图片、字体）会被跳过，正文截断于 256 KiB，
@@ -333,7 +333,7 @@ sequenceDiagram
 - **MCP 服务、技能、记忆与工作区**：用远程工具和可复用的提示词/剧本素材扩展智能体。
 - **可选的 Ghidra 静态分析**：一个自托管 sidecar 为智能体提供 `ghidra_*` 工具，
   用于反编译函数、提取字符串并评估原生二进制中的攻击面；见
-  [`docs/ghidra.md`](docs/ghidra.md)。
+  [`docs/integrations/ghidra.md`](docs/integrations/ghidra.md)。
 - **Web 搜索**：智能体的搜索工具支持 Brave、Tavily 或需主动开启的 Keenable 后端，
   在 **System → Settings** 中配置，密钥静态加密；搜索也可以走自己的代理出口。
 - **单二进制**：Next.js 界面通过 `go:embed` 内嵌；PostgreSQL 是唯一的外部依赖。
@@ -538,7 +538,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
 `read_only`、`cap_drop: ALL`、`no-new-privileges`、`pids_limit`/`mem_limit`/`cpus`）上启动
 按摘要固定的 `ghidra-headless-rest` 镜像，并把 `artex` 接入 `default` 与
 `ghidra-internal`（`ARTEX_GHIDRA_URL=http://ghidra:9090`）。不加 overlay 时一切不变，
-工具会报告该服务未配置。信任边界、工具列表、资源占用与排障见 [`docs/ghidra.md`](docs/ghidra.md)。
+工具会报告该服务未配置。信任边界、工具列表、资源占用与排障见 [`docs/integrations/ghidra.md`](docs/integrations/ghidra.md)。
 
 ### 方式三：预构建二进制（Releases）
 
@@ -616,7 +616,7 @@ UPX 默认关闭：自解压二进制可能与某些内核、
 `ARTEX_LLM_PROVIDER`（`anthropic | openai | openai-responses | ollama | bedrock-gateway`）、`ARTEX_LLM_MODEL`、
 `ARTEX_LLM_BASE_URL`、`ARTEX_LLM_PROXY`。模型列表与连接测试只会访问公网地址；要测试本地服务器，
 把它的精确 `host:port` 加入 `ARTEX_LLM_PRIVATE_ENDPOINTS`（逗号分隔，例如 `host.docker.internal:11434`）。
-使用自托管模型时，决定任务能否以“证明”收尾的四个设置见 [docs/local-models.md](docs/local-models.md)。
+使用自托管模型时，决定任务能否以“证明”收尾的四个设置见 [docs/local-models.md](docs/agents/local-models.md)。
 
 **Base URL 的坑**：Anthropic 格式请填主机名**不带** `/v1`（例如
 `https://api.anthropic.com`）；ARTEX 会自动追加 `/v1/messages`。OpenAI 格式的供应商会追加
@@ -653,7 +653,7 @@ Anthropic 消息或 OpenAI chat completion（`choices[].message.content`，
 **任务归档存储**：默认本地磁盘。设置 `ARTEX_ARCHIVE_STORAGE=s3` 可把冷任务包
 存入 S3 兼容桶，并在校验通过后释放本地包空间。已有的本地归档仍然可用。配置、权限、
 完整性检查、临时磁盘需求和恢复方法见
-[任务归档存储](docs/task-archive-storage.md)。
+[任务归档存储](docs/operations/task-archive-storage.md)。
 
 **并发**：每个任务的 work 智能体数量，在“System Settings”中设置（默认 3）。
 
@@ -683,7 +683,7 @@ System 设置中的 **Target noise** 卡片可在运行时（免重启）设置�
 
 **扫描器 User-Agent（按任务开启）** 会为支持的目标请求加上固定的 ARTEX User-Agent，
 方便防守方把它与已获批准的评估对应起来。参见
-[配置与 WAF 研判指南](docs/scanner-user-agent.md)。
+[配置与 WAF 研判指南](docs/operations/scanner-user-agent.md)。
 
 **低频慢速智能体指引（默认关闭）**：设定了噪声档位后，planner、worker、
 main 智能体和 chat 智能体会收到一段由代码维护的提示词块，包含该档位的每主机限额以及
@@ -767,7 +767,7 @@ services:
 把 PostgreSQL 迁到外部主机**不会**把运行时 `data/` 目录也迁走。`data/` 仍存放外溢的
 HTTP/TCP 流量块（`data/traffic/_blobs`）、LLM 会话记录、任务工作文件和本地任务归档，
 因此 `data/` 若位于小容量卷上，重负载仍可能写满宿主磁盘。请把 `data/` 挂到容量合适的卷上，
-并考虑设置 `ARTEX_ARCHIVE_STORAGE=s3`（见[任务归档存储](docs/task-archive-storage.md)），
+并考虑设置 `ARTEX_ARCHIVE_STORAGE=s3`（见[任务归档存储](docs/operations/task-archive-storage.md)），
 把冷任务归档卸载到对象存储。
 
 ### 反向代理部署（HTTPS / 只暴露 443）
@@ -863,17 +863,17 @@ CIDR，默认为空）设为 ARTEX 看到的代理连接地址：
 
 ### 审查已发布的漏洞公告
 
-CVE 与 GHSA 的审查流程见[审查已发布的漏洞公告](docs/operator-advisory-review.md)。
+CVE 与 GHSA 的审查流程见[审查已发布的漏洞公告](docs/development/operator-advisory-review.md)。
 
 <a id="backups"></a>
 
 ### 备份
 
-`scripts/backup.sh` 会导出 Postgres 数据库（可选包含数据目录），带时间戳输出与轮转：
+`scripts/ops/backup.sh` 会导出 Postgres 数据库（可选包含数据目录），带时间戳输出与轮转：
 
 ```bash
-scripts/backup.sh --with-data          # 数据库导出 + 宿主机 data/ 归档，保留 14 份
-scripts/backup.sh --keep 7             # 仅数据库，保留 7 份
+scripts/ops/backup.sh --with-data          # 数据库导出 + 宿主机 data/ 归档，保留 14 份
+scripts/ops/backup.sh --keep 7             # 仅数据库，保留 7 份
 ```
 
 > **使用 `docker-compose.desktop.yml`（命名卷）时：** `--with-data` 归档的是宿主机 `./data`
@@ -905,7 +905,7 @@ Brave/Tavily 搜索 key、Web 搜索与全局代理、自定义工具的执行�
 每日 cron 示例（03:20，操作者 crontab）：
 
 ```
-20 3 * * * cd /path/to/ARTEX && scripts/backup.sh --with-data >> backups/backup.log 2>&1
+20 3 * * * cd /path/to/ARTEX && scripts/ops/backup.sh --with-data >> backups/backup.log 2>&1
 ```
 
 ### 更新与升级
@@ -1084,8 +1084,8 @@ flowchart TB
 | **支撑** | 录制型 MITM 代理、审批闸门、异步富化、MCP/技能/记忆/报告 |
 
 代码级地图（执行流程、信任边界、关键决策）见
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；启动、配置优先级、
-备份与密钥轮换见 [docs/OPS.md](docs/OPS.md)。全部文档按主题的分类索引见
+[docs/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)；启动、配置优先级、
+备份与密钥轮换见 [docs/OPS.md](docs/operations/OPS.md)。全部文档按主题的分类索引见
 [docs/README.md](docs/README.md)。
 
 ---
@@ -1204,4 +1204,4 @@ docker compose -f docker-compose.ghcr.yml up -d
 ```
 
 runner API、按任务的内部网络、HTTP/SOCKS5 出口白名单代理以及安全边界见
-[`docs/SANDBOX.md`](docs/SANDBOX.md)。
+[`docs/sandbox/SANDBOX.md`](docs/sandbox/SANDBOX.md)。

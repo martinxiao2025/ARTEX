@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/extract-changelog-section.sh against a fake CHANGELOG in a temp dir.
+# Tests scripts/release/extract-changelog-section.sh against a fake CHANGELOG in a temp dir.
 set -euo pipefail
 
 extract="$(cd "$(dirname "$0")" && pwd)/extract-changelog-section.sh"

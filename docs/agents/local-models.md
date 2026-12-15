@@ -9,7 +9,7 @@
 | 检查项 | 原因 | 位置 |
 |---|---|---|
 | **开启流量捕获** | 只有绑定了已验证的捕获流量，`prove_goal` 才会用 HTTP 发现关闭目标。捕获默认关闭。 | System Settings，`traffic_capture` |
-| **开启 Agent Auto Traffic Binding** | 关闭时，智能体看不到绑定工具，也看不到 `report_finding` 的流量字段，因此 Web 类发现无法获得证明所需的绑定流量。它默认关闭（见 [vulnerability-traffic-evidence.md](vulnerability-traffic-evidence.md)），并会额外消耗 token。 | System Settings，`agent_traffic_binding` |
+| **开启 Agent Auto Traffic Binding** | 关闭时，智能体看不到绑定工具，也看不到 `report_finding` 的流量字段，因此 Web 类发现无法获得证明所需的绑定流量。它默认关闭（见 [vulnerability-traffic-evidence.md](../traffic/vulnerability-traffic-evidence.md)），并会额外消耗 token。 | System Settings，`agent_traffic_binding` |
 | **在模型配置档上设置上下文窗口** | 配置档若停留在 `context_window_k = 0`，压缩时会按 200K 窗口处理（`internal/agent/provider.go` 中的 `defaultWindowK`）。以 128K 或更小窗口服务的模型会在压缩开始前就溢出。请设为略低于实际服务窗口，例如 128K 用 120。 | LLM Configuration，配置档的上下文窗口 |
 | **模型服务器上有足够的并行槽位** | 在我们的运行中，ARTEX 的并发模型调用数大约等于 worker 数加三。服务器并行槽位不足时，调用排队，意图会撞到时间上限。我们用 5 个槽位服务 2 个 worker。 | 你的模型服务器（例如 llama-server `--parallel`、vLLM、LM Studio） |
 

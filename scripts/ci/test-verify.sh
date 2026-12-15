@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the real verifier against stub commands in a disposable checkout.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{bin,scripts,web}

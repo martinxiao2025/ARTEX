@@ -204,33 +204,34 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
   fi
   if command -v shellcheck >/dev/null 2>&1; then
     run_step "shellcheck" shellcheck -S warning \
-      install.sh update.sh start.sh build.sh scripts/backup.sh scripts/verify.sh \
+      install.sh update.sh start.sh build.sh scripts/backup.sh scripts/rotate-secrets.sh \
+      scripts/ops/backup.sh scripts/ops/rotate-secrets.sh scripts/verify.sh \
       wordlists/fetch-seclists.sh \
-      reset-password.sh scripts/extract-changelog-section.sh \
-      scripts/test-extract-changelog-section.sh scripts/test-docker-sock.sh \
-      scripts/test-verify.sh scripts/test-build-packaging.sh
+      reset-password.sh scripts/release/extract-changelog-section.sh \
+      scripts/release/test-extract-changelog-section.sh scripts/ci/test-docker-sock.sh \
+      scripts/ci/test-verify.sh scripts/ci/test-build-packaging.sh
   else
     printf 'note: shellcheck is not installed; skipping the shellcheck step\n'
   fi
-  run_step "posture check" "$PYTHON" scripts/posture_check_test.py
+  run_step "posture check" "$PYTHON" scripts/security/posture_check_test.py
   run_step "benchmark tests" "$PYTHON" -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
-  run_step "changelog section tests" bash scripts/test-extract-changelog-section.sh
+  run_step "changelog section tests" bash scripts/release/test-extract-changelog-section.sh
   # The docker socket tests bind real AF_UNIX sockets from python and bash;
   # Windows (Git Bash) gives a test run neither.
   case "$(uname -s)" in
     Linux|Darwin)
-      run_step "docker socket tests" bash scripts/test-docker-sock.sh
+      run_step "docker socket tests" bash scripts/ci/test-docker-sock.sh
       ;;
     *)
       printf 'note: AF_UNIX sockets are unavailable on %s; skipping the docker socket tests\n' "$(uname -s)"
       ;;
   esac
   if command -v zip >/dev/null 2>&1; then
-    run_step "build packaging tests" bash scripts/test-build-packaging.sh
+    run_step "build packaging tests" bash scripts/ci/test-build-packaging.sh
   else
     printf 'note: zip is not installed; skipping the build packaging tests\n'
   fi
-  run_step "verification script tests" bash scripts/test-verify.sh
+  run_step "verification script tests" bash scripts/ci/test-verify.sh
 fi
 
 printf '\n'

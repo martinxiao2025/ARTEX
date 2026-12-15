@@ -20,52 +20,58 @@ ARTEX 维护两张互相关联的图，都存放在 PostgreSQL 中（`internal/d
 
 ## 2. 包地图
 
-所有 Go 包都在 `cmd/` 或 `internal/` 下，模块外无法 import。下表的路径省略了 `internal/` 前缀；
-Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
+所有 Go 包都在 `cmd/` 或 `internal/` 下，模块外无法 import。目录按业务域增加一层分组，
+但 Go 包名保持不变；例如 `internal/data/db` 的包名仍是 `db`，`internal/runtime/sandbox`
+的包名仍是 `sandbox`。
 
-| 包 | 职责 | 说明 |
+| 域 | 路径 | 职责 |
 | --- | --- | --- |
-| `cmd/artex` | 进程入口 | 启动参数（`-addr`、`-data`、`-proxy`）、启动配置快照、信号处理、优雅排空 |
-| `httpapi` | HTTP 层 + 编排 | `net/http` mux（约 300 条路由，每个资源的注册在 `routes_<资源>.go`）、`Manager`、`Engine`、JWT 鉴权、SSE 广播、智能体宿主工具。权限常量在 `httpapi/perm`。它在依赖图的最上层，只被 `cmd/` 装配 |
-| `isolation` | 进程与文件安全 | execpriv、killswitch、envseal、路径限制、任务运行目录、启动自检。Windows 上是叶子；Unix 上它还把自己接入 `agent`，并借用 `traffic` 的文件安全函数（见下文） |
-| `sharedbrowser` | 共享浏览器 | 智能体与操作者共用的那一个常驻 Chromium：各浏览器 MCP 经带令牌的 CDP 代理接入，操作者可以在界面里接管；profile 按任务或会话隔离，默认关闭。它的 HTTP handler 在 `httpapi` |
-| `dnslog` | DNS/HTTP 回调 | 在全局配置的 Interactsh 兼容平台上分配并轮询带外回调。它的 HTTP handler 在 `httpapi` |
-| `config` | 解析配置文件 + 环境变量 | `Path`、`Load`、`PostgresDSN`、`SkillDir`、`KeyDir`、`Redact`。环境变量优先于文件 |
-| `db` | 全部持久化 | `DB`、与 `Manager` 无关的存储；`secrets.go` 中的 AES-256-GCM 密钥列 |
-| `agent` | LLM 角色与工具 | `goals`、`planner`、`worker`、`mainagent`、`retester`；`tools.go` 中的 `ToolSet`；`toolcatalog.go` 中的工具目录 |
-| `knowledge` | 安全知识库 | 内嵌 ATT&CK、WSTG 与 CWE 分类（`internal/agent/knowledge/data`，由 `scripts/knowledge/build.py` 从官方来源生成），供规划器与 worker 工具使用 |
-| `ghidra` | Ghidra 客户端 | `ghidra-headless-rest` 边车的精简客户端（`docs/ghidra.md`）；未设置 `ARTEX_GHIDRA_URL` 时相关工具报告"未配置" |
-| `traffic` | 录制代理 | 基于 `go-mitmproxy` 的 MITM 代理、重放、改写规则（`traffic/rewrite`）、篡改钩子、正文归档 |
-| `evidence` | 证据存储 | 发现所使用的持久化请求/响应快照 |
-| `enrich` | 资产自动补全 | 非智能体的异步工作池：按发起调用的目标范围解析域名（dnsx）、经录制代理探测 Web 资产，把 IP/端口节点与 `attrs.dns`、`attrs.http` 写回资产图 |
-| `archivestore` | 冷任务归档 | 把不可变的冷任务包存入 S3 兼容存储（`docs/task-archive-storage.md`） |
-| `intercept` | 审批闸门 | 判定器、argv 语法、目标闸门、地址固定、风险评分（一个 `PreToolUse` 钩子） |
-| `guard` | 钩子接线 | 把 `intercept` 的决策接入 Norma 的钩子注册表；planner/mainagent 使用 `NewTargetOnly` |
-| `egress` | 噪声调节器 | 每主机令牌桶、抖动、并发上限、429/503 退避；默认档位为严格直通 |
-| `sandbox` | 按任务的执行沙箱 | 面板侧的 runner 客户端（`client.go`），runner 的 Docker 与 Kubernetes 后端（`docker.go`、`kube.go`），出口代理与 never 列表（`proxy.go`、`never.go`）；约定见 `docs/SANDBOX.md` |
-| `llmpool` / `llmrec` | 供应商池 / 记录器 | 轮换、健康状态、用量 + 原始线格式捕获 |
-| `llmpolicy` | 端点策略 | 在不发起请求的前提下解析各端点特有的默认值（例如是否支持路由提示） |
-| `mcphttp` | MCP 客户端 | 为已配置的 MCP 服务器提供 HTTP/SSE 传输 |
-| `notify` | 出站通知 | 邮件、webhook、Telegram、Slack、Microsoft Teams、飞书、钉钉、企业微信，带掩码与 SSRF 防护；它引用并再导出 `notification` 的名字 |
-| `notification` | 通知契约 | 通知领域里会落盘的形状（事件快照 `Snapshot`、渠道类型与过滤器）与过滤匹配。它是叶子：`db` 在写发现的事务里序列化快照、匹配过滤器，不能依赖带投递引擎的 `notify` |
-| `chatbridge` | 聊天应用桥（入站） | 操作者从聊天应用（先是 Telegram）与 ARTEX 对话：`Router` 持有聊天与用户白名单、命令解析，`Transport` 与具体应用无关；出站推送发现仍在 `notify` |
-| `report` | 交付物 | 发现的 Markdown、CSV 与 JSON 渲染 |
-| `sidequestion` | 操作者问答 | 运行中途询问真人，并挂起意图直到得到回答 |
-| `webui` | 内嵌的前端 | `-tags embedui` 时由 `embed.go` 内嵌 `internal/interfaces/webui/dist` 并提供 `Handler()`，不带标签时是 `stub.go` |
-| `skills/` | 技能定义 | 每个子目录一个 `SKILL.md`，从 `SkillDir()` 加载 |
+| 启动与接口 | `cmd/*` | 各二进制入口；`cmd/artex` 只做装配，runner、执行包装、nmap、MCP bridge、出口代理和独立工具位于对应子命令 |
+|  | `internal/interfaces/httpapi` | HTTP 层与编排：约 300 条路由、JWT、SSE、handler、`Manager`、`Engine` 和智能体宿主工具；权限常量在 `interfaces/httpapi/perm` |
+|  | `internal/interfaces/webui` | `-tags embedui` 时内嵌前端静态产物，否则使用空实现 |
+| 智能体 | `internal/agent` | goals、planner、worker、mainagent、retester；`ToolSet`、工具目录与工具执行逻辑 |
+|  | `internal/agent/knowledge` | 内嵌 ATT&CK、WSTG、CWE 分类数据及生成脚本产物 |
+|  | `internal/contract/sidequestion` | `/btw` 旁路提问的领域契约、持久化接口和恢复模型 |
+| 数据与证据 | `internal/data/db` | PostgreSQL schema、迁移和全部存储；包含 AES-256-GCM 密钥列 |
+|  | `internal/data/evidence` | 发现引用的请求/响应快照与导出校验 |
+|  | `internal/data/enrich` | DNS、Web 探测等资产自动补全 |
+|  | `internal/data/report` | Markdown、CSV、JSON 报告渲染 |
+|  | `internal/data/archivestore` | 本地或 S3 兼容的冷任务归档 |
+| 安全闸门 | `internal/security/intercept` | 审批判定器、目标闸门、地址固定、风险评分和 `PreToolUse` 钩子 |
+|  | `internal/security/guard` | 把 `intercept` 决策接入 Norma 钩子注册表 |
+|  | `internal/security/egress` | 出口噪声调节：令牌桶、并发上限、退避和默认严格直通策略 |
+| 执行与沙箱 | `internal/runtime/sandbox` | 按任务隔离的执行沙箱、runner 客户端、Docker/Kubernetes 后端和出口代理 |
+|  | `internal/runtime/isolation` | 进程与文件安全：降权、killswitch、envseal、路径限制、任务目录和启动自检 |
+|  | `internal/runtime/managementnet` | 沙箱管理网络与地址分配 |
+|  | `internal/runtime/sharedbrowser` | 智能体与操作者共享的常驻 Chromium；HTTP handler 仍在 `httpapi` |
+|  | `internal/runtime/dnslog` | Interactsh 兼容的 DNS/HTTP 回调服务；HTTP handler 仍在 `httpapi` |
+| 流量录制 | `internal/traffic` | MITM 代理、重放、改写规则、篡改钩子、正文归档；子包 `rewrite`、`hookvm` 与 `trafficconv` |
+| 消息与协作 | `internal/messaging/notify` | 邮件、webhook、Telegram、Slack、Teams、飞书、钉钉、企业微信等出站通知 |
+|  | `internal/messaging/chatbridge` | Telegram 等入站聊天桥、远程命令与审批交互 |
+| 集成 | `internal/integrations/mcphttp` | MCP HTTP/SSE 客户端传输 |
+|  | `internal/integrations/ghidra` | Ghidra sidecar 客户端 |
+|  | `internal/integrations/vedascatalog` | VEDAS 目录浏览、摘要校验与 Nuclei 元数据读取 |
+| 模型供应商 | `internal/llm/llmpool` | 供应商池、轮换与健康状态 |
+|  | `internal/llm/llmrec` | 用量与原始请求/响应记录 |
+|  | `internal/llm/llmpolicy` | 端点能力和默认参数策略 |
+| 平台基础 | `internal/platform/config` | 配置文件、环境变量、数据/密钥/技能目录解析与脱敏 |
+| 领域契约 | `internal/contract/notification` | 通知事件快照、渠道、过滤器等不依赖投递实现的叶子契约 |
+| 测试支撑 | `internal/testsupport/testrepo`、`testfs`、`testnet` | 仓库定位、文件系统测试辅助和本地测试地址 |
+|  | `internal/runtime/isolation/isolationtest`、`internal/runtime/dnslog/dnslogtest` | 对应子系统的测试辅助包 |
+| 架构守卫 | `internal/layering` | 读取实际依赖图并固定包依赖方向 |
 
-测试辅助包只被测试 import：`testrepo`（定位仓库根目录）、`testfs`（符号链接等文件操作）、
-`testnet`（本地测试地址）、`isolation/isolationtest` 与 `dnslog/dnslogtest`。
+`skills/` 是运行时提示词目录，每个子目录一个 `SKILL.md`，从 `config.SkillDir()` 加载；它不是 Go 包。
 
-包之间无环，依赖方向由 `internal/layering` 的测试固定：`cmd/artex` 只做装配，`httpapi` 直接依赖
-23 个内部包，`agent` 10 个；`intercept`、`egress`、`guard` 与 `db` 同时被 `agent` 和 `httpapi` 依赖；
-`traffic` 被 `httpapi` 与 `evidence` 依赖。`db` 不是叶子，但只依赖契约：`notification`、`sidequestion`、
-`llmpolicy` 与 `config`，持久化层因此不依赖任何带投递引擎或 HTTP 客户端的适配器。
+包之间无环，依赖方向由 `internal/layering` 的测试固定。关键约束是：`cmd/artex` 只做装配，
+`interfaces/httpapi` 位于最上层；`internal/data/db` 只依赖 `platform/config`、
+`llm/llmpolicy`、`contract/notification` 与 `contract/sidequestion`，不依赖通知投递、
+HTTP 客户端或编排层。安全、执行和流量包不得反向依赖 `httpapi` 或智能体编排实现。
 
-已知的例外是 Unix 上的 `isolation`：它调用 `agent` 登记特权目录的创建器与文件工具身份，并复用
-`traffic` 里基于 `os.Root` 的文件限制函数（`OpenRealDir`、`RestrictFile`、`RestrictCAKey`、`LockDownIndex`），
-所以隔离包在这两个平台上不是叶子。要消除这个例外，需要把文件限制函数抽成独立的包，并把接入
-`agent` 的方式改成回调；后者改的是只有 Linux 上的 root 测试才能覆盖的特权代码。
+已知的例外是 Unix 上的 `runtime/isolation`：它调用 `agent` 登记特权目录的创建器与文件工具身份，
+并复用 `traffic` 里基于 `os.Root` 的文件限制函数（`OpenRealDir`、`RestrictFile`、
+`RestrictCAKey`、`LockDownIndex`），所以隔离包在 Unix 上不是纯叶子。要消除这个例外，需要把文件
+限制函数抽成独立包，并把接入 `agent` 的方式改成回调；后者改的是只有 Linux root 测试才能覆盖的
+特权代码。
 
 前端位于 `web/`（Next.js 16、React 19）：`src/app/` 是路由，`src/features/<领域>/` 是跨路由的业务代码，
 `src/components/` 只放与业务无关的组件，`src/lib/` 是基础设施（`api/`、`types/`、`auth`、`sse` 等）。
@@ -135,7 +141,7 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 
 ## 7. 接下来看什么
 
-- `docs/OPS.md`：启动、配置优先级、备份与密钥轮换。
-- `docs/vulnerability-traffic-evidence.md`：发现如何保留凭证。
-- `docs/traffic-rewrite-rules.md`：改写引擎。
+- `docs/operations/OPS.md`：启动、配置优先级、备份与密钥轮换。
+- `docs/traffic/vulnerability-traffic-evidence.md`：发现如何保留凭证。
+- `docs/traffic/traffic-rewrite-rules.md`：改写引擎。
 - `scripts/verify.sh`：提交前的本地检查。

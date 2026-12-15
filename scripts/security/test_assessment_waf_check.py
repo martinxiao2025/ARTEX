@@ -10,7 +10,7 @@ from assessment_waf_check import reconcile
 
 
 SCRIPT = Path(__file__).with_name("assessment_waf_check.py")
-EXAMPLES = SCRIPT.parent.parent / "docs" / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "docs" / "examples"
 RUN = EXAMPLES / "assessment-run.json"
 WAF = EXAMPLES / "assessment-waf-events.json"
 

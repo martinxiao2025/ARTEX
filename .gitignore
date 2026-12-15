@@ -55,7 +55,7 @@ Thumbs.db
 # event logs produced by scheduler runs/simulations (test artifacts, not committed)
 *-events.csv
 
-# scripts/backup.sh output (database dumps, data archives)
+# scripts/ops/backup.sh output (database dumps, data archives)
 backups/
 
 # wordlists/fetch-seclists.sh scratch space (upstream downloads + merged sets,

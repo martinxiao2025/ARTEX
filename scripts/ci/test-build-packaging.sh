@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise release packaging without compiling Go or installing the frontend.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 repo="$PWD"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
