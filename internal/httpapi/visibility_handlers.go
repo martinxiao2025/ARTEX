@@ -1,0 +1,82 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+)
+
+// ---------- skill visibility ----------
+
+func (s *Server) pgSkillVisibility(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	agents, err := pg.SkillAgents(r.PathValue("name"))
+	if err != nil {
+		slog.Error("[skills] failed to read visibility", "skill", r.PathValue("name"), "err", err)
+		writeErr(w, 500, "failed to load skill visibility")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"agents": idStrings(agents)})
+}
+
+func (s *Server) pgToggleSkillVisibility(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	var body struct {
+		AgentID   int64  `json:"agent_id,string"`
+		SkillName string `json:"skill_name"`
+		Visible   bool   `json:"visible"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := pg.ToggleSkillVisibility(body.AgentID, body.SkillName, body.Visible); err != nil {
+		slog.Error("[skills] failed to toggle visibility", "skill", body.SkillName, "err", err)
+		writeErr(w, 500, "failed to update skill visibility")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// ---------- visibility (MCP resource side + toggle) ----------
+
+func (s *Server) pgResourceVisibility(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	id, _ := pathInt(r, "id")
+	agents, err := pg.ResourceAgents(r.PathValue("kind"), id)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"agents": idStrings(agents)})
+}
+
+func (s *Server) pgToggleVisibility(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	var body struct {
+		AgentID    int64  `json:"agent_id,string"`
+		Kind       string `json:"kind"`
+		ResourceID int64  `json:"resource_id"`
+		Visible    bool   `json:"visible"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := pg.ToggleVisibility(body.AgentID, body.Kind, body.ResourceID, body.Visible); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

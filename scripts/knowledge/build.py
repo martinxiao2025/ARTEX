@@ -3,7 +3,7 @@
 
 The output is committed so the agent binary does not need network access at
 runtime. Re-run this script to refresh the pack; it records the source URL,
-license, retrieval date and source digest in knowledge/data/sources.json.
+license, retrieval date and source digest in internal/knowledge/data/sources.json.
 
 Usage:
     python3 scripts/knowledge/build.py
@@ -22,8 +22,8 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "knowledge" / "data"
-LICENSES = ROOT / "knowledge" / "licenses"
+DATA = ROOT / "internal" / "knowledge" / "data"
+LICENSES = ROOT / "internal" / "knowledge" / "licenses"
 
 ATTACK_URL = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json"
 ATTACK_LICENSE_URL = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/LICENSE.txt"

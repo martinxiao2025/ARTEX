@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/internal/agent"
 )
 
 // The snapshot must be serializable and must not add fields. Password masking
-// itself is config.Redact's contract, covered by config/config_test.go;
+// itself is config.Redact's contract, covered by internal/config/config_test.go;
 // cmd/artex only passes its result through to the log line.
 func TestConfigSnapshotSerializesRedactedDSN(t *testing.T) {
 	redacted := "postgres://artex:***@localhost:5432/artex?sslmode=disable"

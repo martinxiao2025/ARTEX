@@ -22,13 +22,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
+	"github.com/Autumn-27/artex/internal/agent"
+	"github.com/Autumn-27/artex/internal/config"
+	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/egress"
+	"github.com/Autumn-27/artex/internal/httpapi"
+	"github.com/Autumn-27/artex/internal/isolation"
+	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/sharedbrowser"
 	"github.com/Autumn-27/artex/internal/vedascatalog"
-	"github.com/Autumn-27/artex/sandbox"
-	"github.com/Autumn-27/artex/server"
 )
 
 // configSnapshot is the single startup log line describing the effective
@@ -91,9 +93,9 @@ func printBanner(addr string) {
 func main() {
 	// Started as the Bash shim or as an MCP drop command: drop the identity and exec
 	// the real program. It returns only for an ordinary start.
-	server.RunExecShimIfRequested(os.Args)
+	isolation.RunExecShimIfRequested(os.Args)
 	// Before any listener or child exists: keep the secrets out of /proc/<pid>/environ.
-	server.SealProcessEnv()
+	isolation.SealProcessEnv()
 	os.Exit(run())
 }
 
@@ -115,14 +117,14 @@ func run() int {
 		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
 		// Identity of every agent process (Bash, the shell, custom tools, MCP stdio).
 		// A negative uid turns the drop off; 0 (root) is refused.
-		execUID = flag.Int("exec-uid", server.DefaultExecUID, "uid that agent processes run as (Bash, shell, custom tools, MCP stdio); -1 turns the drop off")
-		execGID = flag.Int("exec-gid", server.DefaultExecGID, "gid that agent processes run as")
+		execUID = flag.Int("exec-uid", isolation.DefaultExecUID, "uid that agent processes run as (Bash, shell, custom tools, MCP stdio); -1 turns the drop off")
+		execGID = flag.Int("exec-gid", isolation.DefaultExecGID, "gid that agent processes run as")
 		// Opt-in shared Chromium for live view and operator take-over in the web UI.
 		// Disabled by default so each agent run keeps its own private headless browser.
 		sharedBrowser            = flag.Bool("shared-browser", envBool("ARTEX_SHARED_BROWSER", false), "opt-in: run a shared browser with live view and operator take-over in the web UI; default false gives each agent run a private headless browser (env ARTEX_SHARED_BROWSER)")
-		sharedBrowserLockTimeout = flag.Duration("shared-browser-lock-timeout", envDuration("ARTEX_SHARED_BROWSER_LOCK_TIMEOUT", server.DefaultSharedBrowserLockTimeout), "how long an idle operator take-over or ask_operator hold keeps the shared browser before automatically expiring (env ARTEX_SHARED_BROWSER_LOCK_TIMEOUT)")
+		sharedBrowserLockTimeout = flag.Duration("shared-browser-lock-timeout", envDuration("ARTEX_SHARED_BROWSER_LOCK_TIMEOUT", sharedbrowser.DefaultLockTimeout), "how long an idle operator take-over or ask_operator hold keeps the shared browser before automatically expiring (env ARTEX_SHARED_BROWSER_LOCK_TIMEOUT)")
 		// Development escape of the isolation self-test, off by default (prefer ARTEX_ALLOW_UNISOLATED=1).
-		devNoIsolation = flag.Bool(server.DevNoIsolationFlag, false, "DEVELOPMENT ONLY: start even when the agent isolation self-test fails (legacy alias for ARTEX_ALLOW_UNISOLATED=1); agent processes and file tools may then read the server's keys, config and database credentials")
+		devNoIsolation = flag.Bool(isolation.DevNoIsolationFlag, false, "DEVELOPMENT ONLY: start even when the agent isolation self-test fails (legacy alias for ARTEX_ALLOW_UNISOLATED=1); agent processes and file tools may then read the server's keys, config and database credentials")
 		// Offline/atomic secret rotation helper invoked by scripts/rotate-secrets.sh.
 		rotateSecrets       = flag.Bool("rotate-secrets", false, "re-encrypt database secrets from -rotate-old-secret-file to -rotate-new-secret-file, invalidate active JWT sessions, and exit")
 		rotateOldSecretFile = flag.String("rotate-old-secret-file", "", "path to current secret.key (used with -rotate-secrets)")
@@ -184,14 +186,14 @@ func run() int {
 
 	// hand the build version and source revision to the server package so
 	// GET /api/health can report them to the frontend top bar.
-	server.BuildVersion = version
-	server.BuildCommit = revision
+	httpapi.BuildVersion = version
+	httpapi.BuildCommit = revision
 
 	printBanner(*addr)
 
 	// capture backend logs into the in-memory sink (still to stderr) so the /logs
 	// page can show a live log stream. Do this first, to catch startup logs too.
-	server.StartLogCapture()
+	httpapi.StartLogCapture()
 
 	// Resolve every effective setting before starting the stores, then emit a
 	// single structured snapshot line. The old code logged the same facts in
@@ -211,10 +213,10 @@ func run() int {
 	if abs, e := filepath.Abs(skillDir); e == nil {
 		skillDir = abs
 	}
-	// JWT signing key directory (also holds secret.key, see server.NewManager).
+	// JWT signing key directory (also holds secret.key, see httpapi.NewManager).
 	keyDir := config.KeyDir()
 	// Proxies whose X-Forwarded-For the login rate limit reads; empty trusts none.
-	trusted, err := server.ParseTrustedProxies(os.Getenv("ARTEX_TRUSTED_PROXIES"))
+	trusted, err := httpapi.ParseTrustedProxies(os.Getenv("ARTEX_TRUSTED_PROXIES"))
 	if err != nil {
 		slog.Error("[config] invalid ARTEX_TRUSTED_PROXIES", "err", err)
 		return 1
@@ -248,17 +250,17 @@ func run() int {
 	})
 
 	// Agent processes run as the executor identity, never as the server's root (see
-	// server/execpriv.go). An explicit option that cannot be applied stops the start.
-	priv, err := server.ResolveExecPrivilege(*execUID, *execGID, flagWasSet("exec-uid") || flagWasSet("exec-gid"))
+	// internal/isolation/execpriv.go). An explicit option that cannot be applied stops the start.
+	priv, err := isolation.ResolveExecPrivilege(*execUID, *execGID, flagWasSet("exec-uid") || flagWasSet("exec-gid"))
 	if err != nil {
 		slog.Error("[config] resolve exec privilege failed", "err", err)
 		return 1
 	}
-	if err := server.PrepareExecPrivilege(&priv, *dataDir, config.KeyDir(), config.Path()); err != nil {
+	if err := isolation.PrepareExecPrivilege(&priv, *dataDir, config.KeyDir(), config.Path()); err != nil {
 		slog.Error("[config] prepare exec privilege failed", "err", err)
 		return 1
 	}
-	if err := server.InstallBashShim(priv); err != nil {
+	if err := isolation.InstallBashShim(priv); err != nil {
 		slog.Error("[config] install bash shim failed", "err", err)
 		return 1
 	}
@@ -266,18 +268,18 @@ func run() int {
 	// a host bind mount (typically 0755) masks the image's 0700.
 	// The transcripts and noa archives (whole conversations) too: Norma leaves
 	// them 0755/0644, readable by the executor.
-	keyLockErr := errors.Join(server.LockDownKeyDir(keyDir), server.LockDownCAKey(*dataDir), server.LockDownPrivateDataDirs(*dataDir))
+	keyLockErr := errors.Join(isolation.LockDownKeyDir(keyDir), isolation.LockDownCAKey(*dataDir), isolation.LockDownPrivateDataDirs(*dataDir))
 	// Before the stores open and any agent runs: check that the isolation above holds
-	// (server/isolation.go). Startup is fail-closed unless ARTEX_ALLOW_UNISOLATED=1
+	// (internal/isolation/isolation.go). Startup is fail-closed unless ARTEX_ALLOW_UNISOLATED=1
 	// (or -dev-insecure-no-isolation) is explicitly set.
-	selfTest := server.IsolationSelfTest(priv, server.IsolationTargets{
+	selfTest := isolation.IsolationSelfTest(priv, isolation.IsolationTargets{
 		DataDir: *dataDir, KeyDir: keyDir, ConfigPath: cfgPath, SkillDir: skillDir, DSN: dsn,
 	})
 	if keyLockErr != nil {
 		selfTest = errors.Join(keyLockErr, selfTest)
 	}
-	allowUnisolated := server.AllowUnisolatedFromEnv() || *devNoIsolation
-	isolation, err := server.EnforceIsolation(runtime.GOOS, priv, selfTest, allowUnisolated)
+	allowUnisolated := isolation.AllowUnisolatedFromEnv() || *devNoIsolation
+	isoStatus, err := isolation.EnforceIsolation(runtime.GOOS, priv, selfTest, allowUnisolated)
 	if err != nil {
 		slog.Error("[config] enforce isolation failed", "err", err)
 		return 1
@@ -288,7 +290,7 @@ func run() int {
 	ctx, shutdown := shutdownContext(sigCtx)
 	defer shutdown(agent.AbortShutdown)
 
-	mgr, err := server.NewManager(*dataDir, *proxy)
+	mgr, err := httpapi.NewManager(*dataDir, *proxy)
 	if err != nil {
 		log.Fatalf("open stores: %v", err)
 	}
@@ -296,7 +298,7 @@ func run() int {
 
 	// This log is a startup snapshot. The operator UI reads current posture through
 	// the authenticated API, so later task changes never rely on this old count.
-	postureCheck := server.SecurityPostureCheck{EgressMode: os.Getenv("EGRESS_MODE")}
+	postureCheck := isolation.SecurityPostureCheck{EgressMode: os.Getenv("EGRESS_MODE")}
 	postureCtx, cancelPostureRead := context.WithTimeout(ctx, 5*time.Second)
 	posture, postureErr := mgr.PG().GetTargetGatePosture(postureCtx)
 	cancelPostureRead()
@@ -306,14 +308,14 @@ func run() int {
 		postureCheck.UngatedActiveTasks = posture.UngatedUnfinishedTasks
 		postureCheck.TargetGateOptedOut = posture.ExplicitOptOutTasks > 0
 	}
-	server.LogSecurityStartupWarnings(postureCheck)
+	isolation.LogSecurityStartupWarnings(postureCheck)
 
 	sandboxCfg, err := sandbox.PanelConfigFromEnv()
 	if err != nil {
 		slog.Error("[sandbox] invalid configuration", "err", err)
 		return 1
 	}
-	var sandboxClient server.SandboxClient
+	var sandboxClient httpapi.SandboxClient
 	if sandboxCfg.Mode == sandbox.ModeRequired {
 		sandboxClient = sandbox.NewClient(sandboxCfg.RunnerURL, sandboxCfg.RunnerToken)
 		hctx, hcancel := context.WithTimeout(ctx, 5*time.Second)
@@ -325,10 +327,10 @@ func run() int {
 			slog.Info("[sandbox] ARTEX_SANDBOX=required: connected to artex-runner", "runner_url", sandboxCfg.RunnerURL, "workers", h.Workers, "version", h.Version)
 		}
 	} else {
-		server.LogSandboxOffBanner()
+		httpapi.LogSandboxOffBanner()
 	}
 
-	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir, server.WithSecretScrub(), server.WithTrustedProxies(trusted), server.WithExecPrivilege(priv), server.WithIsolationStatus(isolation), server.WithSharedBrowser(*sharedBrowser), server.WithSharedBrowserLockTimeout(*sharedBrowserLockTimeout), server.WithSandbox(sandboxClient, sandboxCfg.Mode))
+	srv := httpapi.New(ctx, mgr, skillDir, *dataDir, keyDir, httpapi.WithSecretScrub(), httpapi.WithTrustedProxies(trusted), httpapi.WithExecPrivilege(priv), httpapi.WithIsolationStatus(isoStatus), httpapi.WithSharedBrowser(*sharedBrowser), httpapi.WithSharedBrowserLockTimeout(*sharedBrowserLockTimeout), httpapi.WithSandbox(sandboxClient, sandboxCfg.Mode))
 	// ReadTimeout bounds how long the request headers and body may take to arrive.
 	// It does not limit how long a handler runs, so an event stream stays open.
 	// WriteTimeout is left unset: a write deadline would cut that stream.
@@ -433,7 +435,7 @@ func runExportEgressGuardScope(tasksCSV string, out io.Writer) int {
 	}
 	defer pg.Close()
 
-	scope, err := server.ExportEgressGuardScope(pg, taskIDs)
+	scope, err := httpapi.ExportEgressGuardScope(pg, taskIDs)
 	if err != nil {
 		slog.Error("[egress-guard-export] export failed, nothing written", "err", err)
 		return 1

@@ -128,9 +128,10 @@ if want_go; then
 
   if [ "$FULL" -eq 1 ]; then
     RACE_PKGS=(
-      ./agent ./cmd/artex ./config ./db ./evidence ./guard
-      ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./server
-      ./sidequestion ./traffic ./traffic/rewrite
+      ./internal/agent ./cmd/artex ./internal/config ./internal/db ./internal/evidence
+      ./internal/guard ./internal/intercept ./internal/llmpool ./internal/llmrec ./internal/mcphttp
+      ./internal/notify ./internal/httpapi ./internal/sidequestion ./internal/traffic
+      ./internal/traffic/rewrite
     )
     run_step "go test -race -p 1" go test -race -p 1 "${RACE_PKGS[@]}"
   fi

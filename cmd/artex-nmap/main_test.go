@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/testrepo"
 )
 
 type syncBuf struct {
@@ -168,7 +169,7 @@ func scanWith(env func(string) string, args ...string) (code int, stdout, stderr
 }
 
 // An approved target and port is reached through the task proxy and reported
-// open, the proxy records allow, and the XML ingests (agent/testdata).
+// open, the proxy records allow, and the XML ingests (internal/agent/testdata).
 func TestTaskProxyScanApprovedTargetOpen(t *testing.T) {
 	useServices(t)
 	tp := newTaskProxy(t, []string{"203.0.113.10/32"}, nil, map[string]string{"203.0.113.10:80": listenTarget(t)})
@@ -197,12 +198,12 @@ func TestTaskProxyScanApprovedTargetOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden, err := os.ReadFile(filepath.Join("..", "..", "agent", "testdata", "nmap-task-proxy.xml"))
+	golden, err := os.ReadFile(testrepo.Path(t, "internal", "agent", "testdata", "nmap-task-proxy.xml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.ReplaceAll(string(raw), xmlPath, "scan.xml"); got != strings.ReplaceAll(string(golden), "\r\n", "\n") {
-		t.Fatalf("XML differs from agent/testdata/nmap-task-proxy.xml:\n%s", got)
+		t.Fatalf("XML differs from internal/agent/testdata/nmap-task-proxy.xml:\n%s", got)
 	}
 }
 

@@ -1,0 +1,102 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Autumn-27/artex/internal/agent"
+	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/sharedbrowser"
+)
+
+func TestSharedBrowserMCPArgs(t *testing.T) {
+	in := []string{"--headless", "--browser", "chromium", "--proxy-server", "http://127.0.0.1:8788",
+		"--isolated", "--user-data-dir=/tmp/x", "--caps", "vision", "--cdp-endpoint", "http://old", "--storage-state", "s.json"}
+	got := sharedBrowserMCPArgs(in, "ws://127.0.0.1:9222/cdp/tok/devtools/browser")
+	want := []string{"--browser", "chromium", "--caps", "vision", "--cdp-endpoint", "ws://127.0.0.1:9222/cdp/tok/devtools/browser"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	if len(in) != 13 {
+		t.Fatalf("input slice was modified")
+	}
+}
+
+func TestBrowserMCPProxy(t *testing.T) {
+	p, ca := browserMCPProxy([]string{"--headless", "--proxy-server", "http://127.0.0.1:8788"}, map[string]string{"NODE_EXTRA_CA_CERTS": "/app/data/ca.pem"})
+	if p != "http://127.0.0.1:8788" || ca != "/app/data/ca.pem" {
+		t.Fatalf("capture proxy: got %q %q", p, ca)
+	}
+	p, ca = browserMCPProxy([]string{"--proxy-server=socks5://10.0.0.1:1080"}, map[string]string{})
+	if p != "socks5://10.0.0.1:1080" || ca != "" {
+		t.Fatalf("global proxy: got %q %q", p, ca)
+	}
+	if p, ca = browserMCPProxy([]string{"--headless"}, nil); p != "" || ca != "" {
+		t.Fatalf("no proxy: got %q %q", p, ca)
+	}
+}
+
+func TestIsSharedBrowserMCP(t *testing.T) {
+	row := func(name, transport, cmd string, args ...string) *db.MCPServer {
+		raw, _ := json.Marshal(args)
+		return &db.MCPServer{Name: name, Transport: transport, Command: cmd, Args: raw}
+	}
+	if !isSharedBrowserMCP(row("browser", "stdio", "playwright-mcp", "--headless")) {
+		t.Error("seeded row not recognized")
+	}
+	if !isSharedBrowserMCP(row("browser", "stdio", "npx", "-y", "@playwright/mcp@latest")) {
+		t.Error("npx row not recognized")
+	}
+	if isSharedBrowserMCP(row("browser", "stdio", "my-own-browser-mcp")) {
+		t.Error("a custom browser MCP must be left alone")
+	}
+	if isSharedBrowserMCP(row("other", "stdio", "playwright-mcp")) {
+		t.Error("only the seeded name is taken over")
+	}
+	if isSharedBrowserMCP(row("browser", "http", "playwright-mcp")) {
+		t.Error("only stdio rows are taken over")
+	}
+}
+
+func TestBrowserRunHolder(t *testing.T) {
+	k, _ := browserRunHolder(agent.RunInfo{TaskID: 7, IntentID: 42}, "worker")
+	k2, _ := browserRunHolder(agent.RunInfo{TaskID: 7, IntentID: 42}, "pentest")
+	if k != "t7/i42" || k != k2 {
+		t.Fatalf("intent holder must not depend on the agent key (ask_operator uses it): %q %q", k, k2)
+	}
+	a, _ := browserRunHolder(agent.RunInfo{}, "chat")
+	b, _ := browserRunHolder(agent.RunInfo{}, "chat")
+	if a == b {
+		t.Fatal("runs without an identity must get distinct holders")
+	}
+}
+
+// TestSharedBrowserProfileIsolation verifies per-task and per-session profile
+// directories are isolated and path traversal is neutralized.
+func TestSharedBrowserProfileIsolation(t *testing.T) {
+	root := t.TempDir()
+	b := sharedbrowser.New(context.Background(), sharedbrowser.Config{ProfileDir: root})
+	sTask1 := browserProfileScope(agent.RunInfo{TaskID: 1, IntentID: 10})
+	sTask2 := browserProfileScope(agent.RunInfo{TaskID: 2, IntentID: 10})
+	sSessA := browserProfileScope(agent.RunInfo{SessionID: "sess-alpha"})
+	sSessB := browserProfileScope(agent.RunInfo{SessionID: "sess-beta"})
+	sEvil := browserProfileScope(agent.RunInfo{SessionID: "../../etc/passwd"})
+
+	if sTask1 == sTask2 || sSessA == sSessB || sTask1 == sSessA {
+		t.Fatalf("scopes must be distinct: %q %q %q %q", sTask1, sTask2, sSessA, sSessB)
+	}
+	dir1 := b.ProfileDirFor(sTask1)
+	dir2 := b.ProfileDirFor(sTask2)
+	dirEvil := b.ProfileDirFor(sEvil)
+	if dir1 == dir2 {
+		t.Fatalf("distinct tasks must not share a profile dir: %q", dir1)
+	}
+	rel, err := filepath.Rel(root, dirEvil)
+	if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		t.Fatalf("traversal scope escaped root %q -> %q (rel=%q)", root, dirEvil, rel)
+	}
+}

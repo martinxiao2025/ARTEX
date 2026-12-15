@@ -252,7 +252,7 @@ update_local(){
   if command -v npm >/dev/null 2>&1; then
     info "Rebuilding frontend static assets…"
     ( cd web && npm ci --ignore-scripts && npm run build:static )
-    rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
+    rm -rf internal/webui/dist && mkdir -p internal/webui && cp -r web/out internal/webui/dist
     info "Recompiling the embedded single binary (version ${BUILD_VERSION})…"
     CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags "${LDFLAGS}" -o artex ./cmd/artex
   else

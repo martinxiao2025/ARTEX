@@ -74,7 +74,7 @@ FROM gobase AS build
 WORKDIR /src
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
-COPY --from=web /src/web/out ./server/webui/dist
+COPY --from=web /src/web/out ./internal/webui/dist
 ARG ARTEX_VERSION=dev
 ARG ARTEX_REVISION=
 ARG TARGETOS
@@ -103,7 +103,7 @@ RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2 \
 # ARTEX sandbox runner service (CONTRACT.md §2). The ONLY component that mounts
 # /var/run/docker.sock.
 FROM gobase AS runner-build
-COPY sandbox/ ./sandbox/
+COPY internal/sandbox/ ./internal/sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-runner/ ./cmd/artex-runner/
 ARG ARTEX_VERSION=dev
@@ -123,7 +123,7 @@ ENTRYPOINT ["/usr/local/bin/artex-runner"]
 # ARTEX per-task egress allowlist proxy (HTTP/CONNECT :3128 + SOCKS5 :1080,
 # CONTRACT.md §5).
 FROM gobase AS egress-build
-COPY sandbox/ ./sandbox/
+COPY internal/sandbox/ ./internal/sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-egress-proxy/ ./cmd/artex-egress-proxy/
 ARG TARGETOS=linux
