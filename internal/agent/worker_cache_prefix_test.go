@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/llmrec"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/llm/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 )

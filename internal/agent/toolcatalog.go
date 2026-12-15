@@ -131,7 +131,7 @@ func BuiltinToolSeeds() []ToolSeed {
 // and wraps the rest so the model sees the DB-overridden description/schema and
 // default inputs get injected. Tools with no matching DB row (MCP/skill/host tools
 // like traffic) pass through untouched. nil = tools unchanged. Wired in
-// internal/httpapi/assembly.go.
+// internal/interfaces/httpapi/assembly.go.
 type ToolResolveFunc func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool
 
 // Guarded like toolAugment: wiring can run while tasks assemble tools.

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 	"github.com/Autumn-27/artex/internal/traffic/rewrite"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )

@@ -4,7 +4,7 @@ import "sync/atomic"
 
 // File tool identity. The confined file tools (filetools.go) and the ingest tools
 // open the paths the agent names inside the server process, which is root in the
-// Docker image. With the executor privilege drop active (internal/isolation/execpriv.go) the
+// Docker image. With the executor privilege drop active (internal/runtime/isolation/execpriv.go) the
 // server sets the executor identity here, and each of those calls then reaches the
 // file system as that uid and gid, with that gid as its only group: the kernel
 // checks every open, create and directory read against the executor's rights, the

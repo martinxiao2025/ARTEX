@@ -3,7 +3,7 @@
 
 The output is committed so the agent binary does not need network access at
 runtime. Re-run this script to refresh the pack; it records the source URL,
-license, retrieval date and source digest in internal/knowledge/data/sources.json.
+license, retrieval date and source digest in internal/agent/knowledge/data/sources.json.
 
 Usage:
     python3 scripts/knowledge/build.py

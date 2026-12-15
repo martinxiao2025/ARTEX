@@ -17,7 +17,7 @@ docker compose logs artex | grep "Setup token"
 `No such image: artex-egress-proxy:local` 失败，#900）。
 
 打开 `http://localhost:8787`。首次访问 `/setup` 会要求输入启动时打印的一次性 setup
-token（`internal/httpapi/auth.go` 中的 `[auth] no admin password is set. Setup token for the /setup
+token（`internal/interfaces/httpapi/auth.go` 中的 `[auth] no admin password is set. Setup token for the /setup
 page: ...`）。
 
 从源码运行（不内嵌界面）。后端需要 PostgreSQL（`ARTEX_PG_DSN`、`ARTEX_PG_*` 分量变量或 `config.json`），
@@ -50,7 +50,7 @@ cd web && npm run dev                    # 界面在 :5173，/api 代理到后�
 | 登录限速的可信代理 | `ARTEX_TRUSTED_PROXIES`（逗号分隔的 IP/CIDR；为空则不信任任何代理） | `httpapi.ParseTrustedProxies` |
 | 目标 User-Agent | `ARTEX_TARGET_USER_AGENT`（由非 `off` 的噪声档位应用） | `egress.ProfileByName` |
 | 预算 | `ARTEX_TASK_BUDGET_TOKENS` / `_TURNS`、`ARTEX_INTENT_BUDGET_TOKENS` / `_TURNS` | `internal/agent/budget.go` |
-| 实时模型评审测试 | `ARTEX_REVIEW_LIVE_CONFIG`（仅用于主动开启的集成测试） | `internal/httpapi/intercept_live_test.go` |
+| 实时模型评审测试 | `ARTEX_REVIEW_LIVE_CONFIG`（仅用于主动开启的集成测试） | `internal/interfaces/httpapi/intercept_live_test.go` |
 | 有状态目标保护 | 默认开启；`ARTEX_STATEFUL_GUARD=off\|false\|0\|no` 关闭。按（任务, 主机）粒度执行两条不变量：对某主机完成至少一次只读 GET/HEAD 之前，拒绝变更型 HTTP 调用；同一时间只有一个意图持有该主机的变更租约，只读调用仍可并行 | `intercept.StatefulGuardEnabled` |
 | 变更租约 TTL | `ARTEX_STATEFUL_LEASE_TTL_S`（整数秒；默认 900，有效范围 1–86400，其他值回落到 900）：持有者最后一次心跳之后多久，租约视为过期并可被其他意图接管 | `intercept.StatefulLeaseTTL` |
 | LLM 流式输出 | 默认流式；`ARTEX_LLM_STREAM=false\|0\|off\|no` 改为非流式。只作用于来自环境变量的 LLM 配置，数据库中保存的配置优先 | `agent.FromEnv` |
@@ -79,15 +79,15 @@ cd web && npm run dev                    # 界面在 :5173，/api 代理到后�
 | `ARTEX_RUNNER_BACKEND` | runner | `docker`（默认）或 `kubernetes` | `cmd/artex-runner/main.go` |
 | `ARTEX_RUNNER_ADDR` | runner | 监听地址；默认 `:8789` | `cmd/artex-runner/main.go` |
 | `ARTEX_WORKER_IMAGE`、`ARTEX_EGRESS_PROXY_IMAGE` | runner | 每个任务的 worker 镜像与出口代理镜像；默认 `artex-worker:local`、`artex-egress-proxy:local` | `cmd/artex-runner/main.go` |
-| `ARTEX_TASK_NET_PREFIX`、`ARTEX_EGRESS_NET` | runner | 每个任务独享网络的名称前缀（默认 `artex-task-`，网络名是前缀加任务 ID）；所有任务的出口代理所在的网络（默认 `egress-net`） | `internal/sandbox/docker.go` |
+| `ARTEX_TASK_NET_PREFIX`、`ARTEX_EGRESS_NET` | runner | 每个任务独享网络的名称前缀（默认 `artex-task-`，网络名是前缀加任务 ID）；所有任务的出口代理所在的网络（默认 `egress-net`） | `internal/runtime/sandbox/docker.go` |
 | `ARTEX_WORKSPACE_ROOT`、`ARTEX_AUDIT_ROOT`、`ARTEX_KEYS_ROOT` | runner | 容器内的任务工作区、出口审计日志与密钥目录；默认 `/app/data/tasks`、`/app/data/egress-audit`、`/app/keys`。`ARTEX_HOST_WORKSPACE_ROOT`、`ARTEX_HOST_AUDIT_ROOT`、`ARTEX_HOST_KEYS_ROOT` 是它们在宿主机上的路径，runner 解析额外挂载的来源时需要 | `cmd/artex-runner/main.go` |
 
 上两张表没有列的变量，按用途到各自的源头查：
 
 - 构建参数（目标平台、输出路径、压缩方式等）列在 [`build.sh`](../build.sh) 的文件头注释里。
 - runner 启动 worker 与出口代理时注入的内部变量（`ARTEX_TASK_ID`、`ARTEX_SCOPE_DOMAINS`、`ARTEX_CAPTURE_TOKEN` 等）
-  定义在 [`internal/sandbox/types.go`](../internal/sandbox/types.go) 的常量块里，不需要人工设置。
-- Kubernetes 后端的 `ARTEX_KUBE_*` 在 [`internal/sandbox/kube.go`](../internal/sandbox/kube.go) 的 `KubeConfigFromEnv` 注释里逐项说明；
+  定义在 [`internal/runtime/sandbox/types.go`](../internal/runtime/sandbox/types.go) 的常量块里，不需要人工设置。
+- Kubernetes 后端的 `ARTEX_KUBE_*` 在 [`internal/runtime/sandbox/kube.go`](../internal/runtime/sandbox/kube.go) 的 `KubeConfigFromEnv` 注释里逐项说明；
   Helm 部署的可调项在 [`deploy/helm/artex/values.yaml`](../deploy/helm/artex/values.yaml)。
 - 出口代理自身的监听端口与审计日志路径（`ARTEX_PROXY_PORT`、`ARTEX_SOCKS_PORT`、`ARTEX_EGRESS_LOG_PATH`、
   `ARTEX_DENY_RULES`）由 runner 传给 `artex-egress-proxy`，见 [`cmd/artex-egress-proxy/main.go`](../cmd/artex-egress-proxy/main.go)。
@@ -109,7 +109,7 @@ gunzip -c backups/artex-db-<ts>.sql.gz | docker compose exec -T postgres \
 同时备份密钥目录：没有它，JWT 无法验证，封装的密钥也无法解密。请把它放在数据库备份之外，
 但施加同样的访问控制。
 
-Schema 迁移是只进不退的（`internal/db/migrations`，规则见 `internal/db/db.go`）：没有向下迁移。较旧的二进制在遇到它不包含的
+Schema 迁移是只进不退的（`internal/data/db/migrations`，规则见 `internal/data/db/db.go`）：没有向下迁移。较旧的二进制在遇到它不包含的
 迁移时拒绝启动。要回滚升级，请在升级前做一次导出，然后把该导出恢复到空数据库并启动上一个版本。
 
 用 v0.7.0 演练恢复时，如果恢复的任务与集成必须保持空闲，请让 ARTEX 服务端保持停止。

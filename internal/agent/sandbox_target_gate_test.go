@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/intercept"
-	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 )
 
 // The tests below cover the review points raised on the hostname-pin fix
@@ -154,7 +154,7 @@ func TestSandboxedWebFetchHonorsLiteralIPGrant(t *testing.T) {
 
 // TestSandboxIdentityThroughDirectHopDialer proves the sandbox identity
 // composes correctly with PinnedDialerDirect, the dialer a custom HTTP
-// tool's own proxy hop uses (internal/httpapi/customtool.go), which wraps the context
+// tool's own proxy hop uses (internal/interfaces/httpapi/customtool.go), which wraps the context
 // with WithDirectHop before handing it to PinnedDialer. Nesting that wrapper
 // over a context that already carries a sandbox identity must not disturb
 // the identity: the hostname pin below must still be found.

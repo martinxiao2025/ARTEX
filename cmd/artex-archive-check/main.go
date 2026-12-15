@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/archivestore"
+	"github.com/Autumn-27/artex/internal/data/archivestore"
 )
 
 func main() {

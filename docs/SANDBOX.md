@@ -4,10 +4,10 @@
 与可按任务丢弃的 **worker** 容器（`artex-worker:local`）分开。
 
 > 代码注释里的 `CONTRACT.md §N` 指什么：那是约定这套沙箱接口的原始契约文档，不在本仓库中，
-> 本文件是它的现行描述。各节的内容可以从引用处确定：§1 范围与出口策略（`internal/sandbox/policy.go`），
-> §2 runner 服务（`Dockerfile`），§3 runner HTTP API 与请求校验（`internal/sandbox/runner.go`、`internal/sandbox/validate.go`），
-> §4 worker 镜像（`Dockerfile`、`internal/sandbox/docker.go`），§5 出口代理与审计日志（`internal/sandbox/policy.go`），
-> §6 面板侧的后端选择（`internal/httpapi/sandbox.go`、`internal/agent/sandbox.go`）。
+> 本文件是它的现行描述。各节的内容可以从引用处确定：§1 范围与出口策略（`internal/runtime/sandbox/policy.go`），
+> §2 runner 服务（`Dockerfile`），§3 runner HTTP API 与请求校验（`internal/runtime/sandbox/runner.go`、`internal/runtime/sandbox/validate.go`），
+> §4 worker 镜像（`Dockerfile`、`internal/runtime/sandbox/docker.go`），§5 出口代理与审计日志（`internal/runtime/sandbox/policy.go`），
+> §6 面板侧的后端选择（`internal/interfaces/httpapi/sandbox.go`、`internal/agent/sandbox.go`）。
 
 ## 组件
 
@@ -139,11 +139,11 @@ Bash 与受限文件工具共享该工作区。首个复测回合通过与普通
 清理使用被捕获的容器 ID，因此延迟的完成不会移除替换后的 worker 或其他任务的 worker。移除失败会返回错误，并保留该 worker 以便重试。
 删除任务会先移除其 worker，再移除代理与网络，包括 worker 中没有应用进程残留的情况。
 
-请用 `go test -race ./internal/sandbox` 运行单元测试与模拟 Engine 测试。在构建了沙箱镜像的专用 Docker 宿主机上，
+请用 `go test -race ./internal/runtime/sandbox` 运行单元测试与模拟 Engine 测试。在构建了沙箱镜像的专用 Docker 宿主机上，
 用以下命令启用分离子进程清理测试：
 
 ```bash
-ARTEX_SANDBOX_DOCKER_TEST=1 go test ./internal/sandbox -run TestDockerTimeoutRemovesDetachedChild -v
+ARTEX_SANDBOX_DOCKER_TEST=1 go test ./internal/runtime/sandbox -run TestDockerTimeoutRemovesDetachedChild -v
 ```
 
 - **防篡改的出网审计日志**：`artex-egress-<id>` 把 JSONL 连接日志写入仅代理可访问的绑定挂载（`/app/data/egress-audit/<id>/egress.jsonl`，

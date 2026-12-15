@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/egress"
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/security/egress"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 )
 
 // Opt-in environment flags for the SOCKS5 inbound listener (P4.1a).

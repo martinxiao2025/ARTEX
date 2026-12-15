@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/knowledge"
+	"github.com/Autumn-27/artex/internal/agent/knowledge"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
 )
 
 // registerRecordingProxy registers proxyURL as the recording proxy for one

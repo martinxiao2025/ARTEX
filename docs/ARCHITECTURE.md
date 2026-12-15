@@ -5,17 +5,17 @@ README 的[架构](https://github.com/martinxiao2025/ARTEX#architecture)一节�
 
 ## 1. 两张图
 
-ARTEX 维护两张互相关联的图，都存放在 PostgreSQL 中（`internal/db/schema.sql`）：
+ARTEX 维护两张互相关联的图，都存放在 PostgreSQL 中（`internal/data/db/schema.sql`）：
 
 | 图 | 回答的问题 | 主要表 | 代码 |
 | --- | --- | --- | --- |
-| **资产图** | *存在什么？* | `companies`、`company_scope`、`assets`、`task_scope` | `internal/db/assets.go`、`internal/db/companies.go`、`internal/db/company_scope.go`、`internal/db/task_assets.go` |
-| **探索图** | *尝试过什么、结果如何、为什么？* | `explorations`、`exploration_nodes`、`activity`、`intent_*`、`coverage_*` | `internal/db/exploration.go`、`internal/db/coverage_ledger.go`、`internal/db/finding_assets.go` |
+| **资产图** | *存在什么？* | `companies`、`company_scope`、`assets`、`task_scope` | `internal/data/db/assets.go`、`internal/data/db/companies.go`、`internal/data/db/company_scope.go`、`internal/data/db/task_assets.go` |
+| **探索图** | *尝试过什么、结果如何、为什么？* | `explorations`、`exploration_nodes`、`activity`、`intent_*`、`coverage_*` | `internal/data/db/exploration.go`、`internal/data/db/coverage_ledger.go`、`internal/data/db/finding_assets.go` |
 
-锚点把一个发现与证明它的资产绑定起来（`internal/db/finding_assets.go`）。流量快照单独归档，并由发现引用
-（`internal/db/finding_traffic.go`、`internal/db/finding_traffic_archive.go`、`internal/traffic/archive.go`）。
+锚点把一个发现与证明它的资产绑定起来（`internal/data/db/finding_assets.go`）。流量快照单独归档，并由发现引用
+（`internal/data/db/finding_traffic.go`、`internal/data/db/finding_traffic_archive.go`、`internal/traffic/archive.go`）。
 
-`db.Open` 在每次启动时执行幂等的 `schema.sql`，然后应用 `internal/db/migrations/*.sql` 中待执行的编号迁移，
+`db.Open` 在每次启动时执行幂等的 `schema.sql`，然后应用 `internal/data/db/migrations/*.sql` 中待执行的编号迁移，
 把名称 + SHA-256 记录到 `schema_migrations`。已发布的迁移绝不修改；请用新的迁移向前修复。
 
 ## 2. 包地图
@@ -33,7 +33,7 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 | `config` | 解析配置文件 + 环境变量 | `Path`、`Load`、`PostgresDSN`、`SkillDir`、`KeyDir`、`Redact`。环境变量优先于文件 |
 | `db` | 全部持久化 | `DB`、与 `Manager` 无关的存储；`secrets.go` 中的 AES-256-GCM 密钥列 |
 | `agent` | LLM 角色与工具 | `goals`、`planner`、`worker`、`mainagent`、`retester`；`tools.go` 中的 `ToolSet`；`toolcatalog.go` 中的工具目录 |
-| `knowledge` | 安全知识库 | 内嵌 ATT&CK、WSTG 与 CWE 分类（`internal/knowledge/data`，由 `scripts/knowledge/build.py` 从官方来源生成），供规划器与 worker 工具使用 |
+| `knowledge` | 安全知识库 | 内嵌 ATT&CK、WSTG 与 CWE 分类（`internal/agent/knowledge/data`，由 `scripts/knowledge/build.py` 从官方来源生成），供规划器与 worker 工具使用 |
 | `ghidra` | Ghidra 客户端 | `ghidra-headless-rest` 边车的精简客户端（`docs/ghidra.md`）；未设置 `ARTEX_GHIDRA_URL` 时相关工具报告"未配置" |
 | `traffic` | 录制代理 | 基于 `go-mitmproxy` 的 MITM 代理、重放、改写规则（`traffic/rewrite`）、篡改钩子、正文归档 |
 | `evidence` | 证据存储 | 发现所使用的持久化请求/响应快照 |
@@ -51,7 +51,7 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 | `chatbridge` | 聊天应用桥（入站） | 操作者从聊天应用（先是 Telegram）与 ARTEX 对话：`Router` 持有聊天与用户白名单、命令解析，`Transport` 与具体应用无关；出站推送发现仍在 `notify` |
 | `report` | 交付物 | 发现的 Markdown、CSV 与 JSON 渲染 |
 | `sidequestion` | 操作者问答 | 运行中途询问真人，并挂起意图直到得到回答 |
-| `webui` | 内嵌的前端 | `-tags embedui` 时由 `embed.go` 内嵌 `internal/webui/dist` 并提供 `Handler()`，不带标签时是 `stub.go` |
+| `webui` | 内嵌的前端 | `-tags embedui` 时由 `embed.go` 内嵌 `internal/interfaces/webui/dist` 并提供 `Handler()`，不带标签时是 `stub.go` |
 | `skills/` | 技能定义 | 每个子目录一个 `SKILL.md`，从 `SkillDir()` 加载 |
 
 测试辅助包只被测试 import：`testrepo`（定位仓库根目录）、`testfs`（符号链接等文件操作）、
@@ -73,8 +73,8 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 ## 3. 端到端流程：目标 → 带证据的发现
 
 1. **创建任务。** `httpapi.createTask` → `Manager.CreateTaskWithOptions` 写入
-   任务、其范围与种子目标，并创建探索图（`internal/db/tasks.go`）。
-2. **启动循环。** `Engine.Run`（`internal/httpapi/engine.go`）在任务级上下文下启动一个规划器循环和 N 个 worker
+   任务、其范围与种子目标，并创建探索图（`internal/data/db/tasks.go`）。
+2. **启动循环。** `Engine.Run`（`internal/interfaces/httpapi/engine.go`）在任务级上下文下启动一个规划器循环和 N 个 worker
    goroutine。循环的存在不需要配置 LLM；在配置之前它们只是空转。
 3. **目标拆解。** `goals` 角色通过
    `set_goals` / `set_constraints` 写入目标与操作约束（`internal/agent/toolcatalog.go`、`internal/agent/tools.go`）。
@@ -90,8 +90,8 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
    这一点按每次检查决定，绝不存储在固定项上：平台自己发起的连接（`PinnedDialer`：目标指纹、资产富化、
    无代理的 http 工具）总是只连到它比对过的地址，无论设置了什么代理。
 7. **发现。** `addFinding`（`internal/agent/tools.go`）记录严重度、类别、置信度与资产引用；
-   `internal/db/findings.go` 负责去重并维护状态流转。证据与捕获的流量关联
-   （`internal/traffic/evidence.go`、`internal/db/finding_traffic.go`）。
+   `internal/data/db/findings.go` 负责去重并维护状态流转。证据与捕获的流量关联
+   （`internal/traffic/evidence.go`、`internal/data/db/finding_traffic.go`）。
 8. **完成。** `prove_goal` 标记目标达成；最后一个达成的目标使任务完成。
    `goal_met` 默认刻意不绑定，因为它会绕过逐目标的证明。
 
@@ -100,7 +100,7 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 录制的交换可能超出磁盘容量；绑定在发现上的证据不可以。`traffic_retention_days` 设置
 （System → Settings，`0` = 永久保留，为默认值）驱动每小时的服务端清理以及按需的
 `POST /api/traffic/retention/run`（“Prune now”）。清理调用
-`traffic.DeleteOlderThan(cutoff)`（`internal/httpapi/traffic_retention.go`），复用人工删除时的
+`traffic.DeleteOlderThan(cutoff)`（`internal/interfaces/httpapi/traffic_retention.go`），复用人工删除时的
 分阶段主机树删除、blob 回收与增量索引回收。证据快照存放在证据存储中，不受影响，
 因此原始捕获消失后发现依然保留其凭证。
 
@@ -121,8 +121,8 @@ Go 包名没有随目录改变，只有原来的 `server` 改名为 `httpapi`。
 | 工具输出 → 模型 | Norma 的不可信输出边界：工具结果被 nonce 标记包裹。默认开启；`ARTEX_UNTRUSTED_BOUNDARY=0` 关闭。见 `internal/agent/untrusted_boundary.go` |
 | 命令 → 宿主机 | 允许规则只匹配具有精确前缀的单条 Bash 简单命令：管道、重定向、包装程序（`env`、`sudo`、`xargs`、`find -exec`、shell `-c`）、替换或展开都不继承允许。拒绝与询问规则还会检查包装程序、命令列表和管道内的每一条简单命令。`ArgvPrefixOf` 推导出人类可读的前缀 |
 | URL → 网络 | 目标闸门 + `PinnedDialer` + `RedirectCheck`：范围判定在拨号时基于新的 DNS 查询重新做出，自行拨号的客户端只连接它比对过的地址；经过代理的流量仅按名称检查 |
-| 密钥 → 磁盘/日志 | `internal/db/secrets.go` 用 AES-256-GCM 封装 API key、代理凭据、MCP 环境变量、任务凭据和捕获的鉴权头，每个值独立 nonce，AAD 为 `table.column`。JWT 密钥位于 `KeyDir()`，绝不在可浏览的数据目录中。启动快照只记录 `config.Redact(dsn)` |
-| 审批 → 审计 | 每个决策都记录审批者、来源与决策。在面板中或通过 API 做出的决策，审批者是请求主体的用户名（`internal/httpapi/principal.go` 中的 `requestPrincipal`）。聊天桥在其中记录聊天应用与用户 id。Turbo 决策把 `turbo` 记为决策者，不记审批者；历史可通过 `/api/intercept/history` 与 `/api/intercept/history/{id}` 查询（审计详情用 `/execution`）。`/api/tasks/{id}/intercept-rules` 管理的是规则，不是历史 |
+| 密钥 → 磁盘/日志 | `internal/data/db/secrets.go` 用 AES-256-GCM 封装 API key、代理凭据、MCP 环境变量、任务凭据和捕获的鉴权头，每个值独立 nonce，AAD 为 `table.column`。JWT 密钥位于 `KeyDir()`，绝不在可浏览的数据目录中。启动快照只记录 `config.Redact(dsn)` |
+| 审批 → 审计 | 每个决策都记录审批者、来源与决策。在面板中或通过 API 做出的决策，审批者是请求主体的用户名（`internal/interfaces/httpapi/principal.go` 中的 `requestPrincipal`）。聊天桥在其中记录聊天应用与用户 id。Turbo 决策把 `turbo` 记为决策者，不记审批者；历史可通过 `/api/intercept/history` 与 `/api/intercept/history/{id}` 查询（审计详情用 `/execution`）。`/api/tasks/{id}/intercept-rules` 管理的是规则，不是历史 |
 
 ## 6. 关键决策
 

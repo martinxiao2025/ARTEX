@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 	"golang.org/x/net/http/httpguts"
 )
 

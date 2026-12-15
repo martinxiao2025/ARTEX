@@ -25,7 +25,7 @@
 
 需要 `go.mod` 指定的 Go 版本、Node 22（`web/` 的依赖与 `Dockerfile` 以它为准）、Python 3，以及 bash——
 Windows 上用 Git Bash 运行仓库里的脚本。后端需要 PostgreSQL；在非 Linux-root 的主机上还需要显式的
-`ARTEX_ALLOW_UNISOLATED=1`（智能体进程隔离需要 Linux 与 root，见 `internal/isolation/isolation.go`）。三种运行方式：
+`ARTEX_ALLOW_UNISOLATED=1`（智能体进程隔离需要 Linux 与 root，见 `internal/runtime/isolation/isolation.go`）。三种运行方式：
 
 | 方式 | 命令 | 适用 |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ git ls-files -z | xargs -0 rm -f && git checkout -- .
 ```bash
 # 在 Linux 里对着 compose 的数据库跑整个套件，任何宿主机系统都可以；参数追加在服务名之后：
 docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test ./internal/httpapi -run TestName -v
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test ./internal/interfaces/httpapi -run TestName -v
 
 # 在宿主机上跑：开发栈的 postgres 同时监听 127.0.0.1:5432
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres

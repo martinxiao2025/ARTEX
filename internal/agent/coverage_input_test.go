@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 )
 
 // record_coverage opts out of the harness schema check and decodes its own

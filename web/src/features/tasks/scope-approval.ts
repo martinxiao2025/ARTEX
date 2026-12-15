@@ -128,7 +128,7 @@ function canonicalHost(addr: string): string | null {
 }
 
 // isIPv4Mapped reports whether an IPv6 address is in ::ffff:0:0/96. Go's
-// net.IP.To4() is true for these, so internal/db/task_scope.go's ipToHostCIDR appends
+// net.IP.To4() is true for these, so internal/data/db/task_scope.go's ipToHostCIDR appends
 // /32 to the IPv6 spelling and PostgreSQL rejects the result as a host-bits
 // CIDR. Keep the /128 spelling for these hosts.
 function isIPv4Mapped(addr: string): boolean {
@@ -299,7 +299,7 @@ function networkOverlaps(a: ScopeNetwork, b: ScopeNetwork): boolean {
   return a.family === b.family && (networkContains(a, b) || networkContains(b, a));
 }
 
-// Keep this list in sync with internal/sandbox/policy.go defaultDeniedPrefixes. Without
+// Keep this list in sync with internal/runtime/sandbox/policy.go defaultDeniedPrefixes. Without
 // ARTEX_KUBE_CLUSTER_CIDRS, the Kubernetes backend drops a scope network that
 // overlaps any of these prefixes, so such a grant cannot safely cover another row.
 const defaultDeniedPrefixes = [
@@ -326,13 +326,13 @@ const defaultDeniedPrefixes = [
   "2002::/16",
 ].map((value) => parseScopeNetwork(value) as ScopeNetwork);
 
-// Both sandbox backends refuse the NAT64 form (internal/sandbox/never.go nat64Prefix,
+// Both sandbox backends refuse the NAT64 form (internal/runtime/sandbox/never.go nat64Prefix,
 // policy.go ipInScopeCIDR) of any denied IPv4 address, and configured Never
 // ranges are not known here, so a grant overlapping the NAT64 well-known
 // prefix cannot safely cover another row.
 const coverageUnsafePrefixes = [...defaultDeniedPrefixes, parseScopeNetwork("64:ff9b::/96") as ScopeNetwork];
 
-// Mirrors internal/intercept/target_gate.go scopeGrantCover and sandbox egress CIDR
+// Mirrors internal/security/intercept/target_gate.go scopeGrantCover and sandbox egress CIDR
 // containment for ip/cidr grants. Company snapshots and domain coverage are
 // deliberately not considered; when enforcement differs, the row stays pending.
 function scopeGrantCovers(grants: ScopeNetwork[], pending: TaskScopeRow): boolean {
@@ -341,7 +341,7 @@ function scopeGrantCovers(grants: ScopeNetwork[], pending: TaskScopeRow): boolea
   return pendingNet !== null && grants.some((grant) => networkContains(grant, pendingNet));
 }
 
-// Egress is granted only by an approved, unexpanded row of THIS task (internal/db/task_scope_egress.go);
+// Egress is granted only by an approved, unexpanded row of THIS task (internal/data/db/task_scope_egress.go);
 // an approved row inherited from a source task grants nothing, so it must not mask a pending
 // own row. A key approved here still clears identical inherited rows from the list.
 export function pendingScopeApprovals(rows: TaskScopeRow[], taskId: string): ScopeApproval[] {

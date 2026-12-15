@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
 )
 
 var version = "dev"

@@ -11,7 +11,7 @@ import type { FindingQuery, InterceptApprovalFilter } from "@/lib/types";
 import { MOCK } from "@/mocks/enabled";
 import { mockHandle } from "@/mocks/handler";
 
-// Combined file data per attachment upload; matches maxChatUpload in internal/httpapi/chatupload.go.
+// Combined file data per attachment upload; matches maxChatUpload in internal/interfaces/httpapi/chatupload.go.
 export const MAX_CHAT_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 export { ApiError, ForbiddenError } from "@/lib/api-fetch";

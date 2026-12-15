@@ -68,8 +68,8 @@ trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' IN
 
 # The first source input newer than the stamp. The binary's inputs are every .go
 # file, the module files, and the assets //go:embed compiles into it
-# (internal/db/schema.sql, internal/db/migrations/*.sql,
-# internal/knowledge/data/*.json). web/ holds no Go
+# (internal/data/db/schema.sql, internal/data/db/migrations/*.sql,
+# internal/agent/knowledge/data/*.json). web/ holds no Go
 # file, and .git, data/, keys/, node_modules and the wordlist caches hold no
 # source at all: pruning them keeps the poll from walking tens of thousands of
 # entries (task data, node_modules) over the bind mount every two seconds.
@@ -79,8 +79,8 @@ first_change() {
            -o -path "$SRC/keys" -o -path "$SRC/wordlists/.cache" \
            -o -path "$SRC/wordlists/upstream" -o -name node_modules \) -prune \
         -o \( -name '*.go' -o -name go.mod -o -name go.sum \
-           -o -path "$SRC/internal/db/schema.sql" -o -path "$SRC/internal/db/migrations/*.sql" \
-           -o -path "$SRC/internal/knowledge/data/*.json" \) -newer "$stamp" -print -quit 2>/dev/null
+           -o -path "$SRC/internal/data/db/schema.sql" -o -path "$SRC/internal/data/db/migrations/*.sql" \
+           -o -path "$SRC/internal/agent/knowledge/data/*.json" \) -newer "$stamp" -print -quit 2>/dev/null
 }
 
 stamp=/app/.dev-stamp

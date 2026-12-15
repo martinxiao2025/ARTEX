@@ -120,7 +120,7 @@ ORDER BY input_tokens DESC;
 
 ## 阶段 A 基线报告与对阶段 B、C 的建议
 
-> **测量范围说明**：本次本地验证环境未执行任何真实生产的 LLM 运行。下列数字来自 `internal/db/llm_context_test.go` 中
+> **测量范围说明**：本次本地验证环境未执行任何真实生产的 LLM 运行。下列数字来自 `internal/data/db/llm_context_test.go` 中
 > 可复现的代表性夹具（`TestLLMContextRepresentativeFixtureReport`），参数取自 ARTEX 真实的 `plannerSystem`（约 12.5 KiB）、
 > `workerSystem`（约 11 KiB）、工具 schema 集合（14–16 个工具，约 9–10.5 KiB）、5 轮规划（每轮 2 个回合）、
 > 以及 2 个执行器意图（每个 10 个回合，含 3.5–8.5 KiB 的 Bash/工具输出），并结合对 `internal/agent/planner.go`、`internal/agent/worker.go`、

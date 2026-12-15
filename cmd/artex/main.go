@@ -23,14 +23,14 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/internal/agent"
-	"github.com/Autumn-27/artex/internal/config"
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/egress"
-	"github.com/Autumn-27/artex/internal/httpapi"
-	"github.com/Autumn-27/artex/internal/isolation"
-	"github.com/Autumn-27/artex/internal/sandbox"
-	"github.com/Autumn-27/artex/internal/sharedbrowser"
-	"github.com/Autumn-27/artex/internal/vedascatalog"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/integrations/vedascatalog"
+	"github.com/Autumn-27/artex/internal/interfaces/httpapi"
+	"github.com/Autumn-27/artex/internal/platform/config"
+	"github.com/Autumn-27/artex/internal/runtime/isolation"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
+	"github.com/Autumn-27/artex/internal/runtime/sharedbrowser"
+	"github.com/Autumn-27/artex/internal/security/egress"
 )
 
 // configSnapshot is the single startup log line describing the effective
@@ -250,7 +250,7 @@ func run() int {
 	})
 
 	// Agent processes run as the executor identity, never as the server's root (see
-	// internal/isolation/execpriv.go). An explicit option that cannot be applied stops the start.
+	// internal/runtime/isolation/execpriv.go). An explicit option that cannot be applied stops the start.
 	priv, err := isolation.ResolveExecPrivilege(*execUID, *execGID, flagWasSet("exec-uid") || flagWasSet("exec-gid"))
 	if err != nil {
 		slog.Error("[config] resolve exec privilege failed", "err", err)
@@ -270,7 +270,7 @@ func run() int {
 	// them 0755/0644, readable by the executor.
 	keyLockErr := errors.Join(isolation.LockDownKeyDir(keyDir), isolation.LockDownCAKey(*dataDir), isolation.LockDownPrivateDataDirs(*dataDir))
 	// Before the stores open and any agent runs: check that the isolation above holds
-	// (internal/isolation/isolation.go). Startup is fail-closed unless ARTEX_ALLOW_UNISOLATED=1
+	// (internal/runtime/isolation/isolation.go). Startup is fail-closed unless ARTEX_ALLOW_UNISOLATED=1
 	// (or -dev-insecure-no-isolation) is explicitly set.
 	selfTest := isolation.IsolationSelfTest(priv, isolation.IsolationTargets{
 		DataDir: *dataDir, KeyDir: keyDir, ConfigPath: cfgPath, SkillDir: skillDir, DSN: dsn,

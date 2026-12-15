@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/egress"
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/security/egress"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 )
 
 func makeSockaddrInBytes(family uint16, port uint16, ip [4]byte) []byte {

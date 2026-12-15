@@ -224,7 +224,7 @@ func (w *workRoot) writeFile(rel string, data []byte) error {
 	if fi, err := w.Stat(rel); err == nil && !fi.Mode().IsRegular() {
 		return errNotRegular
 	}
-	// 0664: the executor group shares the workspace tree (internal/isolation/execpriv.go).
+	// 0664: the executor group shares the workspace tree (internal/runtime/isolation/execpriv.go).
 	f, err := w.OpenFile(rel, os.O_WRONLY|os.O_CREATE, 0o664)
 	if err != nil {
 		return err
@@ -364,7 +364,7 @@ func runConfinedWrite(w *workRoot, input json.RawMessage, _ *actool.ToolContext)
 		existed = true
 	}
 	if dir := filepath.Dir(rel); dir != "." {
-		// 0775: the executor group shares the workspace tree (internal/isolation/execpriv.go).
+		// 0775: the executor group shares the workspace tree (internal/runtime/isolation/execpriv.go).
 		if err := w.MkdirAll(dir, 0o775); err != nil {
 			return actool.Errorf(fmt.Sprintf("Error creating directory: %v", err)), nil
 		}

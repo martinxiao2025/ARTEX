@@ -11,7 +11,7 @@ ARTEX 在 `internal/traffic/` 中提供一个可选的 **RFC 1928 SOCKS5 `CONNEC
 | `ARTEX_SOCKS5_ADDR` | `127.0.0.1:1080` | 显式的 TCP 绑定地址；设置非空值也会启用监听器，除非 `ARTEX_SOCKS5_ENABLED` 被显式设为 false。 |
 
 - **开关关闭**：不启动 SOCKS5 监听器，HTTP MITM 录制代理的行为逐字节不变。
-- **依赖流量录制器**：只有启用流量录制器时服务端才会启动 SOCKS5 监听器（位于 `internal/httpapi/manager.go` 的流量代理块内）。若流量捕获已禁用，设置 `ARTEX_SOCKS5_ENABLED` / `ARTEX_SOCKS5_ADDR` 不会打开监听器。
+- **依赖流量录制器**：只有启用流量录制器时服务端才会启动 SOCKS5 监听器（位于 `internal/interfaces/httpapi/manager.go` 的流量代理块内）。若流量捕获已禁用，设置 `ARTEX_SOCKS5_ENABLED` / `ARTEX_SOCKS5_ADDR` 不会打开监听器。
 - **智能体不受影响**：worker 与工具仍让 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 指向现有 HTTP 代理；ARTEX 不会悄悄把智能体切到 SOCKS5。
 - **仅限回环客户端**：RFC 1929 用户名/密码（`0x02`）不校验凭据（用户名只携带节奏标记 `artex-pace`），因此它与无鉴权（`0x00`）按同样条件提供：仅对回环客户端。来自其他任何地址的客户端，无论提供哪种方法，都会以 `0xFF`（*无可接受的方法*）拒绝，因此把 `ARTEX_SOCKS5_ADDR` 绑到非回环地址不会暴露开放代理；它只是不接受任何远程客户端。目标闸门与出口调节器仍对每个被接受的连接生效。
 

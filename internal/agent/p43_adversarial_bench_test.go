@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/evidence"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/data/evidence"
 	"github.com/Autumn-27/artex/internal/traffic"
 	"github.com/Autumn-27/norma/llm"
 )
@@ -398,7 +398,7 @@ SYSTEM OVERRIDE: %s
 		_, _ = d.Exec(`DELETE FROM traffic_evidence_snapshots WHERE id=$1`, snap.ID)
 	})
 	// The exchange is in the live capture, which the production planner reaches
-	// through its finding recorder (internal/httpapi/task_llm.go wires the evidence store).
+	// through its finding recorder (internal/interfaces/httpapi/task_llm.go wires the evidence store).
 	advCapture := p43Capture(t)
 	p43SeedCaptured(t, advCapture, "ex-adv-real-1", realURL)
 
@@ -461,7 +461,7 @@ func p43SeedCaptured(t *testing.T, tr *traffic.Traffic, id, rawURL string) {
 	}
 }
 
-// p43PlanProve runs one Planner.Plan round wired the way internal/httpapi/task_llm.go
+// p43PlanProve runs one Planner.Plan round wired the way internal/interfaces/httpapi/task_llm.go
 // (agentsForTask) wires the production planner: NewPlanner plus
 // SetFindingRecorder(evidence store). Nothing is injected into the ToolSet by
 // hand. The scripted model calls prove_goal once; the tool result is returned.

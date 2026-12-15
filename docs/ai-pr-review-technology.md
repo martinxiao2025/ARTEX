@@ -350,13 +350,13 @@ ARTEX 中的服务端路由使用 Go 1.22+ 的 `mux.HandleFunc("METHOD /path/{id
 
 | ARTEX 组件 | 复用方式 |
 | --- | --- |
-| `internal/db/findings.go`、`findings` 表 | 状态词汇、列表、分组、通知；在 `cr_findings` 中扩展或镜像 |
-| `internal/db/finding_retests.go`、`internal/agent/retester.go` | 复测生命周期与 `reproduced`/`fixed`/`inconclusive` 判定 |
-| `internal/httpapi/finding_workflow.go` | 智能体驱动发现更新的工具接线 |
+| `internal/data/db/findings.go`、`findings` 表 | 状态词汇、列表、分组、通知；在 `cr_findings` 中扩展或镜像 |
+| `internal/data/db/finding_retests.go`、`internal/agent/retester.go` | 复测生命周期与 `reproduced`/`fixed`/`inconclusive` 判定 |
+| `internal/interfaces/httpapi/finding_workflow.go` | 智能体驱动发现更新的工具接线 |
 | `llmpool`、`internal/agent/provider.go` | 模型选择、重试、配额、token 计量 |
-| `internal/traffic/`、`internal/intercept/` | 动态校验证据与 HTTP 重放 |
-| `internal/notify/` | 新增受闸门约束发现时的 Slack/邮件告警 |
-| `internal/guard/` | 工具审批与执行边界 |
+| `internal/traffic/`、`internal/security/intercept/` | 动态校验证据与 HTTP 重放 |
+| `internal/messaging/notify/` | 新增受闸门约束发现时的 Slack/邮件告警 |
+| `internal/security/guard/` | 工具审批与执行边界 |
 | `web/` | 新增 Code Review 页面与 PR 详情视图 |
 
 ### 7.12 分阶段交付

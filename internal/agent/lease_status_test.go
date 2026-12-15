@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 )
 
 func TestLeaseStatusAndWaitForLeaseTableDriven(t *testing.T) {

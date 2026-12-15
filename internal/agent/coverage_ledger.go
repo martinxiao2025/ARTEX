@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
-// recordCoverage writes one coverage-ledger entry (internal/db/coverage_ledger.go). It is a
+// recordCoverage writes one coverage-ledger entry (internal/data/db/coverage_ledger.go). It is a
 // coverage-only tool: dropped from the tool list when the task's coverage_enabled
 // is false, and its handler refuses to write in that case. Missing evidence or
 // reason is accepted and surfaced as a gap (warn, do not block). It opts out of

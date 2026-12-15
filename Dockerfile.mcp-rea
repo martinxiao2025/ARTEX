@@ -3,8 +3,8 @@
 FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-COPY internal/sandbox/ ./internal/sandbox/
-COPY internal/managementnet/ ./internal/managementnet/
+COPY internal/runtime/sandbox/ ./internal/runtime/sandbox/
+COPY internal/runtime/managementnet/ ./internal/runtime/managementnet/
 COPY cmd/artex-mcp-bridge/ ./cmd/artex-mcp-bridge/
 COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
 ARG TARGETOS=linux
@@ -28,7 +28,7 @@ FROM runtime AS rea
 USER root
 COPY --from=java /opt/java/openjdk /opt/java/openjdk
 WORKDIR /opt/rea
-COPY internal/sandbox/rea/package.json internal/sandbox/rea/package-lock.json ./
+COPY internal/runtime/sandbox/rea/package.json internal/runtime/sandbox/rea/package-lock.json ./
 # npm ci verifies the entire locked dependency graph; no lifecycle scripts run.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && curl -fL --retry 3 https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.7.1/jadx-headless-mcp-0.7.1-all.jar -o /opt/rea/jadx.jar \

@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 )
 
 // WorkerFullOverviewEnv restores the legacy full-graph worker launch overview

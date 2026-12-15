@@ -10,7 +10,7 @@ ARTEX 支持可选的、**仅限运维人员**使用的 HTTP 篡改钩子，用�
 - **仅限运维人员**：钩子是全局管理员配置，只通过 `/api/traffic/hooks*` 管理，**从不作为智能体工具暴露**。
 - **创建即禁用**：每个钩子创建时都是 `enabled: false`，必须通过开关或更新显式启用。
 - **静态加密存储**：`traffic_tamper_hooks` 与 `traffic_tamper_hook_versions`（迁移 `0011_traffic_tamper_hooks.sql`）上的
-  `source` 与 `matchers` 使用 `internal/db/secrets.go`（AES-256-GCM）静态加密，因为钩子可能包含硬编码的签名密钥或令牌。
+  `source` 与 `matchers` 使用 `internal/data/db/secrets.go`（AES-256-GCM）静态加密，因为钩子可能包含硬编码的签名密钥或令牌。
 
 ## 执行顺序、失败模式与限制
 

@@ -28,7 +28,7 @@ chmod +x "$tmp/bin/go"
 run_case() (
   label="$1" goos="$2" custom_name="$3"
   fixture="$tmp/$label"
-  mkdir -p "$fixture"/{skills,wordlists,internal/webui/dist}
+  mkdir -p "$fixture"/{skills,wordlists,internal/interfaces/webui/dist}
   cp "$repo/build.sh" "$repo/start.sh" "$repo/start.bat" "$repo/config.example.json" "$fixture/"
   printf 'fixture\n' > "$fixture/skills/fixture.txt"
   printf 'fixture\n' > "$fixture/wordlists/fixture.txt"

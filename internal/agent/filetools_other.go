@@ -5,5 +5,5 @@ package agent
 import "io/fs"
 
 // extraHardLinks: the link count is not available here; the executor identity that
-// could plant a link only exists on unix (internal/isolation/execpriv_unix.go).
+// could plant a link only exists on unix (internal/runtime/isolation/execpriv_unix.go).
 func extraHardLinks(fs.FileInfo) bool { return false }

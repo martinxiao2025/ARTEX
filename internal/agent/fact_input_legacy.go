@@ -2,7 +2,7 @@ package agent
 
 // Texts of earlier record_fact defaults (the contract with fact fields at the
 // top level beside facts[], and the facts-only texts of v0.7.0 and v0.7.1),
-// kept verbatim so the server's one-time refresh (internal/httpapi/fact_input_schema.go)
+// kept verbatim so the server's one-time refresh (internal/interfaces/httpapi/fact_input_schema.go)
 // can tell a stored default from an operator edit. Nothing here is published
 // to a model.
 

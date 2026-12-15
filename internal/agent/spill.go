@@ -21,7 +21,7 @@ import (
 // spillDirMaker creates a spill directory below the data directory, and
 // spillFileSharer lets the executor read the spill files in one (Norma writes them
 // 0600). The server sets both when agent processes run as the executor
-// (internal/isolation/execpriv_unix.go); nil keeps the spill in <run dir>/cmd-output.
+// (internal/runtime/isolation/execpriv_unix.go); nil keeps the spill in <run dir>/cmd-output.
 var (
 	spillDirMaker   func(base, dir string) error
 	spillFileSharer func(dir string) error

@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/sandbox"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
 )
 
 // TestSandboxEgressPolicyAppliesDenyRules is the panel-side half of #802:

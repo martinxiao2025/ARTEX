@@ -4,8 +4,8 @@
 这些测试使用本地夹具，不需要任何在线服务或账号。
 
 ```sh
-go test -count=20 -shuffle=101 -cpu=1,4 -timeout=90s ./internal/chatbridge ./internal/mcphttp ./internal/llmpool
-go test -race -count=3 -shuffle=101 ./internal/chatbridge ./internal/mcphttp ./internal/llmpool
+go test -count=20 -shuffle=101 -cpu=1,4 -timeout=90s ./internal/messaging/chatbridge ./internal/integrations/mcphttp ./internal/llm/llmpool
+go test -race -count=3 -shuffle=101 ./internal/messaging/chatbridge ./internal/integrations/mcphttp ./internal/llm/llmpool
 ```
 
 在 PowerShell 中请给 `'-cpu=1,4'` 加引号。竞态检测器需要支持 cgo 和 C 编译器的平台。

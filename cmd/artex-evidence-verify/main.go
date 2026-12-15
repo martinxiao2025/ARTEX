@@ -20,7 +20,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Autumn-27/artex/internal/evidence/exportverify"
+	"github.com/Autumn-27/artex/internal/data/evidence/exportverify"
 )
 
 func main() {

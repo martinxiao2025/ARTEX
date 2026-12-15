@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/config"
+	"github.com/Autumn-27/artex/internal/platform/config"
 )
 
 const (

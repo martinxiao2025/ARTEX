@@ -23,21 +23,21 @@ ARTEX 是自托管的多智能体攻击性安全平台：Go 单体后端（模�
 | 目录 | 作用 |
 | --- | --- |
 | `cmd/` | 可执行入口。`artex` 是面板（只做装配）；`artex-runner`、`artex-exec-wrap`、`artex-nmap`、`artex-mcp-bridge` 运行在沙箱一侧；`artex-egress-proxy` 是每个任务的出口代理；`artex-mcp-server`、`artex-evidence-verify`、`artex-archive-check` 是独立工具 |
-| `internal/httpapi/` | HTTP 层：`Server`、约 300 条路由（按资源分在 `routes_<资源>.go`）、JWT 鉴权、SSE、各资源的 handler；编排（`Manager`、`Engine`）与智能体宿主工具也还在这个包里。权限常量在 `internal/httpapi/perm` |
+| `internal/interfaces/httpapi/` | HTTP 层：`Server`、约 300 条路由（按资源分在 `routes_<资源>.go`）、JWT 鉴权、SSE、各资源的 handler；编排（`Manager`、`Engine`）与智能体宿主工具也还在这个包里。权限常量在 `internal/interfaces/httpapi/perm` |
 | `internal/agent/` | LLM 角色与工具：goals、planner、worker、mainagent、retester；`ToolSet` 在 `tools.go`，工具目录在 `toolcatalog.go` |
-| `internal/db/` | 全部 PostgreSQL 持久化：`schema.sql`、`migrations/`、各存储 |
-| `internal/intercept/`、`internal/guard/` | 审批闸门（判定器、目标闸门、地址固定、有状态目标保护）与它到 Norma 钩子的接线 |
-| `internal/egress/`、`internal/traffic/`、`internal/evidence/` | 目标噪声调节器；录制代理（MITM、重放、改写规则、篡改钩子）；发现引用的请求/响应快照 |
-| `internal/isolation/` | 进程与文件安全：execpriv、killswitch、envseal、路径限制、任务运行目录、启动自检 |
-| `internal/sharedbrowser/`、`internal/dnslog/` | 常驻服务：共享浏览器、Interactsh 兼容平台上的 DNS/HTTP 回调。它们的 HTTP handler 留在 `internal/httpapi/` |
-| `internal/enrich/` | 资产自动补全：DNS 解析与 Web 探测 |
-| `internal/sandbox/` | 按任务的执行沙箱：面板侧的 runner 客户端、Docker 与 Kubernetes 后端 |
-| `internal/llmpool/`、`internal/llmrec/`、`internal/llmpolicy/` | 供应商池、LLM 调用记录、端点策略 |
-| `internal/mcphttp/`、`internal/notify/`、`internal/chatbridge/`、`internal/sidequestion/`、`internal/report/` | MCP 客户端、出站通知、入站聊天桥、`/btw` 旁路提问、报告渲染 |
-| `internal/notification/` | 通知领域的契约（`Snapshot`、过滤器、渠道与事件类型及过滤匹配）：`db` 与 `notify` 共同依赖的叶子包 |
-| `internal/knowledge/`、`internal/ghidra/`、`internal/archivestore/` | 内嵌的 ATT&CK / WSTG / CWE 分类；Ghidra 边车客户端；S3 兼容的冷任务归档 |
-| `internal/config/`、`internal/webui/`、`internal/managementnet/`、`internal/vedascatalog/` | 配置文件与环境变量解析；内嵌的前端资源；其余内部包 |
-| `internal/testrepo/`、`internal/testfs/`、`internal/testnet/`、`internal/isolation/isolationtest/`、`internal/dnslog/dnslogtest/` | 测试辅助，只被测试 import |
+| `internal/data/db/` | 全部 PostgreSQL 持久化：`schema.sql`、`migrations/`、各存储 |
+| `internal/security/intercept/`、`internal/security/guard/` | 审批闸门（判定器、目标闸门、地址固定、有状态目标保护）与它到 Norma 钩子的接线 |
+| `internal/security/egress/`、`internal/traffic/`、`internal/data/evidence/` | 目标噪声调节器；录制代理（MITM、重放、改写规则、篡改钩子）；发现引用的请求/响应快照 |
+| `internal/runtime/isolation/` | 进程与文件安全：execpriv、killswitch、envseal、路径限制、任务运行目录、启动自检 |
+| `internal/runtime/sharedbrowser/`、`internal/runtime/dnslog/` | 常驻服务：共享浏览器、Interactsh 兼容平台上的 DNS/HTTP 回调。它们的 HTTP handler 留在 `internal/interfaces/httpapi/` |
+| `internal/data/enrich/` | 资产自动补全：DNS 解析与 Web 探测 |
+| `internal/runtime/sandbox/` | 按任务的执行沙箱：面板侧的 runner 客户端、Docker 与 Kubernetes 后端 |
+| `internal/llm/llmpool/`、`internal/llm/llmrec/`、`internal/llm/llmpolicy/` | 供应商池、LLM 调用记录、端点策略 |
+| `internal/integrations/mcphttp/`、`internal/messaging/notify/`、`internal/messaging/chatbridge/`、`internal/contract/sidequestion/`、`internal/data/report/` | MCP 客户端、出站通知、入站聊天桥、`/btw` 旁路提问、报告渲染 |
+| `internal/contract/notification/` | 通知领域的契约（`Snapshot`、过滤器、渠道与事件类型及过滤匹配）：`db` 与 `notify` 共同依赖的叶子包 |
+| `internal/agent/knowledge/`、`internal/integrations/ghidra/`、`internal/data/archivestore/` | 内嵌的 ATT&CK / WSTG / CWE 分类；Ghidra 边车客户端；S3 兼容的冷任务归档 |
+| `internal/platform/config/`、`internal/interfaces/webui/`、`internal/runtime/managementnet/`、`internal/integrations/vedascatalog/` | 配置文件与环境变量解析；内嵌的前端资源；其余内部包 |
+| `internal/testsupport/testrepo/`、`internal/testsupport/testfs/`、`internal/testsupport/testnet/`、`internal/runtime/isolation/isolationtest/`、`internal/runtime/dnslog/dnslogtest/` | 测试辅助，只被测试 import |
 | `internal/layering/` | 架构守卫测试，固定包之间的依赖方向 |
 | `web/` | Next.js 16 前端，静态导出后由 `-tags embedui` 内嵌 |
 | `skills/` | 运行时提示词，每个子目录一个 `SKILL.md` |
@@ -57,7 +57,7 @@ ARTEX 是自托管的多智能体攻击性安全平台：Go 单体后端（模�
 
 ```bash
 go build ./...                                   # 全部包，不内嵌界面
-go build -tags embedui -o artex ./cmd/artex      # 内嵌界面，需要先有 internal/webui/dist
+go build -tags embedui -o artex ./cmd/artex      # 内嵌界面，需要先有 internal/interfaces/webui/dist
 go vet ./...
 bash scripts/verify.sh                           # 提交前跑它：gofmt、go mod、build、vet、test、Web、shellcheck、python
 bash scripts/verify.sh --full --security         # 加 -race、Web 静态构建、govulncheck
@@ -75,9 +75,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build art
 
 ```bash
 go test ./...
-go test ./internal/httpapi -run TestName -v
+go test ./internal/interfaces/httpapi -run TestName -v
 docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test            # 全量，带 PostgreSQL
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test ./internal/httpapi -run TestName -v
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test ./internal/interfaces/httpapi -run TestName -v
 cd web && npm ci && npx tsc --noEmit && npx biome ci . && npm run test:i18n
 npm run build:static                             # 在 web/ 下；产物在 web/out
 ```
@@ -86,8 +86,8 @@ npm run build:static                             # 在 web/ 下；产物在 web/
 
 - **Go**：遵守 gofmt。平台相关代码按构建约束拆文件：Unix 专用放 `_unix.go`（`//go:build unix`），
   其他平台的桩放 `_other.go`（`//go:build !unix`），Linux 专用用 `//go:build linux`。
-- **路由**：在 `internal/httpapi/` 里用 `s.handle(mux, "METHOD /path", perm.X, handler)` 注册（定义在
-  `routes.go`），权限常量在 `internal/httpapi/perm`。每个资源的注册放在 `routes_<资源>.go`。直接用 `HandleFunc` 注册的路由没有权限记录，
+- **路由**：在 `internal/interfaces/httpapi/` 里用 `s.handle(mux, "METHOD /path", perm.X, handler)` 注册（定义在
+  `routes.go`），权限常量在 `internal/interfaces/httpapi/perm`。每个资源的注册放在 `routes_<资源>.go`。直接用 `HandleFunc` 注册的路由没有权限记录，
   会被 403 拒绝。
 - **智能体工具**：处理逻辑永远在代码里（`internal/agent/tools.go`）。`internal/agent/toolcatalog.go` 在启动时把 ARTEX
   自己的工具按角色播种到数据库的 tools 表（SDK 自带的 Read、Bash 等不进表），数据库只能覆盖描述、
@@ -106,16 +106,16 @@ npm run build:static                             # 在 web/ 下；产物在 web/
 - **配置**：环境变量优先于 `config.json`（`config` 包）。LLM 配置档、通知等运行时设置在数据库里，
   不在配置文件里。新增环境变量时同步补 [docs/OPS.md](docs/OPS.md) 第 2 节与 `.env.example`；
   compose 要透传的还要加进 `docker-compose.yml`。
-- **镜像**：`Dockerfile` 的每条 `FROM` 都固定为 `tag@sha256:…`，`internal/sandbox/dockerfile_pins_test.go` 会检查。
+- **镜像**：`Dockerfile` 的每条 `FROM` 都固定为 `tag@sha256:…`，`internal/runtime/sandbox/dockerfile_pins_test.go` 会检查。
 - 代码注释里的 `CONTRACT.md §N` 指什么，见 [docs/SANDBOX.md](docs/SANDBOX.md) 开头。
 
 ## 数据库与种子
 
-- `internal/db/schema.sql` 是幂等基线，每次启动都执行，保持与新安装一致。行为变更另写成编号迁移
-  `internal/db/migrations/NNNNN_name.sql`，由 `internal/db/db.go` 在事务里按序应用，并把名字与 SHA-256 记进 `schema_migrations`。
+- `internal/data/db/schema.sql` 是幂等基线，每次启动都执行，保持与新安装一致。行为变更另写成编号迁移
+  `internal/data/db/migrations/NNNNN_name.sql`，由 `internal/data/db/db.go` 在事务里按序应用，并把名字与 SHA-256 记进 `schema_migrations`。
   只前进：已发布的迁移绝不修改，没有向下迁移；较旧的二进制遇到不认识的迁移会拒绝启动。
-- 种子不在原地改。默认拦截规则按版本号播种（`internal/db/db.go` 里的 `intercept_default_rules_vN` 标记），
-  内置提示词由 `internal/httpapi/orchestration.go` 的 `reseed*Prompt` 追加新版本。要改已发布的种子内容，就新增一个
+- 种子不在原地改。默认拦截规则按版本号播种（`internal/data/db/db.go` 里的 `intercept_default_rules_vN` 标记），
+  内置提示词由 `internal/interfaces/httpapi/orchestration.go` 的 `reseed*Prompt` 追加新版本。要改已发布的种子内容，就新增一个
   版本步骤，让已有数据库也能升级，同时保留运维人员改过的文本。
 - 测试里的数据库：`db.SuffixTestDatabase("pkg")` 让每个包用自己的带后缀数据库；没有数据库可用时用
   `db.SkipPGUnavailable(t, err)` 或 `db.SkipNoPG(t)` 跳过。
@@ -126,10 +126,10 @@ npm run build:static                             # 在 web/ 下；产物在 web/
   用上面 compose 的 `go-test` 服务。
 - Windows 宿主机上有约二十二个测试会失败，它们断言只在 Linux 上成立的行为（POSIX 路径、权限位、符号链接），
   不是代码回归；另有少数对计时敏感的测试偶尔失败，重跑即可。需要符号链接的新用例用
-  `internal/httpapi/symlink_confinement_test.go` 的 `mustSymlink`，它在没有符号链接权限时跳过。
+  `internal/interfaces/httpapi/symlink_confinement_test.go` 的 `mustSymlink`，它在没有符号链接权限时跳过。
 - 传输层测试怀疑有顺序依赖时，按 [docs/go-test-isolation.md](docs/go-test-isolation.md) 重复运行。
 - 改了 `hardening/intercept-rules.sql`，`go test ./hardening` 必须通过。
-- 改了 `internal/sandbox/` 的约定、runner 或 worker 镜像，同步更新 [docs/SANDBOX.md](docs/SANDBOX.md)。
+- 改了 `internal/runtime/sandbox/` 的约定、runner 或 worker 镜像，同步更新 [docs/SANDBOX.md](docs/SANDBOX.md)。
 - 新增 import 之后跑 `go test ./internal/layering`：它读出两个目标平台的实际依赖图，检查包之间的依赖方向。
 
 ## 提交
@@ -147,7 +147,7 @@ npm run build:static                             # 在 web/ 下；产物在 web/
 
 - 不提交 `.env`、`data/`、`keys/`。不把密钥、token、私有 URL 或敏感任务数据写进文档、提交说明、
   测试夹具。
-- 不削弱隔离与闸门，除非任务本身就是改它并且说明理由：进程隔离（`internal/isolation/isolation.go`）、目标闸门与
+- 不削弱隔离与闸门，除非任务本身就是改它并且说明理由：进程隔离（`internal/runtime/isolation/isolation.go`）、目标闸门与
   审批闸门（`intercept`、`guard`）、不可信输出边界（`internal/agent/untrusted_boundary.go`）、按任务的沙箱
   （`sandbox`）。拿不准时 fail-closed，不要 fail-open。
 - 供应商支持保持通用：任何 OpenAI 或 Anthropic 兼容端点都通过模型配置档接入。不加厂商专用端点、

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/testrepo"
+	"github.com/Autumn-27/artex/internal/testsupport/testrepo"
 )
 
 const module = "github.com/Autumn-27/artex"
@@ -33,22 +33,22 @@ type pkg struct {
 
 // leaves import nothing else from the module.
 var leaves = []string{
-	"internal/archivestore",
-	"internal/config",
-	"internal/dnslog",
-	"internal/evidence/exportverify",
-	"internal/ghidra",
-	"internal/knowledge",
-	"internal/llmpolicy",
-	"internal/llmpool",
-	"internal/managementnet",
-	"internal/mcphttp",
-	"internal/notification",
-	"internal/sidequestion",
+	"internal/data/archivestore",
+	"internal/platform/config",
+	"internal/runtime/dnslog",
+	"internal/data/evidence/exportverify",
+	"internal/integrations/ghidra",
+	"internal/agent/knowledge",
+	"internal/llm/llmpolicy",
+	"internal/llm/llmpool",
+	"internal/runtime/managementnet",
+	"internal/integrations/mcphttp",
+	"internal/contract/notification",
+	"internal/contract/sidequestion",
 	"internal/traffic/hookvm",
 	"internal/traffic/rewrite",
-	"internal/vedascatalog",
-	"internal/webui",
+	"internal/integrations/vedascatalog",
+	"internal/interfaces/webui",
 }
 
 // allowed are the only module imports of the packages whose place in the
@@ -56,32 +56,32 @@ var leaves = []string{
 // contracts only, and the gates and the sandbox never look up into the
 // services that use them.
 var allowed = map[string][]string{
-	"internal/db":            {"internal/config", "internal/llmpolicy", "internal/notification", "internal/sidequestion"},
-	"internal/intercept":     {"internal/config", "internal/db", "internal/sandbox"},
-	"internal/guard":         {"internal/intercept"},
-	"internal/egress":        {"internal/intercept"},
-	"internal/sharedbrowser": {"internal/isolation"},
-	"internal/sandbox":       {"internal/managementnet"},
-	"internal/notify":        {"internal/managementnet", "internal/notification"},
-	// internal/isolation is a leaf on Windows. On Unix it also wires its
+	"internal/data/db":               {"internal/platform/config", "internal/llm/llmpolicy", "internal/contract/notification", "internal/contract/sidequestion"},
+	"internal/security/intercept":    {"internal/platform/config", "internal/data/db", "internal/runtime/sandbox"},
+	"internal/security/guard":        {"internal/security/intercept"},
+	"internal/security/egress":       {"internal/security/intercept"},
+	"internal/runtime/sharedbrowser": {"internal/runtime/isolation"},
+	"internal/runtime/sandbox":       {"internal/runtime/managementnet"},
+	"internal/messaging/notify":      {"internal/runtime/managementnet", "internal/contract/notification"},
+	// internal/runtime/isolation is a leaf on Windows. On Unix it also wires its
 	// privileged directory makers and the file tool identity into the agent,
 	// and reuses the file-confinement helpers that live in the traffic package.
 	// Inverting both is an open refactor: it changes privilege code that only
 	// its root tests on Linux can exercise.
-	"internal/isolation": {"internal/agent", "internal/traffic"},
+	"internal/runtime/isolation": {"internal/agent", "internal/traffic"},
 }
 
 // testSupport is imported by tests only, never by the non-test files of a package.
 var testSupport = []string{
-	"internal/dnslog/dnslogtest",
-	"internal/isolation/isolationtest",
-	"internal/testfs",
-	"internal/testnet",
-	"internal/testrepo",
+	"internal/runtime/dnslog/dnslogtest",
+	"internal/runtime/isolation/isolationtest",
+	"internal/testsupport/testfs",
+	"internal/testsupport/testnet",
+	"internal/testsupport/testrepo",
 }
 
 // httpLayer is the top of the graph: only the commands assemble it.
-const httpLayer = "internal/httpapi"
+const httpLayer = "internal/interfaces/httpapi"
 
 // graph returns every directory of the module holding a Go file, with the
 // module imports of the files that build for goos. Reading the files with

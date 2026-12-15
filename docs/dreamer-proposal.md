@@ -25,7 +25,7 @@
 ## 动机与现有行为
 
 规划器已经收到图概览与近期事实，可以翻页查看更早的事实，并拥有[延续查找](../internal/agent/planner_focus.go)与
-[图压缩](../internal/agent/compaction.go)。它还有一个[周期心跳](../internal/httpapi/engine.go)。需要调查的缺口是：
+[图压缩](../internal/agent/compaction.go)。它还有一个[周期心跳](../internal/interfaces/httpapi/engine.go)。需要调查的缺口是：
 有价值的观测是否仍埋在活动日志中，或较早事实之间的关系是否在规划轮次之间被忽略。本提案并不假定
 规划器完全缺乏全局视野。
 

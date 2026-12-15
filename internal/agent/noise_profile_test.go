@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/egress"
+	"github.com/Autumn-27/artex/internal/security/egress"
 )
 
 func TestRenderNoiseProfileOff(t *testing.T) {

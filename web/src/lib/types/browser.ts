@@ -1,6 +1,6 @@
 // Browser types of the ARTEX API.
 
-// ---- shared browser (Function → Browser; internal/sharedbrowser/sharedbrowser.go) ----
+// ---- shared browser (Function → Browser; internal/runtime/sharedbrowser/sharedbrowser.go) ----
 export interface SharedBrowserTab {
   id: string;
   url: string;

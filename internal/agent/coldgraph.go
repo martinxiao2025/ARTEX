@@ -20,7 +20,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 )
 
 // cgNode is the minimal node view the cold-graph algorithms need.

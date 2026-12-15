@@ -1,7 +1,7 @@
 package agent
 
 // cold-digest §4/§5/§7: the Compactor ties the pure algorithms (coldgraph.go)
-// to the store (internal/db/digest.go) and the LLM. It runs in two modes:
+// to the store (internal/data/db/digest.go) and the LLM. It runs in two modes:
 //
 //	maintain — cheap, synchronous, once per planner round: bump round_no,
 //	           recompute hot/cold, stamp/clear cold_since_round (§2.3). This is
@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/db"
+	"github.com/Autumn-27/artex/internal/data/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
 )

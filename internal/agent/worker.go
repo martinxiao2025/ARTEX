@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/db"
-	"github.com/Autumn-27/artex/internal/egress"
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/data/db"
+	"github.com/Autumn-27/artex/internal/security/egress"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
@@ -269,7 +269,7 @@ func proxyEnv(proxyAddr, caCert string) []string {
 }
 
 // ExecTaskEnv names the task in the environment of the Bash processes that an
-// agent run of the task starts. The local kill switch (internal/isolation/killswitch_unix.go)
+// agent run of the task starts. The local kill switch (internal/runtime/isolation/killswitch_unix.go)
 // reads it to tell one task's processes from another's, since every task runs
 // as the same executor uid. It is not a secret and not a boundary: a process can
 // change it, for its own children only.
@@ -377,7 +377,7 @@ const mainRunDirName = "main"
 
 // runDirMaker creates a run directory below the data directory with the ownership
 // the server wants. The server sets it when agent processes run as the executor
-// (internal/isolation/execpriv_unix.go); nil keeps a plain MkdirAll.
+// (internal/runtime/isolation/execpriv_unix.go); nil keeps a plain MkdirAll.
 var runDirMaker func(base, leaf string) error
 
 // SetRunDirMaker sets how run directories are created. Call it before any agent runs.

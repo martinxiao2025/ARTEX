@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/egress"
+	"github.com/Autumn-27/artex/internal/security/egress"
 )
 
 var (

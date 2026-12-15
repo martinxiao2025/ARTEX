@@ -15,7 +15,7 @@ ARTEX 为可选的 SOCKS5 入站监听器扩展了 **RFC 1928 `UDP ASSOCIATE`（
 - **开关关闭即无监听**：
   - 所有 SOCKS5 开关未设置/关闭时，不启动 SOCKS5 监听器，也不打开 UDP 中继套接字。
   - SOCKS5 TCP 已启用而 `ARTEX_SOCKS5_UDP_ENABLED` 关闭时，`UDP ASSOCIATE`（`0x03`）会以 RFC 1928 回复 `0x07`（*不支持该命令*）拒绝，且不打开 UDP 套接字。
-- **依赖流量录制器**：与 P4.1a、P4.1b 一样，只有启用流量录制器时服务端才会启动 SOCKS5 监听器（位于 `internal/httpapi/manager.go` 的流量代理块内）。
+- **依赖流量录制器**：与 P4.1a、P4.1b 一样，只有启用流量录制器时服务端才会启动 SOCKS5 监听器（位于 `internal/interfaces/httpapi/manager.go` 的流量代理块内）。
 - **仅限回环客户端**：如 [docs/traffic-socks5.md](traffic-socks5.md) 所述，请求 `UDP ASSOCIATE` 的控制连接只接受回环客户端，无论其提供哪种鉴权方式。
 
 ## 协议范围与生命周期

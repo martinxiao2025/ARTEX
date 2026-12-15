@@ -4,7 +4,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/Autumn-27/artex/internal/testnet"
+	"github.com/Autumn-27/artex/internal/testsupport/testnet"
 	"github.com/Autumn-27/artex/internal/traffic"
 )
 

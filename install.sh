@@ -381,7 +381,7 @@ JSON
   if command -v npm >/dev/null 2>&1; then
     info "building frontend static assets..."
     ( cd web && npm ci --ignore-scripts && npm run build:static )
-    rm -rf internal/webui/dist && mkdir -p internal/webui && cp -r web/out internal/webui/dist
+    rm -rf internal/interfaces/webui/dist && mkdir -p internal/interfaces/webui && cp -r web/out internal/interfaces/webui/dist
     info "compiling embedded single binary..."
     CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags "${LDFLAGS}" -o artex ./cmd/artex
   else

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/enrich"
-	"github.com/Autumn-27/artex/internal/intercept"
+	"github.com/Autumn-27/artex/internal/data/enrich"
+	"github.com/Autumn-27/artex/internal/security/intercept"
 
 	"github.com/miekg/dns"
 )

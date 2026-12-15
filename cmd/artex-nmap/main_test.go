@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/sandbox"
-	"github.com/Autumn-27/artex/internal/testrepo"
+	"github.com/Autumn-27/artex/internal/runtime/sandbox"
+	"github.com/Autumn-27/artex/internal/testsupport/testrepo"
 )
 
 type syncBuf struct {

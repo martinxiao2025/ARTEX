@@ -38,7 +38,7 @@ export function MainContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // Only set when the backend has the opt-in update check on (ARTEX_UPDATE_CHECK) and found a newer release.
   const [latest, setLatest] = useState("");
-  // Set when the server started with agent isolation degraded (internal/isolation/isolation.go): the self-test failure.
+  // Set when the server started with agent isolation degraded (internal/runtime/isolation/isolation.go): the self-test failure.
   const [degraded, setDegraded] = useState<string | null>(null);
 
   useEffect(() => {

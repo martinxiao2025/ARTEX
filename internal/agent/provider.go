@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/llmpolicy"
-	"github.com/Autumn-27/artex/internal/llmrec"
+	"github.com/Autumn-27/artex/internal/llm/llmpolicy"
+	"github.com/Autumn-27/artex/internal/llm/llmrec"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
 	"github.com/Autumn-27/norma/llm"
@@ -132,7 +132,7 @@ type RetryConfig struct {
 	// StreamAttempts/StreamInterval: same-provider safe-window retries — a layer this
 	// project adds on top of the SDK, replaying a broken/overloaded/in-stream 429 only
 	// when no output has been delivered to the caller yet. Invisible to the SDK;
-	// consumed by internal/httpapi/task_llm.go. Default 2 attempts, exponential from 0.5s
+	// consumed by internal/interfaces/httpapi/task_llm.go. Default 2 attempts, exponential from 0.5s
 	// (capped at 4s).
 	StreamAttempts int
 	StreamInterval time.Duration
