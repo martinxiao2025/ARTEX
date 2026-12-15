@@ -6,9 +6,10 @@
 # What changes against docker-compose.yml:
 #   - artex runs the Go toolchain (devtools build target, Dockerfile) with this
 #     checkout bind-mounted at /src. deploy/dev/run.sh rebuilds and restarts the
-#     backend whenever a .go file changes; ARTEX_DEV_DEBUG=1 (in .env or the
-#     environment) instead runs it under a headless delve on :2345 for IDE attach.
-#     The image is tagged artex-dev:local so the deploy-mode artex:local stays clean.
+#     backend whenever a Go source file or an embedded asset changes;
+#     ARTEX_DEV_DEBUG=1 (in .env or the environment) instead runs it under a
+#     headless delve on :2345 for IDE attach. The image is tagged artex-dev:local
+#     so the deploy-mode artex:local stays clean.
 #   - web-dev serves the Next.js dev server on :5173 and reverse-proxies /api to
 #     the backend container (web/next.config.mjs). Open the panel on
 #     http://localhost:5173 — the :8787 panel serves only the API in this mode.
@@ -20,9 +21,26 @@
 #     permission bits and present 0777, so the self-test cannot pass on Windows.
 #     The per-task worker sandbox (ARTEX_SANDBOX=required) stays active — agent
 #     commands still execute inside disposable worker containers, not in the panel.
+#   - postgres also listens on the host at ${ARTEX_BIND_ADDR:-127.0.0.1}:
+#     ${ARTEX_DEV_PG_PORT:-5432} (the base file keeps it private), so go test and
+#     an IDE debugger on the host can use the compose database:
+#       ARTEX_PG_HOST=127.0.0.1 ARTEX_PG_PORT=5432 ARTEX_PG_USER=artex \
+#       ARTEX_PG_PASSWORD=<POSTGRES_PASSWORD> ARTEX_PG_DBNAME=artex go test ./...
+#     Pass the parts, not a pasted URL: each test package then runs in a database
+#     of its own (db.SuffixTestDatabase).
+#   - go-test (profile test) runs the Go suite inside the devtools image, i.e. on
+#     Linux and against that database, from any host OS:
+#       docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test
+#     Arguments after the service name replace the default `-p 1 ./...`.
 #
 # Switching back to deploy mode: docker compose -f docker-compose.yml up -d artex
 services:
+  postgres:
+    ports:
+      # Host-reachable only in this overlay, for test and debug runs outside the
+      # containers (see go-test below for the in-container way).
+      - "${ARTEX_BIND_ADDR:-127.0.0.1}:${ARTEX_DEV_PG_PORT:-5432}:5432"
+
   artex:
     build:
       target: devtools
@@ -75,6 +93,36 @@ services:
         max-size: "10m"
         max-file: "3"
     restart: unless-stopped
+
+  # One-off test run in the devtools image, i.e. on Linux with the compose
+  # database: without a database the PostgreSQL tests skip themselves (most of
+  # the db package, a large share of server), and on a Windows host about thirty
+  # tests of POSIX-only code fail. This runs the suite the way it is meant to
+  # run, from any host OS.
+  go-test:
+    build:
+      target: devtools
+    image: artex-dev:local
+    profiles: ["test"]
+    working_dir: /src
+    entrypoint: ["go", "test"]
+    command: ["-p", "1", "./..."]
+    environment:
+      # Parts, not a pasted URL, like the artex service: the tests assemble the
+      # DSN and percent-encode the password (db.SuffixTestDatabase).
+      ARTEX_PG_HOST: postgres
+      ARTEX_PG_PORT: "5432"
+      ARTEX_PG_USER: ${POSTGRES_USER:-artex}
+      ARTEX_PG_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
+      ARTEX_PG_DBNAME: ${POSTGRES_DB:-artex}
+      ARTEX_PG_SSLMODE: disable
+    volumes:
+      - .:/src
+      - go-build-cache:/root/.cache/go-build
+      - go-mod-cache:/go/pkg/mod
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   go-build-cache:

@@ -42,9 +42,7 @@ func TestChatUploadRejectsSymlinkedUploadsDir(t *testing.T) {
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outsideDir, filepath.Join(runDir, "uploads")); err != nil {
-		t.Fatal(err)
-	}
+	mustSymlink(t, outsideDir, filepath.Join(runDir, "uploads"))
 
 	s := &Server{m: &Manager{dir: workDir}}
 

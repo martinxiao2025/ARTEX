@@ -110,18 +110,31 @@ func DSN() (dsn, source string, err error) {
 	return config.PostgresDSN()
 }
 
-// SuffixTestDatabase rewrites the ARTEX_PG_DSN environment variable so its
-// database name carries the given suffix (artex -> artex_agent). Called from
+// SuffixTestDatabase points the test process at a database of its own, the
+// configured one under a suffixed name (artex -> artex_agent). Called from
 // package TestMain functions so every go test package runs against its own
 // database: parallel package processes then cannot contend on the same tables
-// (the under-load deadlock family, #80). No-op when ARTEX_PG_DSN is unset —
-// config-file and production paths are untouched. Open creates the suffixed
-// database automatically (ensureDatabase) and builds its schema only on the
-// first Open of the process.
+// (the under-load deadlock family, #80). Open creates the suffixed database
+// automatically (ensureDatabase) and builds its schema only on the first Open of
+// the process.
+//
+// The database comes from ARTEX_PG_DSN or, when that is unset, from the
+// ARTEX_PG_HOST/USER/PASSWORD/DBNAME parts, the form docker-compose.yml passes
+// to the panel: they are assembled into a URL (config.PostgresDSN percent-encodes
+// the password) and ARTEX_PG_DSN is set to the suffixed result, so every later
+// DSN() agrees on it. With neither set the call is a no-op: the config-file and
+// production paths are untouched.
 func SuffixTestDatabase(suffix string) {
 	v := strings.TrimSpace(os.Getenv("ARTEX_PG_DSN"))
 	if v == "" {
-		return
+		if !pgEnvPartsSet() {
+			return
+		}
+		dsn, _, err := config.PostgresDSN()
+		if err != nil {
+			return
+		}
+		v = dsn
 	}
 	u, err := url.Parse(v)
 	if err != nil || u.Path == "" || u.Path == "/" {
@@ -130,6 +143,17 @@ func SuffixTestDatabase(suffix string) {
 	u.Path = "/" + strings.TrimPrefix(u.Path, "/") + "_" + suffix
 	suffixedTestDSN = u.String()
 	_ = os.Setenv("ARTEX_PG_DSN", suffixedTestDSN)
+}
+
+// pgEnvPartsSet reports whether any ARTEX_PG_* part is set, with the "none of
+// them is" test of config.postgresDSNFromEnv, which is not exported.
+func pgEnvPartsSet() bool {
+	for _, name := range []string{"ARTEX_PG_HOST", "ARTEX_PG_PORT", "ARTEX_PG_USER", "ARTEX_PG_DBNAME", "ARTEX_PG_SSLMODE"} {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			return true
+		}
+	}
+	return os.Getenv("ARTEX_PG_PASSWORD") != ""
 }
 
 var (

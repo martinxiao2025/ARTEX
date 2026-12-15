@@ -1,3 +1,7 @@
+# One line ending for every text file, whatever the clone's core.autocrlf says
+# (Git for Windows defaults to true): gofmt and Biome reject CRLF, and the dev
+# container reads this checkout over a bind mount. Binary files are left alone.
+* text=auto eol=lf
 *.bat text eol=crlf
 *.sh  text eol=lf
 # Match the format emitted by go mod tidy on every platform.

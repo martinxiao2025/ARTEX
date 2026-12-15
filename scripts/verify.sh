@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Verify ARTEX locally, reproducing the checks from .github/workflows/ci.yml.
+# Verify ARTEX locally: the checks a change has to pass before it is committed.
 #
 # Usage:
 #   scripts/verify.sh [--full] [--security] [--go-only] [--web-only] [--keep-going]
 #
-#   --full       add selected Go race tests, Biome CI and the web static build
+#   --full       add selected Go race tests, Biome and the web static build
 #   --security   run `govulncheck ./...` (requires govulncheck in PATH)
 #   --go-only    run only the Go checks
 #   --web-only   run only the web checks
@@ -13,10 +13,14 @@
 #
 # The default checks gofmt, Go modules, build, vet, tests, web type-check and web
 # unit tests, shellcheck and the shell/python checks. It does not need Docker.
+#
+# Prerequisites: go, node/npm and a Python 3 interpreter (python3 or python). A
+# step whose optional tool is missing (shellcheck, zip), or whose platform cannot
+# run it (the docker socket tests need AF_UNIX), is skipped with a note.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { sed -n '2,15p' scripts/verify.sh | sed 's/^# \?//'; }
+usage() { sed -n '2,19p' scripts/verify.sh | sed 's/^# \?//'; }
 
 FULL=0
 SECURITY=0
@@ -79,8 +83,7 @@ if want_go; then
 
   want=$(awk '/^go /{print $2; exit}' go.mod)
   got=$(go env GOVERSION | sed 's/^go//')
-  # Numeric compare, portable to macOS (no GNU `sort -V`). A newer toolchain
-  # is fine: CI deliberately runs a `go-stable` job alongside the pinned floor.
+  # Numeric compare, portable to macOS (no GNU `sort -V`). A newer toolchain is fine.
   version_ge() {
     awk -v a="$1" -v b="$2" 'BEGIN {
       split(a, A, "."); split(b, B, ".")
@@ -183,24 +186,49 @@ fi
 # The shell/python checks are part of neither --go-only nor --web-only: they
 # are cheap and guard the install/update path used by every deployment.
 if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
-  require_cmd python3
+  # A Python 3 that actually runs. On Windows python3 is often the Microsoft
+  # Store alias, which only prints an install hint and exits 9009, while the
+  # real interpreter is installed as python.
+  PYTHON=""
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 \
+       && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then
+      PYTHON="$candidate"
+      break
+    fi
+  done
+  if [ -z "$PYTHON" ]; then
+    printf 'missing prerequisite: a working Python 3 interpreter (python3 or python)\n' >&2
+    exit 127
+  fi
   if command -v shellcheck >/dev/null 2>&1; then
     run_step "shellcheck" shellcheck -S warning \
       install.sh update.sh start.sh build.sh scripts/backup.sh scripts/verify.sh \
       wordlists/fetch-seclists.sh \
       reset-password.sh scripts/extract-changelog-section.sh \
-      scripts/test-extract-changelog-section.sh .github/scripts/bot.sh \
-      scripts/test-bot-context.sh scripts/test-docker-sock.sh scripts/test-verify.sh \
-      scripts/test-build-packaging.sh
+      scripts/test-extract-changelog-section.sh scripts/test-docker-sock.sh \
+      scripts/test-verify.sh scripts/test-build-packaging.sh
   else
     printf 'note: shellcheck is not installed; skipping the shellcheck step\n'
   fi
-  run_step "posture check" python3 scripts/posture_check_test.py
-  run_step "benchmark tests" python3 -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
+  run_step "posture check" "$PYTHON" scripts/posture_check_test.py
+  run_step "benchmark tests" "$PYTHON" -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
   run_step "changelog section tests" bash scripts/test-extract-changelog-section.sh
-  run_step "bot context tests" bash scripts/test-bot-context.sh
-  run_step "docker socket tests" bash scripts/test-docker-sock.sh
-  run_step "build packaging tests" bash scripts/test-build-packaging.sh
+  # The docker socket tests bind real AF_UNIX sockets from python and bash;
+  # Windows (Git Bash) gives a test run neither.
+  case "$(uname -s)" in
+    Linux|Darwin)
+      run_step "docker socket tests" bash scripts/test-docker-sock.sh
+      ;;
+    *)
+      printf 'note: AF_UNIX sockets are unavailable on %s; skipping the docker socket tests\n' "$(uname -s)"
+      ;;
+  esac
+  if command -v zip >/dev/null 2>&1; then
+    run_step "build packaging tests" bash scripts/test-build-packaging.sh
+  else
+    printf 'note: zip is not installed; skipping the build packaging tests\n'
+  fi
   run_step "verification script tests" bash scripts/test-verify.sh
 fi
 

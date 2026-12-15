@@ -1,10 +1,10 @@
 #!/bin/sh
 # Docker dev entrypoint for the artex service (docker-compose.dev.yml).
 #
-# Default mode: build ./cmd/artex and restart it whenever a .go file under /src
-# changes. The change detection is a two-second mtime poll (find -newer): no
-# third-party watcher and no extra image dependency, matching the restricted-
-# network constraints the build stage already targets.
+# Default mode: build ./cmd/artex and restart it whenever a Go source file or an
+# embedded asset under /src changes. The change detection is a two-second mtime
+# poll (find -newer): no third-party watcher and no extra image dependency,
+# matching the restricted-network constraints the build stage already targets.
 #
 # ARTEX_DEV_DEBUG=1 instead starts the freshly built binary under a headless
 # delve (--accept-multiclient) listening on :2345 so an IDE can attach with
@@ -21,7 +21,8 @@
 # /app/skills (the ./skills bind mount). Building it to /out instead would put
 # the panel's runtime state in /out/data, out of the runner's reach.
 set -u
-cd /src || exit 1
+SRC=/src
+cd "$SRC" || exit 1
 mkdir -p /app
 
 # Docker Desktop for Windows presents bind mounts as 0777, which fails the
@@ -65,14 +66,40 @@ pid=$!
 # is not cut off mid-flight by the 10-second SIGKILL grace period.
 trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' INT TERM
 
+# The first source input newer than the stamp. The binary's inputs are every .go
+# file, the module files, and the assets //go:embed compiles into it
+# (db/schema.sql, db/migrations/*.sql, knowledge/data/*.json). web/ holds no Go
+# file, and .git, data/, keys/, node_modules and the wordlist caches hold no
+# source at all: pruning them keeps the poll from walking tens of thousands of
+# entries (task data, node_modules) over the bind mount every two seconds.
+first_change() {
+    find "$SRC" \
+        \( -path "$SRC/.git" -o -path "$SRC/web" -o -path "$SRC/data" \
+           -o -path "$SRC/keys" -o -path "$SRC/wordlists/.cache" \
+           -o -path "$SRC/wordlists/upstream" -o -name node_modules \) -prune \
+        -o \( -name '*.go' -o -name go.mod -o -name go.sum \
+           -o -path "$SRC/db/schema.sql" -o -path "$SRC/db/migrations/*.sql" \
+           -o -path "$SRC/knowledge/data/*.json" \) -newer "$stamp" -print -quit 2>/dev/null
+}
+
 stamp=/app/.dev-stamp
 touch "$stamp"
 while :; do
     sleep 2
-    changed=$(find /src -name '*.go' -newer "$stamp" -print -quit 2>/dev/null)
+    changed=$(first_change)
     [ -z "$changed" ] && continue
-    echo "[dev] change in $changed, rebuilding..."
+    # A branch switch or a multi-file edit lands over several writes. Build once
+    # the tree is quiet instead of once per file; bounded, so a tool that keeps
+    # touching sources cannot postpone the build for good.
+    settled=0
+    while [ "$settled" -lt 5 ]; do
+        touch "$stamp"
+        sleep 1
+        settled=$((settled + 1))
+        [ -z "$(first_change)" ] && break
+    done
     touch "$stamp"
+    echo "[dev] change in $changed, rebuilding..."
     if build; then
         kill -TERM "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true

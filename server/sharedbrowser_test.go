@@ -494,9 +494,7 @@ func TestPrepareSharedBrowserProfileDirRefusesSymlink(t *testing.T) {
 
 	// 1. Symlinked profile root must be refused; target directory untouched.
 	linkRoot := filepath.Join(base, "link-root")
-	if err := os.Symlink(sensitive, linkRoot); err != nil {
-		t.Fatal(err)
-	}
+	mustSymlink(t, sensitive, linkRoot)
 	if _, err := prepareSharedBrowserProfileDir(linkRoot, "task-1", ExecPrivilege{}); err == nil {
 		t.Fatal("symlinked profile root must be refused")
 	}
@@ -510,9 +508,7 @@ func TestPrepareSharedBrowserProfileDirRefusesSymlink(t *testing.T) {
 	if err := os.MkdirAll(realRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(sensitive, filepath.Join(realRoot, "task-2")); err != nil {
-		t.Fatal(err)
-	}
+	mustSymlink(t, sensitive, filepath.Join(realRoot, "task-2"))
 	if _, err := prepareSharedBrowserProfileDir(realRoot, "task-2", ExecPrivilege{}); err == nil {
 		t.Fatal("symlinked profile scope must be refused")
 	}
@@ -531,9 +527,7 @@ func TestPrepareSharedBrowserProfileDirRefusesSymlink(t *testing.T) {
 	if err := os.WriteFile(stale, []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(sensitive, filepath.Join(scopeDir, "Default")); err != nil {
-		t.Fatal(err)
-	}
+	mustSymlink(t, sensitive, filepath.Join(scopeDir, "Default"))
 	if _, err := prepareSharedBrowserProfileDir(realRoot, "task-3", ExecPrivilege{}); err != nil {
 		t.Fatalf("re-prepare scope with child symlink: %v", err)
 	}

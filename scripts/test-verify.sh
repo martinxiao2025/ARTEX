@@ -9,14 +9,16 @@ cp scripts/verify.sh "$tmp/scripts/"
 cp web/package.json "$tmp/web/"
 cp go.mod "$tmp/"
 
-# Compare the individual npm/npx steps of the web job, ignoring suite order.
-awk '
-  { sub(/\r$/, "") }
-  /^  [^ ]/ { web = ($1 == "web:") }
-  web && $1 == "-" && $2 == "run:" && ($3 == "npm" || $3 == "npx") {
-    sub(/^.*run: /, ""); print
-  }
-' .github/workflows/ci.yml | sort > "$tmp/expected"
+# The individual npm/npx steps --full has to run, ignoring suite order: the
+# fixed steps around every test:* script of the real web/package.json.
+{
+  echo 'npm ci'
+  echo 'npx biome ci .'
+  echo 'npx tsc --noEmit'
+  node -p 'Object.keys(require("./web/package.json").scripts)
+    .filter(k => k.startsWith("test:")).map(k => "npm run " + k).join("\n")'
+  echo 'npm run build:static'
+} | sort > "$tmp/expected"
 
 cd "$tmp"
 export PATH="$tmp/bin:$PATH"
@@ -84,4 +86,4 @@ printf '#!/usr/bin/env bash\nexit 2\n' > bin/gofmt
 chmod +x bin/go bin/git bin/gofmt
 verify 1 --go-only
 grep -Fq 'FAILED: gofmt' log
-echo 'ok: web CI parity, failure reporting and gofmt error handling'
+echo 'ok: web steps, failure reporting and gofmt error handling'

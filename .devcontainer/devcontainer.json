@@ -2,8 +2,12 @@
 // (docker-compose.yml + docker-compose.dev.yml), where the Go toolchain, the
 // checkout at /src and delve already live. VS Code runs `docker compose up`
 // for the stack, then execs into the running container — deploy/dev/run.sh
-// keeps rebuilding the backend on .go changes, and the web-dev service serves
-// the frontend on :5173, exactly as without the IDE.
+// keeps rebuilding the backend on Go source and embedded asset changes, and
+// the web-dev service serves the frontend on :5173, exactly as without the IDE.
+//
+// The whole Go suite runs on Linux against the compose database, from any host
+// (CONTRIBUTING.md, "跑测试"), without an IDE:
+//   docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test
 //
 // What this layer adds: the Go language server and the debugger run inside
 // the container with the pinned Go 1.26 (no host toolchain, consistent

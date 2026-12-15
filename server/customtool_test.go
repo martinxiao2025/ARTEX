@@ -98,11 +98,11 @@ func TestShellQuote(t *testing.T) {
 
 // TestExecPython runs a real Python script end-to-end: it must read params from
 // stdin JSON and the mirrored env var, then print — verifying the whole script
-// param-passing path. Skips if no python3.
+// param-passing path. Skips if no Python 3.11+ is available.
 func TestExecPython(t *testing.T) {
-	interp, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
+	interp := findWorkingPython()
+	if interp == "" {
+		t.Skip("python 3.11+ unavailable")
 	}
 	code := `import json,sys,os
 a = json.load(sys.stdin)
