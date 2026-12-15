@@ -30,6 +30,8 @@ Thumbs.db
 
 # claude code local state
 .claude/
+# zcode local state (session plans)
+.zcode/
 
 # single-binary artifact with embedded frontend
 /artex
