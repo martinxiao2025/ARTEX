@@ -152,7 +152,7 @@ func TestNativeHTTPDefenderHandoff(t *testing.T) {
 	receiverRows = append(receiverRows, nextReceiverEvent())
 	run := map[string]any{"source": "local-receiver", "origin": target.URL, "start_utc": start,
 		"end_utc": time.Now().UTC(), "expected_user_agent": assessmentTestUA, "requests": requests}
-	args := []string{testrepo.Path(t, "scripts", "assessment_waf_check.py"), writeJSON("run.json", run),
+	args := []string{testrepo.Path(t, "scripts", "security", "assessment_waf_check.py"), writeJSON("run.json", run),
 		writeJSON("events.json", receiverRows), "--check-required-ua"}
 	out, err := exec.CommandContext(t.Context(), python, append(args, manifests...)...).CombinedOutput()
 	if err != nil {

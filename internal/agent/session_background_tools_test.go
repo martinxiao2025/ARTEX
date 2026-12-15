@@ -284,7 +284,7 @@ func TestInteractiveShellWithoutBashKeepsTaskManager(t *testing.T) {
 // the server and command packages too, and keeps agentcore.Run to the connection
 // test, which sets the flag itself.
 func TestNoDirectNormaSessions(t *testing.T) {
-	for _, root := range []string{".", testrepo.Path(t, "internal", "httpapi"), testrepo.Path(t, "cmd")} {
+	for _, root := range []string{".", testrepo.Path(t, "internal", "interfaces", "httpapi"), testrepo.Path(t, "cmd")} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
