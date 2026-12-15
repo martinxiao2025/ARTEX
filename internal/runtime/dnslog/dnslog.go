@@ -348,15 +348,15 @@ func (s *Service) Close(ctx context.Context, owner, id string, cfg ConfigValue) 
 	return nil
 }
 
-// Update makes cfg the current configuration after persist stored it. persist
-// runs under the lock Create takes, so a stored change and the invalidation of
-// the allocations made with the previous configuration cannot interleave with a
-// registration; it returns the configuration that was current before. When
+// Update atomically persists and activates a configuration. persist runs under
+// the lock Create takes, so a stored change and the invalidation of the
+// allocations made with the previous configuration cannot interleave with a
+// registration. It returns the previous and validated next configurations. When
 // persist fails nothing changes.
-func (s *Service) Update(cfg ConfigValue, persist func() (previous ConfigValue, err error)) error {
+func (s *Service) Update(persist func() (old, next ConfigValue, err error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	old, err := persist()
+	old, cfg, err := persist()
 	if err != nil {
 		return err
 	}

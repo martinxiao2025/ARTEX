@@ -53,11 +53,11 @@ func (s *Server) putDNSLog(w http.ResponseWriter, r *http.Request) {
 	// Create's reservation. Provider requests happen after Create releases it.
 	var cfg dnslog.ConfigValue
 	status := 0
-	err := s.dnslog.Update(cfg, func() (dnslog.ConfigValue, error) {
+	err := s.dnslog.Update(func() (dnslog.ConfigValue, dnslog.ConfigValue, error) {
 		old, err := s.dnslogConfig()
 		if err != nil {
 			status = 500
-			return dnslog.ConfigValue{}, err
+			return dnslog.ConfigValue{}, dnslog.ConfigValue{}, err
 		}
 		cfg = dnslog.ConfigValue{Enabled: req.Enabled, Server: req.Server, Domain: req.Domain, Token: old.Token}
 		req.Token = keepIfMasked(req.Token)
@@ -66,19 +66,19 @@ func (s *Server) putDNSLog(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := cfg.Validate(); err != nil {
 			status = 400
-			return old, err
+			return old, old, err
 		}
 		if cfg.Server != old.Server && old.Token != "" && req.Token == nil {
 			status = 400
-			return old, errors.New("re-enter or clear the token when changing the DNSLog server")
+			return old, old, errors.New("re-enter or clear the token when changing the DNSLog server")
 		}
 		raw, _ := json.Marshal(cfg)
 		if err := s.m.pg.SetSetting(dnslog.SettingConfig, string(raw)); err != nil {
 			status = 500
-			return old, errors.New("cannot save DNSLog configuration")
+			return old, old, errors.New("cannot save DNSLog configuration")
 		}
 		status = 200
-		return old, nil
+		return old, cfg, nil
 	})
 	if err != nil {
 		writeErr(w, status, err.Error())
