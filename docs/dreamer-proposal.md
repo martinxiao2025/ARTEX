@@ -1,6 +1,6 @@
 # 提案：用 Dreamer 做后台记忆整合
 
-讨论：[issue #1254](https://github.com/BaaRai/ARTEX/issues/1254)。
+讨论：[issue #1254](https://github.com/martinxiao2025/ARTEX/issues/1254)。
 
 > 本文记录 #1255 最初的“仅展示”提案。
 > 关于自动向任务添加内容以及关闭 Dreamer 后保留什么，见[当前 Dreamer 行为](dreamer-background.md)。

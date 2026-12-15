@@ -27,9 +27,8 @@
 #
 #   frontend (web) -> Go binary with embedded UI (build) -> runtime image
 #
-# The Go binary is produced by build.sh with the same flags the release workflow's
-# binaries job uses, so the image binary and the published release binary come from
-# one source.
+# The Go binary is produced by build.sh with the same flags a `./build.sh --release`
+# build uses, so the image binary and the release binaries come from one source.
 
 # ------------------------------------------------------------ shared pins ---
 # The ffuf release and its SHA-256 digests, declared once: the tools stage
@@ -42,7 +41,8 @@ ARG FFUF_SHA256_AMD64=b2a3c725fcb9da175159682f54d6e9149f2905b00d84d155e7efc5d599
 ARG FFUF_SHA256_ARM64=e2d712615d53da797ee929006e41f2df5a7960a5353133db9c150ddaa22ae4e8
 
 # ---------------------------------------------------------------- frontend ---
-# Pinned to the Node 22 line the CI/release workflows use. On the build platform
+# Pinned to the Node 22 line the project builds with everywhere (build.sh and the
+# frontend stage below). On the build platform
 # only; the frontend static export is architecture-independent.
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -79,7 +79,7 @@ ARG ARTEX_VERSION=dev
 ARG ARTEX_REVISION=
 ARG TARGETOS
 ARG TARGETARCH
-# Same flags as the release binaries job (ARTEX_COMPRESS=0, -trimpath,
+# Same flags as a `./build.sh --release` build (ARTEX_COMPRESS=0, -trimpath,
 # -X main.version), driven through build.sh so there is one build path.
 RUN --mount=type=cache,target=/root/.cache/go-build \
     ARTEX_SKIP_FRONTEND=1 \
@@ -366,8 +366,8 @@ RUN pip install --no-cache-dir --break-system-packages \
       colorama==0.4.6 \
       tqdm==4.67.1
 # Node 22 from the official nodejs.org tarball: bookworm's apt nodejs is 18,
-# Playwright requires >=20, and 20 is end-of-life. 22 matches the CI and release
-# workflows. Verified against a digest pinned here rather than against the fetched
+# Playwright requires >=20, and 20 is end-of-life. 22 matches the frontend stage
+# of this file. Verified against a digest pinned here rather than against the fetched
 # SHASUMS256.txt, for the reason given at the tools stage.
 ARG NODE_VERSION=22.23.4
 ARG NODE_SHA256_AMD64=1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce

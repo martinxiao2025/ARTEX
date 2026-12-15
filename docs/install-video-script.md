@@ -30,7 +30,7 @@
 ## 需要录制的命令
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 cp .env.example .env
 # 编辑 .env：POSTGRES_PASSWORD=change-me-please，ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)

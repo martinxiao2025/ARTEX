@@ -1,34 +1,33 @@
-# UI localization
+# 界面本地化
 
-English source text is the translation key. `t(key, vars)` is shared by React
-components, module constants, toasts and non-React helpers; missing keys fall back
-to English. Keep keys, `{name}` placeholders, HTML formatting tags, Go template
-actions and literal command/API examples intact when adding translations.
+英文原文就是翻译键。`t(key, vars)` 由 React 组件、模块常量、toast 与非 React 的
+辅助函数共用；缺失的键回退到英文。新增翻译时，保持键、`{name}` 占位符、HTML 格式标签、
+Go 模板动作以及字面的命令/API 示例原样不变。
 
-The registered locales are English (`en`), Turkish (`tr`), French (`fr`), Brazilian
-Portuguese (`pt-BR`), Simplified Chinese (`zh-CN`) and Vietnamese (`vi`). The Preferences language control renders
-`LOCALES` directly. A saved
-`artex.locale` browser preference takes priority over browser language detection;
-otherwise an exact language tag, then its base language, is matched. Chinese
-browser variants use the available Simplified Chinese dictionary. Static export
-and unsupported languages retain the English default. Switching language saves
-the preference and reloads the page, following the existing module-level design.
+已注册的语言是英语（`en`）、土耳其语（`tr`）、法语（`fr`）、巴西
+葡萄牙语（`pt-BR`）、简体中文（`zh-CN`）与越南语（`vi`）。偏好设置里的语言控件直接渲染
+`LOCALES`。已保存的
+`artex.locale` 浏览器偏好优先于浏览器语言检测；
+否则先匹配确切的语言标签，再匹配其基础语言。中文
+的浏览器变体使用可用的简体中文词典。静态导出
+与不支持的语言保留英语默认值。切换语言会保存
+偏好并重新加载页面，沿用现有的模块级设计。
 
-To add a locale, add `locales/<code>.json` and register it in `Locale`, `LOCALES`,
-`DICTIONARIES` and `INTL_LOCALES` in `index.ts`. Date/number formatting uses
-`intlLocale`, and the HTML `lang` attribute follows the selected locale.
+新增一种语言：添加 `locales/<code>.json`，并在 `Locale`、`LOCALES`、
+`DICTIONARIES` 与 `INTL_LOCALES` 中注册（都在 `index.ts` 里）。
+日期与数字格式化使用
+`intlLocale`，HTML 的 `lang` 属性跟随所选语言。
 
-Run `npm run test:i18n` and `npm run build:static` from `web/`. The dictionary
-checker covers every locale, checks literal call sites, requires matching keys
-including dynamic entries, and validates placeholders. Runtime tests exercise
-language detection, persistence, English fallback and prototype-safe lookups.
+在 `web/` 下运行 `npm run test:i18n` 与 `npm run build:static`。词典
+检查器覆盖每一种语言，检查字面量的调用点，要求键一一匹配
+（包括动态条目），并校验占位符。运行时测试覆盖
+语言检测、持久化、英语回退与原型安全的查找。
 
-The initial Simplified Chinese dictionary reuses Chinese wording from this
-repository's parent of commit `e233c02` (the English translation migration), with
-additional translations for current functionality and normalized UI terminology.
-This only localizes interface text; backend data, user content, model responses,
-protocol identifiers and tool output are not rewritten.
+最初的简体中文词典复用了本仓库在提交
+`e233c02`（英文翻译迁移）之前的父版本里的中文措辞，并为当前功能补充了翻译、
+统一了界面术语。
+这只本地化界面文本；后端数据、用户内容、模型响应、
+协议标识符与工具输出都不改写。
 
-The Vietnamese dictionary was translated from the English source keys by a
-native Vietnamese speaker, with terminology normalized to the terms Vietnamese
-security practitioners use. It has the same interface-only scope.
+越南语词典由一位越南语母语者从英文源键翻译，
+术语统一为越南安全从业者使用的说法。它的范围同样只有界面。

@@ -1,6 +1,6 @@
 # ARTEX 架构（代码级配套文档）
 
-README 的[架构](https://github.com/BaaRai/ARTEX#architecture)一节给出了组件图与整体鸟瞰。本文记录
+README 的[架构](https://github.com/martinxiao2025/ARTEX#architecture)一节给出了组件图与整体鸟瞰。本文记录
 代码级的地图、执行流程，以及单独阅读各个包时容易忽略的信任边界。
 
 ## 1. 两张图
@@ -26,18 +26,30 @@ ARTEX 维护两张互相关联的图，都存放在 PostgreSQL 中（`db/schema.
 | `config` | 解析配置文件 + 环境变量 | `Path`、`Load`、`PostgresDSN`、`SkillDir`、`KeyDir`、`Redact`。环境变量优先于文件 |
 | `db` | 全部持久化 | `DB`、与 `Manager` 无关的存储；`secrets.go` 中的 AES-256-GCM 密钥列 |
 | `agent` | LLM 角色与工具 | `goals`、`planner`、`worker`、`mainagent`、`retester`；`tools.go` 中的 `ToolSet`；`toolcatalog.go` 中的工具目录 |
-| `server` | HTTP API + 编排 | `net/http` mux（约 270 条路由）、`Manager`、`Engine`、JWT 鉴权、SSE 广播 |
+| `knowledge` | 安全知识库 | 内嵌 ATT&CK、WSTG 与 CWE 分类（`knowledge/data/`，由 `scripts/knowledge/build.py` 从官方来源生成），供规划器与 worker 工具使用 |
+| `ghidra` | Ghidra 客户端 | `ghidra-headless-rest` 边车的精简客户端（`docs/ghidra.md`）；未设置 `ARTEX_GHIDRA_URL` 时相关工具报告"未配置" |
+| `server` | HTTP API + 编排 | `net/http` mux（约 300 条路由）、`Manager`、`Engine`、JWT 鉴权、SSE 广播 |
 | `traffic` | 录制代理 | 基于 `go-mitmproxy` 的 MITM 代理、重放、改写规则、正文归档 |
 | `evidence` | 证据存储 | 发现所使用的持久化请求/响应快照 |
+| `enrich` | 资产自动补全 | 非智能体的异步工作池：按发起调用的目标范围解析域名（dnsx）、经录制代理探测 Web 资产，把 IP/端口节点与 `attrs.dns`、`attrs.http` 写回资产图 |
+| `archivestore` | 冷任务归档 | 把不可变的冷任务包存入 S3 兼容存储（`docs/task-archive-storage.md`） |
 | `intercept` | 审批闸门 | 判定器、argv 语法、目标闸门、地址固定、风险评分（一个 `PreToolUse` 钩子） |
 | `guard` | 钩子接线 | 把 `intercept` 的决策接入 Norma 的钩子注册表；planner/mainagent 使用 `NewTargetOnly` |
 | `egress` | 噪声调节器 | 每主机令牌桶、抖动、并发上限、429/503 退避；默认档位为严格直通 |
+| `sandbox` | 按任务的执行沙箱 | 面板侧的 runner 客户端（`client.go`），runner 的 Docker 与 Kubernetes 后端（`docker.go`、`kube.go`），出口代理与 never 列表（`proxy.go`、`never.go`）；约定见 `docs/SANDBOX.md` |
 | `llmpool` / `llmrec` | 供应商池 / 记录器 | 轮换、健康状态、用量 + 原始线格式捕获 |
+| `llmpolicy` | 端点策略 | 在不发起请求的前提下解析各端点特有的默认值（例如是否支持路由提示） |
 | `mcphttp` | MCP 客户端 | 为已配置的 MCP 服务器提供 HTTP/SSE 传输 |
 | `notify` | 出站通知 | 邮件、webhook、Telegram、Slack、Microsoft Teams、飞书、钉钉、企业微信，带掩码与 SSRF 防护 |
+| `chatbridge` | 聊天应用桥（入站） | 操作者从聊天应用（先是 Telegram）与 ARTEX 对话：`Router` 持有聊天与用户白名单、命令解析，`Transport` 与具体应用无关；出站推送发现仍在 `notify` |
 | `report` | 交付物 | 发现的 Markdown、CSV 与 JSON 渲染 |
 | `sidequestion` | 操作者问答 | 运行中途询问真人，并挂起意图直到得到回答 |
 | `skills/` | 技能定义 | 每个子目录一个 `SKILL.md`，从 `SkillDir()` 加载 |
+
+包之间的依赖是严格分层且无环的：`cmd/artex` 只做装配，`server` 直接依赖 21 个内部包，`agent`
+10 个；`intercept`、`egress`、`guard` 与 `db` 同时被 `agent` 和 `server` 依赖，`traffic` 只被
+`server` 依赖。`db` 不是叶子——它为通知、侧问与 LLM 策略的存储 import 了 `notify`、`sidequestion`
+与 `llmpolicy`，所以改这三个包会连带重编译 `db`、`agent` 与 `server`。
 
 前端位于 `web/`（Next.js 16、React 19），使用 `-tags embedui` 构建时通过
 `server/webui_embed.go` 内嵌进 Go 二进制。
@@ -110,4 +122,4 @@ ARTEX 维护两张互相关联的图，都存放在 PostgreSQL 中（`db/schema.
 - `docs/OPS.md`：启动、配置优先级、备份与密钥轮换。
 - `docs/vulnerability-traffic-evidence.md`：发现如何保留凭证。
 - `docs/traffic-rewrite-rules.md`：改写引擎。
-- `scripts/verify.sh`：在本地复现 CI 检查。
+- `scripts/verify.sh`：提交前的本地检查。

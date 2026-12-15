@@ -10,11 +10,10 @@
 自托管的多智能体攻击性安全平台。规划器（planner）负责探索，执行器（worker）运行真实工具，
 每一个发现都与证明它的资产和 HTTP 流量绑定在一起。
 
-[![Release](https://badgen.net/github/release/BaaRai/ARTEX?label=release&color=6b34db)](https://github.com/BaaRai/ARTEX/releases)
-[![License](https://img.shields.io/github/license/BaaRai/ARTEX?color=6b34db)](LICENSE)
+[![Release](https://badgen.net/github/release/martinxiao2025/ARTEX?label=release&color=6b34db)](https://github.com/martinxiao2025/ARTEX/releases)
+[![License](https://img.shields.io/github/license/martinxiao2025/ARTEX?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaaRai/ARTEX/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/ARTEX?color=6b34db)](go.mod)
+[![Go](https://img.shields.io/github/go-mod/go-version/martinxiao2025/ARTEX?color=6b34db)](go.mod)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
 
 [快速开始](#quick-start) · [安装指南](INSTALL.md) · [界面截图](#screenshots) · [工作原理](#how-it-works) · [安装](#installation) · [配置](#configuration) · [安全](SECURITY.md)
@@ -50,7 +49,7 @@ ARTEX 是一个自托管、由 LLM 驱动的渗透测试平台。它不是套在
 ## 快速开始
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 cp .env.example .env            # 设置 POSTGRES_PASSWORD、ARTEX_RUNNER_TOKEN（可选再配一个 LLM 密钥）
 docker compose build artex artex-runner
@@ -350,7 +349,7 @@ sequenceDiagram
 ### 方式一：一键安装脚本（推荐）
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 ./install.sh
 ```
@@ -370,7 +369,7 @@ cd ARTEX
 用 Docker Compose 从检出构建：
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 cp .env.example .env            # 设置 POSTGRES_PASSWORD，可选设置 ANTHROPIC_API_KEY
 docker compose build artex artex-runner
@@ -443,8 +442,8 @@ docker run -d --name artex \
 `.env.example`：
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/martinxiao2025/ARTEX/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/martinxiao2025/ARTEX/main/.env.example
 cp .env.example .env            # 设置 POSTGRES_PASSWORD、ARTEX_RUNNER_TOKEN（openssl rand -hex 32）
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 # --profile build-only 也会拉取 artex-worker 和 artex-egress-proxy。runner
@@ -543,7 +542,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
 
 ### 方式三：预构建二进制（Releases）
 
-从 [Releases](https://github.com/BaaRai/ARTEX/releases) 下载对应平台的 zip。其中包含
+从 [Releases](https://github.com/martinxiao2025/ARTEX/releases) 下载对应平台的 zip。其中包含
 `artex`、`start.sh`（Windows 上是 `start.bat`）、`skills/` 和 `config.example.json`：
 
 ```bash
@@ -562,7 +561,7 @@ GitHub 构建来源证明（provenance attestation）。在此功能加入之前
 
 ```bash
 sha256sum -c SHA256SUMS                           # 只下载了部分 zip 时加 --ignore-missing
-gh attestation verify <zip> --repo BaaRai/ARTEX   # 由本仓库的发布流程构建
+gh attestation verify <zip> --repo martinxiao2025/ARTEX   # 由本仓库的发布流程构建
 ```
 
 ### 方式四：从源码构建单二进制
@@ -1008,12 +1007,17 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 ./dev.sh    # 后端(:8787) + 流量代理(:8788) + 前端 next dev(:5173) → http://localhost:5173
 ```
 
+- 后端需要 PostgreSQL，在非 Linux-root 的主机上还需要 `ARTEX_ALLOW_UNISOLATED=1`；`./dev.sh` 启动前会检查并给出修法。
+  带热重载与调试器的 Docker 开发栈：`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build artex web-dev`
 - 后端：`go run ./cmd/artex`（不带 `-tags embedui` 时不内嵌前端）
 - 前端：`cd web && npm run dev`（`/api` 反向代理到后端，带热重载）
-- 测试：`go test ./...`
-- 本地复现快速 CI 检查：`./scripts/verify.sh`（加 `--full` 包含 `-race` 与静态 Web 构建；加 `--security` 包含 `govulncheck`）
-- 安全扫描：安装 `govulncheck` 后运行 `./scripts/verify.sh --security`（CI 在每次 push 和 pull request 时都跑）
+- 测试：`go test ./...`（没有数据库时，依赖 PostgreSQL 的测试会跳过；在 Linux 里对着 compose 的数据库跑全量：
+  `docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile test run --rm go-test`）
+- 本地检查：`./scripts/verify.sh`（加 `--full` 包含 `-race` 与静态 Web 构建；加 `--security` 包含 `govulncheck`）
+- 安全扫描：安装 `govulncheck` 后运行 `./scripts/verify.sh --security`
 - 模拟预览（无需后端）：`cd web && NEXT_PUBLIC_MOCK=1 npm run dev`
+- 环境搭建、调试方式与各平台的已知差异见[参与贡献](CONTRIBUTING.md#搭建开发环境)。
+- 动手改代码之前先读 [AGENTS.md](AGENTS.md)：目录地图、常用命令、编码约定与不能碰的红线。
 
 ---
 
@@ -1081,7 +1085,8 @@ flowchart TB
 
 代码级地图（执行流程、信任边界、关键决策）见
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；启动、配置优先级、
-备份与密钥轮换见 [docs/OPS.md](docs/OPS.md)。
+备份与密钥轮换见 [docs/OPS.md](docs/OPS.md)。全部文档按主题的分类索引见
+[docs/README.md](docs/README.md)。
 
 ---
 

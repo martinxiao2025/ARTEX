@@ -16,7 +16,7 @@ ARTEX 是自主渗透测试工具。安全修复只提供给最新的正式发�
 
 **请勿为安全漏洞提交公开 issue。**
 
-登录 GitHub 后使用[私有漏洞报告表单](https://github.com/BaaRai/ARTEX/security/advisories/new)。也可以从仓库的 **Security and quality** 标签页进入 **Advisories** → **Report a vulnerability**。这是唯一的报告渠道。
+登录 GitHub 后使用[私有漏洞报告表单](https://github.com/martinxiao2025/ARTEX/security/advisories/new)。也可以从仓库的 **Security and quality** 标签页进入 **Advisories** → **Report a vulnerability**。这是唯一的报告渠道。
 
 请包含：
 - 漏洞描述及其预期影响。

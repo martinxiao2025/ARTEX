@@ -2,7 +2,7 @@
 
 状态：**原 Go/bubblewrap 实现前提已被取代**。
 2026-12-02 与 main
-[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643) 对齐核对。
+[`8f91643`](https://github.com/martinxiao2025/ARTEX/tree/8f91643) 对齐核对。
 保留历史文件名，以便现有 PR/issue 链接继续有效。
 配套文档：[范围/审计设计与完成度矩阵](managed-execution-scope-and-audit.md)。
 
@@ -56,7 +56,7 @@ CPU/内存/PID 设置在命令执行之前通过 Docker 容器创建生效。支
 
 ## 现已合并的生命周期工作
 
-[PR #764](https://github.com/BaaRai/ARTEX/pull/764) 已在本基线合并。
+[PR #764](https://github.com/martinxiao2025/ARTEX/pull/764) 已在本基线合并。
 它串行化任务生命周期变更、拒绝未证实的 exec 完成、在超时/取消/失败后移除确切的 worker、
 保护替换 worker 不被延迟清理误删，并在删除 worker 的网络之前先移除 worker。
 移除失败会保留标识符以便重试。
@@ -73,7 +73,7 @@ UID 进程扫描并保留代理/网络；删除路径是另一种操作。不要
 
 ## 兼容性与资格认定
 
-在[发布工作流](../.github/workflows/release.yml)中保留五个控制器发布目标以及 Linux amd64/arm64 容器构建。
+发布构建（`build.sh --release`）保留五个控制器发布目标，容器构建（`Dockerfile`）覆盖 Linux amd64/arm64。
 这些是构建契约，不是原生 Windows/macOS 隔离的证据。Desktop/VM/远程守护进程上的 Linux 容器执行的是
 Linux 工具；宿主机共享、凭据、挂载、网络、重启/撤销与有效限制需要分别测试。
 

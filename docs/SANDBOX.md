@@ -3,6 +3,12 @@
 沙箱部署把特权的 **面板**（`artex`，持有 PostgreSQL 凭据、`jwt.key`、`secret.key`、`config.json` 与 LLM 密钥）
 与可按任务丢弃的 **worker** 容器（`artex-worker:local`）分开。
 
+> 代码注释里的 `CONTRACT.md §N` 指什么：那是约定这套沙箱接口的原始契约文档，不在本仓库中，
+> 本文件是它的现行描述。各节的内容可以从引用处确定：§1 范围与出口策略（`sandbox/policy.go`），
+> §2 runner 服务（`Dockerfile`），§3 runner HTTP API 与请求校验（`sandbox/runner.go`、`sandbox/validate.go`），
+> §4 worker 镜像（`Dockerfile`、`sandbox/docker.go`），§5 出口代理与审计日志（`sandbox/policy.go`），
+> §6 面板侧的后端选择（`server/sandbox.go`、`agent/sandbox.go`）。
+
 ## 组件
 
 1. **`artex`（面板）**：API、界面、仅数据库工具（`report_finding`、`insert_assets`、`record_fact`）。

@@ -1,7 +1,7 @@
 # 沙箱运行时评估：当前决定与历史研究
 
 2026-12-02 与 main
-[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643) 对齐核对。
+[`8f91643`](https://github.com/martinxiao2025/ARTEX/tree/8f91643) 对齐核对。
 **当前执行后端：Docker，已在上游集成。**
 配套文档：[范围/审计状态](managed-execution-scope-and-audit.md) 与
 [后端决定](bubblewrap-backend-plan.md)。
@@ -21,7 +21,7 @@
 ## 决定为何改变
 
 main 已提供鉴权的 Go runner、按任务的 Docker worker 与网络、执行范围的代理、隔离默认值、镜像打包以及
-生命周期清理。[#764](https://github.com/BaaRai/ARTEX/pull/764) 现已合并。
+生命周期清理。[#764](https://github.com/martinxiao2025/ARTEX/pull/764) 现已合并。
 另建一套 bubblewrap 监管器/私有网关桥接会重复大量已交付的工作，并引入另一套生命周期与支持契约。
 
 剩余工作主要是策略一致性、可信证据、调查、撤销与资格认定。更换隔离原语本身并不能提供这些能力。
@@ -30,7 +30,7 @@ main 已提供鉴权的 Go runner、按任务的 Docker worker 与网络、执�
 
 并未宣称 Docker 普遍更优，现有集成也不等于完整的安全资格认定。请继续按既定保证加固当前实现。
 main 与待定的
-[#596](https://github.com/BaaRai/ARTEX/pull/596) 之间的确切差异维护在
+[#596](https://github.com/martinxiao2025/ARTEX/pull/596) 之间的确切差异维护在
 [完成度矩阵](managed-execution-scope-and-audit.md#completion-assessment) 中。
 
 ## 四种不同的可移植性主张

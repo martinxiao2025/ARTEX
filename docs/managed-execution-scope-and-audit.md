@@ -2,16 +2,16 @@
 
 状态：**部分实现；Docker 是当前的执行后端**。
 2026-12-02 对照 main
-[`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643) 校准。
+[`8f91643`](https://github.com/martinxiao2025/ARTEX/tree/8f91643) 校准。
 本次修订只更新设计与完成度评估；不改变任何运行时行为、依赖或默认值。
 
 原先 2026-11-27 的 Go/bubblewrap 方案与固定的四个 PR 交付顺序已被取代。main 已用 Docker 实现了任务隔离与受限出网；
 没有理由再建第二套 bubblewrap 后端来满足同样的需求。**执行基础已经交付，但完整的审计与独立动作授权设计尚未完成。**
 不要仅因为命令在容器中运行就关闭这些特性 issue。
 
-追踪：[审计 #553](https://github.com/BaaRai/ARTEX/issues/553)、
-[运行时 #554](https://github.com/BaaRai/ARTEX/issues/554)、
-[设计 #555](https://github.com/BaaRai/ARTEX/pull/555)。
+追踪：[审计 #553](https://github.com/martinxiao2025/ARTEX/issues/553)、
+[运行时 #554](https://github.com/martinxiao2025/ARTEX/issues/554)、
+[设计 #555](https://github.com/martinxiao2025/ARTEX/pull/555)。
 issue 描述保留的是早期方案；下表指出本次修订取代了什么、以及哪些仍是验收要求。
 
 <a id="completion-assessment"></a>
@@ -26,10 +26,10 @@ issue 描述保留的是早期方案；下表指出本次修订取代了什么�
 | 隔离的命令执行，且不会静默回退到宿主机 | **main：已用 Docker 实现** | [agent/sandbox.go](../agent/sandbox.go)、[server/sandbox.go](../server/sandbox.go)、[sandbox/docker.go](../sandbox/docker.go)。`ARTEX_SANDBOX=required` 是默认值；`off` 会显式降低隔离。每个任务一个 worker 容器，而不是每个逻辑 worker/运行一个。 |
 | 私有执行网络与最终拨号范围检查 | **main：已为纳管路径实现** | [sandbox/policy.go](../sandbox/policy.go)、[sandbox/proxy.go](../sandbox/proxy.go)、[docker-compose.yml](../docker-compose.yml)。按任务隔离的内部网络与域名/CIDR 代理；面板 HTTP/WebFetch 有各自的范围检查。这还不等于完整的策略网关方案。 |
 | 运维人员设定的范围不能被智能体发现的资产扩大 | **main：已实现并有回归覆盖** | [server/sandbox.go](../server/sandbox.go)、[范围漂移测试](../server/sandbox_scope_drift_test.go)、[company-grant 测试](../server/sandbox_company_egress_test.go)。运维批准的范围与已批准的公司快照；任务拦截允许规则也会进入出网范围。仅目标闸门批准不会扩大任务出网。 |
-| 执行失败/超时的清理与删除 | **main：已由合并的 #764 加固** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764)、[执行清理测试](../sandbox/exec_cleanup_test.go)、[并发测试](../sandbox/exec_concurrency_test.go)。无法证明完成/超时会移除被捕获的 worker；Delete 先移除 worker 再移除网络，并保留失败的清理状态。这并不证明所有策略撤销/隧道语义。 |
+| 执行失败/超时的清理与删除 | **main：已由合并的 #764 加固** | [PR #764](https://github.com/martinxiao2025/ARTEX/pull/764)、[执行清理测试](../sandbox/exec_cleanup_test.go)、[并发测试](../sandbox/exec_concurrency_test.go)。无法证明完成/超时会移除被捕获的 worker；Delete 先移除 worker 再移除网络，并保留失败的清理状态。这并不证明所有策略撤销/隧道语义。 |
 | 进程与资源限制 | **main：已实现基线限制** | 非 root worker、只读 rootfs、丢弃能力、no-new-privileges、Docker CPU/内存/PID 限制与有界执行输出。整任务网络配额、跨面板/MCP/代理路径的计费以及完整能力矩阵仍未完成。 |
 | worker 无法控制的连接元数据 | **main：已实现** | 仅由代理写出的 `egress.jsonl` 包含任务、主机/端口、解析地址、决策/协议与字节数。main 的 CONNECT/SOCKS 是不透明的；这些日志不是完整的 URL 索引。 |
-| 不依赖捕获的 HTTP(S) URL/时间搜索 | **待合并 PR #596：已实现，未合并** | [#596](https://github.com/BaaRai/ARTEX/pull/596)，审查头 `203185f`。包含既有生产者、Docker HTTPS 检查、任务代理认证、可信采集与 SQLite 搜索/界面。在称审计完成之前，请先读完下文的限制。 |
+| 不依赖捕获的 HTTP(S) URL/时间搜索 | **待合并 PR #596：已实现，未合并** | [#596](https://github.com/martinxiao2025/ARTEX/pull/596)，审查头 `203185f`。包含既有生产者、Docker HTTPS 检查、任务代理认证、可信采集与 SQLite 搜索/界面。在称审计完成之前，请先读完下文的限制。 |
 | 精确的任务/运行/工具/动作/策略/审批来源 | **部分完成 / 未完成** | #596 在可用处带有可信身份；Docker 观测只能标识任务，不能标识确切的 worker/运行/Bash 调用。统一的策略修订/审批/证据图尚未实现。 |
 | 可识别的二级目的地与 SSRF/RCE 调查 | **未完成** | 缺少提交目标与命令/产物的索引、精确触发动作关联以及独立佐证的凭证。远程第二跳在 Docker 网络边界之外。 |
 | 所有执行器共用一份权威的动作/策略/预算契约 | **部分完成 / 未完成** | 范围检查、目标闸门、判定器与调度器预算均已存在。类型化的 deny/端口/协议/方法/路径规则、独立的间接动作授权、跨路径一致性与有界撤销仍需实现/验证。 |
@@ -195,7 +195,7 @@ Docker 的 CPU/内存/PID 设置与有界 stdout 是已实现的有用限制；�
 保留显式降级的本地模式及其警告。
 
 保留全部五个控制器发布目标：Linux amd64/arm64、macOS amd64/arm64 与 Windows amd64。
-参见[发布工作流](../.github/workflows/release.yml)。容器构建目标为 Linux amd64/arm64；
+发布目标由 `build.sh --release` 给出。容器构建目标为 Linux amd64/arm64；
 镜像发布不等同于在每个架构/宿主机上的运行时验证。控制器 ZIP 不捆绑 Docker 守护进程，也不建立原生 macOS/Windows 工具隔离。
 Docker Desktop、Linux 虚拟机与单独托管的 runner 需要各自的挂载/网络/信任与失败测试；只声明实际验证过的平台。
 

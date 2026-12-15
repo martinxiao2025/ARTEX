@@ -26,7 +26,7 @@ ARTEX 是自托管的。受支持的部署方式是 Docker Compose，它会同�
 ## 方式一：一键脚本（推荐）
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 ./install.sh
 ```
@@ -45,7 +45,7 @@ docker compose logs artex | grep "Setup token"
 ## 方式二：手动 Docker Compose
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/martinxiao2025/ARTEX.git
 cd ARTEX
 cp .env.example .env            # 设置 POSTGRES_PASSWORD，可选设置 LLM key
 # 同时设置 ARTEX_RUNNER_TOKEN：为空时 Compose 会拒绝启动

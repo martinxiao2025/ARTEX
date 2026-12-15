@@ -21,7 +21,7 @@
 
 ## 回归检查
 
-在 `web/` 中运行 `npm run test:navigation` 检查历史逻辑。该测试已纳入 CI 与仓库验证脚本。
+在 `web/` 中运行 `npm run test:navigation` 检查历史逻辑。该测试由 `scripts/verify.sh` 运行。
 
 浏览器检查需使用已安装 Playwright 及其 Chromium 的 Python 环境，然后启动模拟前端：
 

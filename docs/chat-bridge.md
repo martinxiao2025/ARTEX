@@ -3,7 +3,7 @@
 聊天机器人让操作者从聊天应用而不是 Web 界面与 ARTEX 对话。Telegram 是
 第一个传输方式。本页介绍如何连接机器人、谁可以使用它、任务命令、
 主智能体对话以及远程审批
-（[issue #5](https://github.com/BaaRai/ARTEX/issues/5)）。
+（[issue #5](https://github.com/martinxiao2025/ARTEX/issues/5)）。
 
 出站通知（把发现推送到聊天）是另一个功能，位于
 **System → Notifications**，无需机器人也能工作。
