@@ -39,6 +39,7 @@ services:
       args:
         ARTEX_VERSION: ${ARTEX_VERSION:-dev}
         ARTEX_REVISION: ${ARTEX_REVISION:-}
+        GOPROXY: ${GOPROXY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     image: artex:local
@@ -131,6 +132,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.runner
+      args:
+        GOPROXY: ${GOPROXY:-}
     image: artex-runner:local
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker

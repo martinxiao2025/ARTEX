@@ -7,6 +7,9 @@ COPY landlock/ ./landlock/
 COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-runner/ ./cmd/artex-runner/
+# Go module proxy override for restricted networks (set GOPROXY in .env, e.g.
+# https://goproxy.cn,direct). Empty/undefined keeps Go's default proxy.
+ARG GOPROXY
 ARG ARTEX_VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH

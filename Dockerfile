@@ -30,6 +30,9 @@ RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 # stage runs on the build platform and cross-compiles to $TARGETARCH without QEMU.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
+# Go module proxy override for restricted networks (set GOPROXY in .env, e.g.
+# https://goproxy.cn,direct). Empty/undefined keeps Go's default proxy.
+ARG GOPROXY
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
