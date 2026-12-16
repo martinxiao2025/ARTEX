@@ -1,8 +1,8 @@
-# Tracing
+# 追踪
 
-Capture detailed execution traces for debugging and analysis. Traces include DOM snapshots, screenshots, network activity, and console logs.
+捕获详细的执行跟踪以进行调试和分析。跟踪包括 DOM 快照、屏幕截图、网络活动和控制台日志。
 
-## Basic Usage
+## 基本用法
 
 ```bash
 # Start trace recording
@@ -17,51 +17,51 @@ playwright-cli fill e2 "test"
 playwright-cli tracing-stop
 ```
 
-## Trace Output Files
+## 跟踪输出文件
 
-When you start tracing, Playwright creates a `traces/` directory with several files:
+当您开始跟踪时，Playwright 将创建一个包含多个文件的 `traces/` 目录：
 
 ### `trace-{timestamp}.trace`
 
-**Action log** - The main trace file containing:
-- Every action performed (clicks, fills, navigations)
-- DOM snapshots before and after each action
-- Screenshots at each step
-- Timing information
-- Console messages
-- Source locations
+**操作日志** - 主要跟踪文件包含：
+- 执行的每个操作（点击、填充、导航）
+- DOM 每个操作之前和之后的快照
+- 每一步的截图
+- 计时信息
+- 控制台消息
+- 来源地点
 
 ### `trace-{timestamp}.network`
 
-**Network log** - Complete network activity:
-- All HTTP requests and responses
-- Request headers and bodies
-- Response headers and bodies
-- Timing (DNS, connect, TLS, TTFB, download)
-- Resource sizes
-- Failed requests and errors
+**网络日志** - 完整的网络活动：
+- 所有 HTTP 请求和响应
+- 请求标头和正文
+- 响应标头和正文
+- 计时（DNS、连接、TLS、TTFB、下载）
+- 资源规模
+- 失败的请求和错误
 
 ### `resources/`
 
-**Resources directory** - Cached resources:
-- Images, fonts, stylesheets, scripts
-- Response bodies for replay
-- Assets needed to reconstruct page state
+**资源目录** - 缓存资源：
+- 图像、字体、样式表、脚本
+- 用于重放的响应主体
+- 重建页面状态所需的资源
 
-## What Traces Capture
+## 捕获什么痕迹
 
-| Category | Details |
+|类别 |详情 |
 |----------|---------|
-| **Actions** | Clicks, fills, hovers, keyboard input, navigations |
-| **DOM** | Full DOM snapshot before/after each action |
-| **Screenshots** | Visual state at each step |
-| **Network** | All requests, responses, headers, bodies, timing |
-| **Console** | All console.log, warn, error messages |
-| **Timing** | Precise timing for each operation |
+| **行动** |单击、填充、悬停、键盘输入、导航 |
+| **DOM** |完整 DOM 快照 before/after 每个操作 |
+| **截图** |每一步的视觉状态 |
+| **网络** |所有请求、响应、标头、正文、时间 |
+| **控制台** |所有console.log、警告、错误消息|
+| **时间** |每次操作的精确计时 |
 
-## Use Cases
+## 使用案例
 
-### Debugging Failed Actions
+### 调试失败的操作
 
 ```bash
 playwright-cli tracing-start
@@ -74,7 +74,7 @@ playwright-cli tracing-stop
 # Open trace to see DOM state when click was attempted
 ```
 
-### Analyzing Performance
+### 分析绩效
 
 ```bash
 playwright-cli tracing-start
@@ -84,7 +84,7 @@ playwright-cli tracing-stop
 # View network waterfall to identify slow resources
 ```
 
-### Capturing Evidence
+### 获取证据
 
 ```bash
 # Record a complete user flow for documentation
@@ -100,20 +100,20 @@ playwright-cli tracing-stop
 # Trace shows exact sequence of events
 ```
 
-## Trace vs Video vs Screenshot
+## 跟踪、视频、屏幕截图
 
-| Feature | Trace | Video | Screenshot |
+|特色|追踪|视频 |截图|
 |---------|-------|-------|------------|
-| **Format** | .trace file | .webm video | .png/.jpeg image |
-| **DOM inspection** | Yes | No | No |
-| **Network details** | Yes | No | No |
-| **Step-by-step replay** | Yes | Continuous | Single frame |
-| **File size** | Medium | Large | Small |
-| **Best for** | Debugging | Demos | Quick capture |
+| **格式** | .trace 文件 | .webm 视频 | .png/.jpeg 图像 |
+| **DOM 检查** |是的 |没有 |没有 |
+| **网络详细信息** |是的 |没有 |没有 |
+| **逐步重播** |是的 |连续 |单帧|
+| **文件大小** |中等|大|小|
+| **最适合** |调试|演示 |快速捕捉 |
 
-## Best Practices
+## 最佳实践
 
-### 1. Start Tracing Before the Problem
+### 1. 在问题发生之前开始追踪
 
 ```bash
 # Trace the entire flow, not just the failing step
@@ -123,17 +123,17 @@ playwright-cli open https://example.com
 playwright-cli tracing-stop
 ```
 
-### 2. Clean Up Old Traces
+### 2. 清理旧痕迹
 
-Traces can consume significant disk space:
+跟踪可能会消耗大量磁盘空间：
 
 ```bash
 # Remove traces older than 7 days
 find .playwright-cli/traces -mtime +7 -delete
 ```
 
-## Limitations
+## 局限性
 
-- Traces add overhead to automation
-- Large traces can consume significant disk space
-- Some dynamic content may not replay perfectly
+- 跟踪增加了自动化的开销
+- 大痕迹可能会消耗大量磁盘空间
+- 某些动态内容可能无法完美重播

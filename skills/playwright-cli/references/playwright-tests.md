@@ -1,6 +1,6 @@
-# Running Playwright Tests
+# 运行剧作家测试
 
-To run Playwright tests, use the `npx playwright test` command, or a package manager script. To avoid opening the interactive html report, use `PLAYWRIGHT_HTML_OPEN=never` environment variable.
+要运行 Playwright 测试，请使用 `npx playwright test` 命令或包管理器脚本。要避免打开交互式 html 报告，请使用 `PLAYWRIGHT_HTML_OPEN=never` 环境变量。
 
 ```bash
 # Run all tests
@@ -10,13 +10,13 @@ PLAYWRIGHT_HTML_OPEN=never npx playwright test
 PLAYWRIGHT_HTML_OPEN=never npm run special-test-command
 ```
 
-# Debugging Playwright Tests
+# 调试剧作家测试
 
-To debug a failing Playwright test, run it with `--debug=cli` option. This command will pause the test at the start and print the debugging instructions.
+要调试失败的 Playwright 测试，请使用 `--debug=cli` 选项运行它。该命令将在开始时暂停测试并打印调试指令。
 
-**IMPORTANT**: run the command in the background and check the output until "Debugging Instructions" is printed. Make sure to stop the command after you have finished.
+**IMPORTANT**：在后台运行命令并检查输出，直到打印“调试指令”。确保完成后停止该命令。
 
-Once instructions containing a session name are printed, use `playwright-cli` to attach the session and explore the page.
+打印包含会话名称的说明后，使用 `playwright-cli` 附加会话并浏览页面。
 
 ```bash
 # Run the test
@@ -29,11 +29,11 @@ PLAYWRIGHT_HTML_OPEN=never npx playwright test --debug=cli
 playwright-cli attach tw-abcdef
 ```
 
-Keep the test running in the background while you explore and look for a fix.
-The test is paused at the start, so you should step over or pause at a particular location
-where the problem is most likely to be.
+当您探索并寻找修复方案时，请保持测试在后台运行。
+测试在开始时暂停，因此您应该跨过或在特定位置暂停
+最有可能出现问题的地方。
 
-Every action you perform with `playwright-cli` generates corresponding Playwright TypeScript code.
-This code appears in the output and can be copied directly into the test. Most of the time, a specific locator or an expectation should be updated, but it could also be a bug in the app. Use your judgement.
+您使用 `playwright-cli` 执行的每个操作都会生成相应的 Playwright TypeScript 代码。
+此代码出现在输出中，可以直接复制到测试中。大多数时候，应该更新特定的定位器或期望，但这也可能是应用程序中的错误。运用你的判断力。
 
-After fixing the test, stop the background test run. Rerun to check that test passes.
+修复测试后，停止后台测试运行。重新运行以检查测试是否通过。

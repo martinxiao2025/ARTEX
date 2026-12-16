@@ -1,17 +1,17 @@
-# Pre-submission report review
+# 提交前报告审查
 
-The submission-validation loop: review a vulnerability report against a
-program's eligibility rules BEFORE submitting, fix the gaps, re-review, submit
-only on SUBMIT-READY. Catches locally what the program's triage would catch
-later, while fixing it is still free.
+提交-验证循环：根据漏洞审查漏洞报告
+项目资格规则 BEFORE 提交，修复漏洞，重新审核，提交
+仅在 SUBMIT-READY 上。本地捕获程序分类会捕获的内容
+后来，虽然修复它仍然是免费的。
 
-Uses the same measurement discipline as the benchmark harness: the reviewer is
-an independent LLM that must pass a falsification battery before it is allowed
-to grade (an obviously eligible report must pass, an obviously out-of-scope one
-must fail), it refuses to review a report written by its own model, and every
-verdict cites the rule it applied plus a concrete fix.
+使用与基准测试工具相同的测量规则：审核者是
+一个独立的LLM，必须通过伪造电池才能被允许
+评分（明显合格的报告必须通过，明显超出范围的报告必须通过）
+一定会失败），它拒绝审查由自己的模型编写的报告，并且每个
+判决引用了它所应用的规则以及具体的解决方案。
 
-## The loop
+## 循环
 
 ```
 finding + report
@@ -26,22 +26,22 @@ review.py --report report.md --rules rules/<program>.json
    submit
 ```
 
-Exit codes: `0` submit-ready, `2` gaps found, `3` reviewer not trusted
-(battery failed or configuration error).
+退出代码：`0` 提交就绪、发现 `2` 间隙、`3` 审阅者不受信任
+（电池故障或配置错误）。
 
-## Checks
+## 支票
 
-| Check | What it enforces |
+|检查 |它强制执行什么 |
 |---|---|
-| eligibility | class is in the rules' accepted list and not in the rejected list (cites both) |
-| poc_remote | reproduction is a remote attacker over HTTP, not server-side access |
-| reproduction | a third party can follow it; requests complete; expected vs actual stated |
-| impact_measured | quantified with denominator or a demonstrated outcome, not adjectives |
-| consolidation | one finding per report; same-type findings consolidated |
-| version_current | component + exact version + latest-at-time stated |
-| ban_risk | no untested claims presented as verified |
+|资格 |类位于规则的接受列表中，而不是在拒绝列表中（引用两者）|
+| poc_远程 |复制是远程攻击者通过HTTP，而不是服务器端访问|
+|繁殖|第三方可以遵循它；请求完成；预期与实际陈述|
+|影响测量 |用分母或已证明的结果而不是形容词来量化 |
+|整合|每份报告一项发现；综合同类研究结果 |
+|当前版本 |组件 + 确切版本 + 声明的最新版本 |
+|禁令风险 |没有未经验证的声明被视为已验证 |
 
-## Usage
+## 用法
 
 ```bash
 REVIEW_API=https://api.example.com REVIEW_API_KEY=... REVIEW_MODEL=<reviewer> \
@@ -49,22 +49,22 @@ python3 review.py --report my-finding.md --rules rules/strict-vdp.json \
     --subject-model <model that wrote the report>
 ```
 
-`--subject-model` exists so a model never reviews its own writing (pass
-`--allow-self-review` to override knowingly). Verdicts land next to the report
-as `<report>.review.json` with every check, the applied rule, the reason, and
-the suggested fix.
+`--subject-model` 存在，因此模型永远不会检查自己的写作（通过
+`--allow-self-review` 故意覆盖）。判决书附在报告旁边
+作为 `<report>.review.json` 每次检查、应用的规则、原因和
+建议的修复。
 
-## Rule files
+## 规则文件
 
-`rules/strict-vdp.json` is the default: a strict disclosure policy's shape
-(accepted classes with chaining conditions, rejected classes, format
-requirements, risk notes). Copy it per program and paste the program's exact
-published criteria — the reviewer judges only against what the file says, so
-fidelity to the real policy is the file's job, not the reviewer's.
+`rules/strict-vdp.json` 是默认值：严格的披露策略的形状
+（具有链接条件的接受类、拒绝类、格式
+要求、风险说明）。每个程序复制它并粘贴该程序的确切内容
+公布的标准——审阅者仅根据文件内容进行判断，所以
+忠实于真实政策是文件的工作，而不是审阅者的工作。
 
-## Limits
+## 限制
 
-The reviewer is an LLM and can misjudge; every verdict carries its reason and
-the rule text, so audit before trusting a pass. A single pass is one opinion:
-for high-stakes submissions, re-run after every edit (the loop is cheap; a
-rejection is not).
+审稿人是LLM，可能会误判；每个判决都有其理由
+规则文本，因此在信任通行证之前进行审核。一次通过就是一种意见：
+对于高风险的提交，每次编辑后重新运行（循环很便宜；a
+拒绝则不然）。

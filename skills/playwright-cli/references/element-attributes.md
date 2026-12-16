@@ -1,8 +1,8 @@
-# Inspecting Element Attributes
+# 检查元素属性
 
-When the snapshot doesn't show an element's `id`, `class`, `data-*` attributes, or other DOM properties, use `eval` to inspect them.
+当快照不显示元素的 `id`、`class`、`data-*` 属性或其他 DOM 属性时，请使用 `eval` 来检查它们。
 
-## Examples
+## 示例
 
 ```bash
 playwright-cli snapshot

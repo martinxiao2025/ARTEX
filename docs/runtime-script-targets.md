@@ -1,39 +1,39 @@
-# Script target extraction in required Docker mode
+# 所需 Docker 模式下的脚本目标提取
 
-Bash and custom command/script handlers execute behind the mandatory per-task
-proxy. For a task with no enabled global/task block rules and no enabled task
-allow rules, Bash command strings and rendered command/script bodies are no
-longer interpreted as evidence of a network request. Printing a URL, a heredoc,
-or grepping an IP does not create target approval requests at those scan
-points. Main already avoids DNS for unapproved names after #993. Actual connections still require proxy scope.
+Bash 和自定义 command/script 处理程序在强制每个任务后面执行
+代理。对于没有启用 global/task 块规则且没有启用任务的任务
+允许规则，Bash 命令字符串和渲染的 command/script 主体都不是
+不再被解释为网络请求的证据。打印 URL，一个定界符，
+或 grep IP 不会在这些扫描中创建目标批准请求
+点。对于 #993 之后未经批准的名称，Main 已避免使用 DNS。实际连接仍然需要代理范围。
 
-This is independent of the network_access tool in #815. Native HTTP tools,
-unmanaged remote tools, and sandbox-off execution retain their target gates.
-Only trusted sandbox context setup enables the optimization; JSON arguments
-cannot do so. Retests use conversation scopes rather than task scopes and keep
-the classic scan: local commands pass, while declared targets require approval.
+这与 #815 中的 network_access 工具无关。原生 HTTP 工具，
+非托管远程工具和沙箱关闭执行保留其目标门。
+只有受信任的沙箱上下文设置才能实现优化； JSON 参数
+不能这样做。重新测试使用对话范围而不是任务范围并保留
+经典扫描：本地命令通过，而声明的目标需要批准。
 
-Custom tool preflight still scans input parameters. Only their rendered
-command/script handlers can skip a scan; HTTP handlers always gate the rendered
-URL. No tool-kind/name snapshot is retained at intent start, so changing a
-custom tool to HTTP cannot leave its generic preflight exempt.
+自定义工具预检仍会扫描输入参数。只有他们渲染的
+command/script 处理程序可以跳过扫描； HTTP 处理程序始终对渲染进行门控
+URL。在意图启动时没有保留 tool-kind/name 快照，因此更改
+HTTP 的自定义工具不能免除其通用预检。
 
-Block and task allow rules are reread before each skipped scan. Any enabled
-rule restores the existing scan for that task, including URL and fuzzy-IP
-blocks. Task allow rules can grant proxy egress but cannot satisfy the target
-gate's human pin or remove its audit trail. Unreadable policy refuses execution.
-The conservative block fallback remains necessary until matching runtime deny
-coverage is available; URL/path rules cannot simply be handed to an opaque
-CONNECT proxy. No deny transport, matcher, or proxy protocol is added here.
+在每次跳过的扫描之前都会重新读取块和任务允许规则。任何已启用的
+规则恢复该任务的现有扫描，包括 URL 和 fuzzy-IP
+块。任务允许规则可以授予代理出口但无法满足目标
+门的人为密码或删除其审计跟踪。不可读的策略拒绝执行。
+保守的块回退仍然是必要的，直到匹配运行时拒绝
+承保范围可用； URL/path 规则不能简单地交给不透明的人
+CONNECT 代理。此处未添加拒绝传输、匹配器或代理协议。
 
-Default installs retain the classic scan: the four seeded, enabled global
-block rules prevent this optimization. Disabling protection to activate it is
-not recommended; general default-policy support requires runtime deny handling
-(#821). This PR only covers tasks whose policy already has no such rules.
+默认安装保留经典扫描：四个种子，启用全局
+块规则阻止了这种优化。禁用保护来激活它是
+不推荐；一般默认策略支持需要运行时拒绝处理
+(#821)。此 PR 仅涵盖其政策尚未包含此类规则的任务。
 
-On the skipped path there is no per-destination target pin or target-decision
-row. Approved task/company scope is the network authorization, enforced by the
-mandatory proxy; out-of-scope connections are denied. Proxy egress events and
-tool history are not a replacement for target-gate decision auditing. Runtime
-approval and equivalent decision auditing remain follow-up work, not guarantees
-of this PR.
+在跳过的路径上没有每个目的地的目标引脚或目标决策
+行。批准的 task/company 范围是网络授权，由
+强制代理；超出范围的连接被拒绝。代理出口事件和
+工具历史记录不能替代目标门决策审核。运行时
+批准和同等决策审核仍然是后续工作，而不是保证
+此公关的。

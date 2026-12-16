@@ -1,126 +1,126 @@
-# ARTEX architecture (code-level companion)
+# ARTEX 架构（代码级伴侣）
 
-The README's [Architecture](https://github.com/BaaRai/ARTEX#architecture) section has the
-component diagram and the 10,000-foot view. This document records the code-level map,
-the execution flow and the trust boundaries that are easy to miss when reading the
-packages in isolation.
+README 的 [Architecture](https://github.com/BaaRai/ARTEX#architecture) 部分有
+组件图和 10,000 英尺视图。这个文档记录了代码级别的映射，
+阅读时容易错过的执行流程和信任边界
+隔离的包裹。
 
-## 1. The two graphs
+## 1. 两张图
 
-ARTEX keeps two linked graphs, both in PostgreSQL (`db/schema.sql`):
+ARTEX 保留两个链接图，都在 PostgreSQL 中 (`db/schema.sql`)：
 
-| Graph | Answers | Main tables | Code |
+|图|答案 |主表|代码|
 | --- | --- | --- | --- |
-| **Asset graph** | *What exists?* | `companies`, `company_scope`, `assets`, `task_scope` | `db/assets.go`, `db/companies.go`, `db/company_scope.go`, `db/task_assets.go` |
-| **Exploration graph** | *What was tried, with what result and why?* | `explorations`, `exploration_nodes`, `activity`, `intent_*`, `coverage_*` | `db/exploration.go`, `db/coverage_ledger.go`, `db/finding_assets.go` |
+| **资产图** | *存在什么？* | `companies`、`company_scope`、`assets`、`task_scope` | `db/assets.go`、`db/companies.go`、`db/company_scope.go`、`db/task_assets.go` |
+| **探索图** | *尝试了什么，结果如何，为什么？* | `explorations`、`exploration_nodes`、`activity`、`intent_*`、`coverage_*` | `db/exploration.go`、`db/coverage_ledger.go`、`db/finding_assets.go` |
 
-Anchors tie a finding to the assets that justify it (`db/finding_assets.go`). Traffic
-snapshots are archived separately and referenced from findings
+锚点将发现与证明其合理性的资产联系起来 (`db/finding_assets.go`)。交通
+快照单独存档并从调查结果中引用
 (`db/finding_traffic.go`, `db/finding_traffic_archive.go`, `traffic/archive.go`).
 
-`db.Open` executes the idempotent `schema.sql` on every startup, then applies pending
-numbered migrations from `db/migrations/*.sql`, recording name + SHA-256 in
-`schema_migrations`. A published migration is never edited; fix forward with a new one.
+`db.Open` 在每次启动时执行幂等 `schema.sql`，然后应用挂起的
+来自 `db/migrations/*.sql` 的编号迁移，记录名称 + SHA-256
+`schema_migrations`。已发布的迁移永远不会被编辑；用一个新的修复前进。
 
-## 2. Package map
+## 2. 套餐图
 
-| Package | Responsibility | Notes |
+|套餐 |责任|笔记|
 | --- | --- | --- |
-| `cmd/artex` | Process entry point | Flags (`-addr`, `-data`, `-proxy`), startup config snapshot, signal handling, graceful drain |
-| `config` | Resolve config file + env | `Path`, `Load`, `PostgresDSN`, `SkillDir`, `KeyDir`, `Redact`. Env wins over file |
-| `db` | All persistence | `DB`, `Manager`-independent stores; AES-256-GCM secret columns in `secrets.go` |
-| `agent` | LLM roles and tools | `goals`, `planner`, `worker`, `mainagent`, `retester`; `ToolSet` in `tools.go`; tool catalog in `toolcatalog.go` |
-| `server` | HTTP API + orchestration | `net/http` mux (~270 routes), `Manager`, `Engine`, JWT auth, SSE broadcaster |
-| `traffic` | Recording proxy | MITM proxy built on `go-mitmproxy`, replay, rewrite rules, body archive |
-| `evidence` | Evidence store | Persisted request/response snapshots used by findings |
-| `intercept` | Approval gate | Judge, argv grammar, target gate, pins, risk scoring (a `PreToolUse` hook) |
-| `guard` | Hook wiring | Binds `intercept` decisions into Norma's hook registry; `NewTargetOnly` for planner/mainagent |
-| `egress` | Noise governor | Per-host token bucket, jitter, concurrency caps, 429/503 backoff; default profile is strict passthrough |
-| `llmpool` / `llmrec` | Provider pool / recorder | Rotation, health, usage + raw wire capture |
-| `mcphttp` | MCP client | HTTP/SSE transport for configured MCP servers |
-| `notify` | Outbound notifications | Email, webhook, Telegram, Slack, Microsoft Teams, Feishu, DingTalk, WeCom with masking and SSRF guards |
-| `report` | Deliverables | Markdown, CSV and JSON rendering of findings |
-| `sidequestion` | Operator Q&A | Asks a human mid-run and suspends intent until answered |
-| `skills/` | Skill definitions | One `SKILL.md` per subdirectory, loaded from `SkillDir()` |
+| `cmd/artex` |进程入口点|标志（`-addr`、`-data`、`-proxy`）、启动配置快照、信号处理、优雅耗尽 |
+| `config` |解析配置文件+env | `Path`、`Load`、`PostgresDSN`、`SkillDir`、`KeyDir`、`Redact`。环境胜过文件 |
+| `db` |所有的坚持| `DB`、`Manager`独立存储； AES-256-GCM `secrets.go` 中的秘密列 |
+| `agent` | LLM 角色和工具 | `goals`、`planner`、`worker`、`mainagent`、`retester`； `tools.go` 中的 `ToolSet`； `toolcatalog.go` 中的工具目录 |
+| `server` | HTTP API + 编排 | `net/http` 多路复用器（约 270 条路由）、`Manager`、`Engine`、JWT 身份验证、SSE 广播 |
+| `traffic` |录音代理| MITM 代理构建于 `go-mitmproxy`、重放、重写规则、正文存档 |
+| `evidence` |证据存储|持久化调查结果使用的 request/response 快照 |
+| `intercept` |审批门禁|法官、argv 语法、目标门、引脚、风险评分（`PreToolUse` 挂钩）|
+| `guard` |挂钩接线|将 `intercept` 决策绑定到 Norma 的钩子注册表中； `NewTargetOnly` 为 planner/mainagent |
+| `egress` |噪音调节器|每主机令牌桶、抖动、并发上限、429/503 退避；默认配置文件是严格直通|
+| `llmpool` / `llmrec` |供应商池/记录器|旋转、生命值、使用 + 原始线捕获 |
+| `mcphttp` | MCP 客户端 |用于配置的 MCP 服务器的 HTTP/SSE 传输 |
+| `notify` |出站通知 |电子邮件、webhook、Telegram、Slack、Microsoft Teams、飞书、钉钉、WeCom 带屏蔽和 SSRF 防护 |
+| `report` |可交付成果 | Markdown、CSV 和 JSON 渲染结果 |
+| `sidequestion` |运营商问答 |在运行中询问人类并暂停意图直至得到答复 |
+| `skills/` |技能定义 |每个子目录一个 `SKILL.md`，从 `SkillDir()` | 加载
 
-The frontend lives in `web/` (Next.js 16, React 19) and is embedded into the Go
-binary via `server/webui_embed.go` when built with `-tags embedui`.
+前端位于 `web/` (Next.js 16, React 19) 中并嵌入到 Go 中
+当使用 `-tags embedui` 构建时，通过 `server/webui_embed.go` 进行二进制。
 
-## 3. End-to-end flow: goal → finding with evidence
+## 3. 端到端流程：目标→发现证据
 
-1. **Task creation.** `server.createTask` → `Manager.CreateTaskWithOptions` writes the
-   task, its scope and seed goals, and creates the exploration graph (`db/tasks.go`).
-2. **Loop start.** `Engine.Run` (`server/engine.go`) starts a planner loop and N worker
-   goroutines under a task-scoped context. Nothing needs an LLM to be configured for the
-   loops to exist; they idle until one is.
-3. **Decomposition.** The `goals` role writes goals and operation constraints through
+1. **创建任务。** `server.createTask` → `Manager.CreateTaskWithOptions` 写入
+   任务、其范围和种子目标，并创建探索图 (`db/tasks.go`)。
+2. **循环开始。** `Engine.Run` (`server/engine.go`) 启动一个规划器循环和 N 个工作线程
+   任务范围上下文下的 goroutine。不需要为 LLM 配置任何内容
+   循环存在；他们闲着，直到有人闲着。
+3. **分解。** `goals`角色通过写入目标和操作约束
    `set_goals` / `set_constraints` (`agent/toolcatalog.go`, `agent/tools.go`).
-4. **Planning.** `Planner.Plan` (`agent/planner.go`) reads the route, queries the asset
-   graph, judges goals and emits intents (`addOneIntent`). Every intent is an
-   exploration node, so it is auditable like any other activity.
-5. **Execution.** `Worker.Execute` (`agent/worker.go`) claims an intent, runs tools with
-   the guard hooks attached and writes observed facts back to the exploration graph.
-6. **Tools and traffic.** Shell and HTTP/WebFetch calls go through the recording proxy
-   and the egress governor. Platform-owned HTTP clients use `intercept.PinnedDialer`
-   and `intercept.RedirectCheck`, so a redirect or a direct retry is re-checked at
-   dial time. When a call's traffic goes through a proxy, the gate checks its pins by
-   name only: the proxy makes the outbound connection, so no IP binding can be claimed.
-   This is decided per check, never stored on the pin: a connection the platform opens
-   itself (`PinnedDialer`: the target fingerprint, asset enrichment, an http tool without
-   a proxy) always goes to the addresses it compared, whatever proxy is set.
-7. **Findings.** `addFinding` (`agent/tools.go`) records severity, class, confidence and
-   asset references; `db/findings.go` dedups and keeps the status workflow. Evidence is
-   linked to captured traffic (`traffic/evidence.go`, `db/finding_traffic.go`).
-8. **Completion.** `prove_goal` marks a goal met; the last met goal completes the task.
-   `goal_met` is deliberately unbound by default because it bypasses per-goal proof.
+4. **规划。** `Planner.Plan` (`agent/planner.go`) 读取路线，查询资产
+   图表，判断目标并发出意图（`addOneIntent`）。每一个意图都是一个
+   探索节点，因此它像任何其他活动一样是可审计的。
+5. **执行。** `Worker.Execute` (`agent/worker.go`) 声明意图，运行工具
+   附加防护钩并将观察到的事实写回到探索图中。
+6. **工具和流量。** Shell 和 HTTP/WebFetch 调用通过录制代理
+   和出口州长。平台拥有的 HTTP 客户端使用 `intercept.PinnedDialer`
+   和 `intercept.RedirectCheck`，因此重新检查重定向或直接重试
+   拨号时间。当呼叫流量通过代理时，网关会通过以下方式检查其引脚：
+   仅名称：代理进行出站连接，因此无法声明 IP 绑定。
+   这是根据检查决定的，从不存储在引脚上：平台打开的连接
+   本身（`PinnedDialer`：目标指纹、资产丰富、没有的http工具
+   代理）始终会转到它比较的地址，无论设置什么代理。
+7. **结果。** `addFinding` (`agent/tools.go`) 记录严重性、类别、置信度和
+   资产参考； `db/findings.go` 进行重复数据删除并保持状态工作流程。证据是
+   链接到捕获的流量（`traffic/evidence.go`、`db/finding_traffic.go`）。
+8. **完成。** `prove_goal` 标志着目标已实现；最后达到的目标完成了任务。
+   `goal_met` 默认情况下故意未绑定，因为它绕过了每个目标的证明。
 
-### Traffic retention
+### 流量留存
 
-Recorded exchanges can outgrow the disk; bound finding evidence cannot. The
-`traffic_retention_days` setting (System → Settings, `0` = keep forever, the default)
-drives an hourly server-side sweep and an on-demand
-`POST /api/traffic/retention/run` ("Prune now"). The sweep calls
-`traffic.DeleteOlderThan(cutoff)` (`server/traffic_retention.go`), which reuses the
-staged host-tree deletion, blob GC and incremental index reclamation of the manual
-deletes. Evidence snapshots live in the evidence store and are untouched, so findings
-keep their receipts after the raw capture is gone.
+记录的交换可能会超出磁盘空间；有限的证据不能。这
+`traffic_retention_days` 设置（系统→设置，`0` = 永久保留，默认）
+驱动每小时一次的服务器端扫描和按需
+`POST /api/traffic/retention/run`（“立即修剪”）。扫荡召唤
+`traffic.DeleteOlderThan(cutoff)` (`server/traffic_retention.go`)，它重用了
+分阶段主机树删除、blob GC 和增量索引回收手册
+删除。证据快照存在于证据存储中且未受影响，因此调查结果
+原始捕获消失后保留收据。
 
-## 4. Execution control
+## 4. 执行控制
 
-- **Per-task context:** pause/cancel/kill attach a named cause via
-  `context.WithCancelCause` so the activity trace records who initiated a stop.
-- **Per-intent control:** the UI can pause/cancel one intent; `steerBox` queues a
-  planner course-correction that the worker's `PreToolUse` hook drains before the next
-  tool call, re-planning without killing the run.
-- **Delete barrier:** `Engine.BeginDelete` makes installing the barrier atomic with
-  registering an in-flight operation; after it returns, no new task-owned writes are
-  admitted and the task context is cancelled once existing writers drain.
-- **Quiet mode:** an unchanged open-goal fingerprint suppresses redundant planning
-  rounds while work is still in flight.
+- **每个任务上下文：** pause/cancel/kill 通过附加命名原因
+  `context.WithCancelCause` 因此活动跟踪记录谁发起了停止。
+- **每意图控制：** UI 可以 pause/cancel 一个意图； `steerBox` 将 a 排队
+  规划器路线修正，工作者的 `PreToolUse` 钩子在下一个钩子之前耗尽
+  工具调用，重新规划而不终止运行。
+- **删除屏障：** `Engine.BeginDelete` 使安装屏障原子化
+  登记飞行中的操作；返回后，没有新的任务拥有的写入
+  一旦现有的编写者耗尽，任务上下文就会被取消。
+- **安静模式：**不变的开放目标指纹抑制冗余规划
+  工作仍在进行中的情况下进行巡查。
 
-## 5. Trust boundaries
+## 5. 信任边界
 
-| Boundary | Implementation |
+|边界 |实施 |
 | --- | --- |
-| Tool output → model | Norma's untrusted-output boundary: nonce-tagged markers around tool results. On by default; `ARTEX_UNTRUSTED_BOUNDARY=0` disables it. See `agent/untrusted_boundary.go` |
-| Command → host | Allow rules match one Bash simple command with the exact prefix: a pipeline, redirection, wrapper (`env`, `sudo`, `xargs`, `find -exec`, a shell `-c`), substitution or expansion does not inherit an allow. Deny and ask rules also inspect every simple command inside wrappers, lists and pipelines. `ArgvPrefixOf` derives the human-readable prefix |
-| URL → network | Target gate + `PinnedDialer` + `RedirectCheck`: scope decisions are re-made against a fresh DNS lookup at dial time, and a client that dials the target itself connects only to the addresses it compared; traffic that goes through a proxy is checked by name only |
-| Secrets → disk/log | `db/secrets.go` seals API keys, proxy credentials, MCP env, task credentials and captured auth headers with AES-256-GCM, nonce per value, AAD `table.column`. JWT keys live in `KeyDir()`, never in the browsable data dir. The boot snapshot logs only `config.Redact(dsn)` |
-| Approval → audit | Every decision records the approver, source and decision. For decisions made in the panel or through the API, the approver is the user name of the request's principal (`requestPrincipal` in `server/principal.go`). The chat bridge records the chat app and the user's id in it. Turbo decisions record `turbo` as the deciding actor and no approver; history is queryable through `/api/intercept/history` and `/api/intercept/history/{id}` (with `/execution` for the audit detail). `/api/tasks/{id}/intercept-rules` manages rules, not history |
+|工具输出→模型| Norma 的不受信任输出边界：工具结果周围的随机数标记标记。默认开启； `ARTEX_UNTRUSTED_BOUNDARY=0` 禁用它。参见 `agent/untrusted_boundary.go` |
+|命令→主机|允许规则与具有确切前缀的一个 Bash 简单命令相匹配：管道、重定向、包装器（`env`、`sudo`、`xargs`、`find -exec`、shell `-c`）、替换或扩展不会继承允许。拒绝和询问规则还检查包装器、列表和管道内的每个简单命令。 `ArgvPrefixOf` 派生出人类可读的前缀 |
+| URL → 网络 |目标门 + `PinnedDialer` + `RedirectCheck`：在拨号时针对新的 DNS 查找重新做出范围决策，并且拨打目标本身的客户端仅连接到它比较的地址；仅按名称检查通过代理的流量 |
+|秘密 → disk/log | `db/secrets.go` 使用 AES-256-GCM、每个值的随机数、AAD `table.column` 密封 API 密钥、代理凭据、MCP env、任务凭据和捕获的身份验证标头。 JWT 密钥位于 `KeyDir()` 中，而不位于可浏览数据目录中。启动快照仅记录 `config.Redact(dsn)` |
+|批准→审核|每个决策都会记录批准人、来源和决策。对于在面板中或通过 API 做出的决策，批准者是请求主体的用户名（`server/principal.go` 中的 `requestPrincipal`）。聊天桥记录了聊天应用程序和用户的 ID。 Turbo 决策将 `turbo` 记录为决策者，没有批准者；历史记录可通过 `/api/intercept/history` 和 `/api/intercept/history/{id}` 查询（`/execution` 用于审核详细信息）。 `/api/tasks/{id}/intercept-rules` 管理规则，而不是历史 |
 
-## 6. Decisions
+## 6. 决定
 
-- **ADR-001 — Nonce-tagged untrusted output.** Tool output is framed with a per-run
-  nonce rather than trusting the model to distinguish instructions from data.
-- **ADR-002 — Pin at dial time.** A URL decision is not enough: DNS can change between
-  the hook and the connection, so the dialer re-resolves and connects only to compared
-  addresses.
-- **ADR-003 — AES-GCM with per-column AAD.** Sealed values are bound to their table and
-  column (and settings to their key), so a ciphertext cannot be moved to another field.
+- **ADR-001 — 带随机数标记的不可信输出。** 工具输出以每次运行为框架
+  随机数而不是信任模型来区分指令和数据。
+- **ADR-002 — 在拨号时固定。** URL 决定还不够：DNS 可以在
+  钩子和连接，因此拨号器重新解析并仅连接到比较
+  地址。
+- **ADR-003 — AES-GCM，每列 AAD。** 密封值绑定到其表，并且
+  列（及其密钥的设置），因此密文无法移动到另一个字段。
 
-## 7. Where to look next
+## 7. 下一步该看哪里
 
-- `docs/OPS.md` for startup, configuration precedence, backup and key rotation.
-- `docs/vulnerability-traffic-evidence.md` for how a finding keeps its receipts.
-- `docs/traffic-rewrite-rules.md` for the rewrite engine.
-- `scripts/verify.sh` to reproduce the CI checks locally.
+- `docs/OPS.md` 用于启动、配置优先级、备份和密钥轮换。
+- `docs/vulnerability-traffic-evidence.md` 了解调查结果如何保留其收据。
+- `docs/traffic-rewrite-rules.md` 为重写引擎。
+- `scripts/verify.sh` 在本地重现 CI 检查。

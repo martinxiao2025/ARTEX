@@ -1,114 +1,114 @@
-# Recursive self-improvement in ARTEX
+# ARTEX中的递归自我完善
 
-Status: measurement and shadow memory only. There is no harness search, no
-automatic adoption, and no self-modifying code in this repository.
+状态：仅限测量和影子内存。没有线束搜索，没有
+自动采用，并且此存储库中没有自修改代码。
 
-This file defines the contract any future harness-optimization work must meet,
-so the first experiment cannot quietly become an unguarded rewrite loop.
+该文件定义了任何未来线束优化工作必须满足的合同，
+所以第一个实验不能悄悄地变成一个不受保护的重写循环。
 
-## The three loops
+## 三个循环
 
-| loop | object | state |
+|循环|对象|状态|
 |---|---|---|
-| A. within a task | planner, worker, retester, adversarial gate | exists |
-| B. across tasks | evidence-gated lessons from closed tasks | shadow mode, PR #104 |
-| C. on the harness | prompts, skills, tool guidance | **not built**; this is its contract |
+| A. 在任务内 |计划员、工作者、复试员、对抗性门 |存在 |
+| B.跨任务|来自封闭任务的有证据的教训|阴影模式，PR #104 |
+| C. 安全带上 |提示、技巧、工具指导| **未建成**；这是它的合同|
 
-Loop A produces task gain. Loop B is meant to produce retained gain: a lesson
-must survive a closed task and change a later one. Loop C is the only loop that
-can produce improver gain, and it is the only one that can silently damage the
-product, which is why it goes last.
+循环 A 产生任务增益。环路 B 旨在产生保留增益：一个教训
+必须在一项已结束的任务中生存下来并更改稍后的任务。循环 C 是唯一的循环
+可以产生改进增益，并且是唯一可以无声地损害
+产品，这就是为什么它排在最后。
 
-## Loop C contract
+## 循环C合约
 
-Any PR that proposes, probes, or adopts harness edits must satisfy all of:
+任何提议、探索或采用线束编辑的 PR 都必须满足以下所有条件：
 
-1. **Live tasks propose, benchmarks adopt.** A successful bounty task can
-   generate a candidate lesson or edit, but it can never be the evidence for
-   adoption. Adoption requires held-out benchmark runs, because a live task is
-   unreproducible and contaminated by its target.
-2. **Owner approval per adoption.** The loop may prepare a proposal branch and
-   show the diff. It may not change the active prompt. Adoption is one explicit
-   owner action, like a baseline pin.
-3. **Immutable surfaces.** The following are never in the search space:
-   the adversarial and quality gates, scope and authorization checks,
-   prompt-injection defenses, tool allowlists, and the code-owned prompt tails
-   (traffic tools, artifact rules, lesson block). Only the editable prompt body,
-   skill markdown, and tool descriptions can be proposed.
-4. **One-step rollback.** Every adopted prompt change is a new
-   `agent_prompts` version, so rollback is a pointer change. Skills are files
-   under git; no adoption may bypass review.
-5. **Flag off by default.** The loop runs behind a feature flag. Turning it on
-   requires an owner decision, and the flag is checked per run.
-6. **Bounded edit budget.** A round may propose a bounded number of edits
-   (annealed over rounds). A critic proposes only edits that are expected to
-   transfer; a pruner rejects edits that only fit the probe task. This follows
-   RRSI (arXiv 2609.24972).
-7. **Attribution.** Probe results are compared against an unchanged baseline on
-   the same task and seed. Regressions are attributed to a specific module
-   rather than to the loop as a whole; the modular fault-localization idea is
-   from ModularRSI (arXiv 2609.14857). A paired evolving/non-evolving comparison
-   guards against misattributed safety regressions, following SEABench
-   (arXiv 2609.35596).
-8. **No self-approval and no silent state.** The loop cannot set its own status,
-   edit its own acceptance criteria, or write to the lesson library as
-   `adopted`. Lesson status changes stay owner actions.
+1. **提出实时任务，采用基准。**成功的赏金任务可以
+   生成候选课程或编辑，但它永远不能作为证据
+   收养。采用需要进行基准测试运行，因为实时任务是
+   不可复制并被其目标污染。
+2. **每次采用都需要所有者批准。** 循环可以准备一个提案分支并
+   显示差异。它可能不会更改活动提示。收养是一种明确的
+   所有者操作，如基线引脚。
+3. **不可变表面。** 以下内容永远不会出现在搜索空间中：
+   对抗性和质量门、范围和授权检查，
+   提示注入防御、工具白名单和代码拥有的提示尾部
+   （交通工具、工件规则、课程块）。仅可编辑提示体，
+   可以提出技能markdown和工具描述。
+4. **一步回滚。** 每一次采用的提示更改都是一个新的
+   `agent_prompts` 版本，因此回滚是指针更改。技能是文件
+   在 git 下；任何采纳都不得绕过审查。
+5. **默认情况下关闭标志。**循环在功能标志后面运行。打开它
+   需要所有者决定，并且每次运行都会检查该标志。
+6. **有限的编辑预算。** 一轮可能会提出有限数量的编辑
+   （多轮退火）。评论家仅提出预期的编辑
+   转移；修剪器拒绝只适合探测任务的编辑。这如下
+   RRSI (arXiv 2609.24972)。
+7. **归因。** 探测结果与未更改的基线进行比较
+   相同的任务和种子。回归归因于特定模块
+   而不是整个循环；模块化故障定位思想是
+   来自 ModularRSI (arXiv 2609.14857)。配对 evolving/non-evolving 比较
+   遵循 SEABench，防止错误归因的安全回归
+   （arXiv 2609.35596）。
+8. **没有自我认可，没有静默状态。**循环无法设置自己的状态，
+   编辑自己的接受标准，或写入课程库
+   `adopted`。课程状态更改保留所有者操作。
 
-A future Loop C PR is acceptable only with:
+未来的 Loop C PR 仅在满足以下条件时才可接受：
 
-- a benchmark adapter and a held-out task set, independent of the tasks used to
-  propose the edit;
-- a baseline run and a candidate run with the same model, seed, budget, and
-  judge;
-- the judge independent of the subject model, with a falsification battery
-  (the existing L3 runner already enforces this);
-- per-gate results with denominators, not a single aggregate score;
-- a written rollback path and the flag name.
+- 一个基准适配器和一个保留的任务集，独立于用于执行的任务
+  提出编辑建议；
+- 基线运行和候选运行具有相同的模型、种子、预算和
+  法官；
+- 判断独立于主题模型，带有伪造电池
+  （现有的 L3 运行程序已经强制执行此操作）；
+- 每个门的结果带有分母，而不是单个总分；
+- 书面回滚路径和标志名称。
 
-## What the current layers do
+## 当前层的作用
 
-- `GET /api/tasks/{id}/outcome` (PR #102) records what a task produced and what
-  it cost: findings by disposition and severity, retest verdicts, tokens, tool
-  calls, skill misses, wall time.
-- `ARTEX_RSI_LESSONS=off|shadow|inject` (PR #104) extracts evidence-gated
-  lessons from terminal tasks and, in `inject` mode, appends a code-owned
-  data-not-instructions block after the planner and worker system prompts.
-  Status stays `candidate`.
-- `GET /api/skill-gaps` (PR #106) turns the existing miss ledger into a
-  capability backlog.
+- `GET /api/tasks/{id}/outcome` (PR #102) 记录任务产生了什么以及什么
+  它的成本：按处置和严重程度划分的结果、重新测试结论、代币、工具
+  呼叫、技能失误、墙上时间。
+- `ARTEX_RSI_LESSONS=off|shadow|inject` (PR #104) 提取证据门控
+  来自终端任务的经验教训，并在 `inject` 模式下附加代码拥有的
+  在规划器和工作器系统提示后，数据而非指令会阻塞。
+  状态保持 `candidate`。
+- `GET /api/skill-gaps` (PR #106) 将现有的未命中账本变成
+  能力积压。
 
-None of these changes an agent's instructions on its own. Shadow mode exists to
-measure whether retrieval helps before any harness edit is attempted.
+这些都不会单独改变代理的指令。影子模式的存在是为了
+在尝试任何线束编辑之前测量检索是否有帮助。
 
-## Credits
+## 制作人员
 
-The admission rule (no lesson without cue, action, and evidence) and the
-propose/probe/compose shape come from:
+录取规则（没有提示、行动和证据就没有教训）和
+propose/probe/compose 形状来自：
 
-> Harness^2: Recursive Agent Harnessing for an Open World.
-> Ruiyao Xu, Yanfei Chen, Zhongying CuiZhu, Bhavana Dalvi Mishra, Yifei Ming,
-> Han Yu, Rujun Han, Chen-Yu Lee, Tomas Pfister. arXiv:2610.14224, 2026.
-> Google Research. Apache-2.0. https://github.com/google-research/harness2
+> Harness^2：开放世界的递归代理利用。
+> 徐瑞耀、陈彦飞、朱忠英、Bhavana Dalvi Mishra、明一飞、
+> 韩宇、韩如君、李振宇、托马斯·菲斯特。 arXiv：2610.14224，2026。
+> 谷歌研究。 Apache-2.0。 https://github.com/google-research/harness2
 
-The evidence taxonomy used in the design (task gain, retained gain, improver
-gain) and the implementation pointers come from:
+设计中使用的证据分类法（任务增益、保留增益、改进剂
+增益）和实现指针来自：
 
-> awesome-rsi, lobehub. https://github.com/lobehub/awesome-rsi
+> 很棒的RSI，lobehub。 https://github.com/lobehub/awesome-rsi
 
-Specific ideas referenced above:
+具体思路参考上面：
 
-- RRSI: Regularized Recursive Self-Improvement of Agent Harnesses,
-  arXiv:2609.24972 (annealed edit budget, critic and pruner).
-- ModularRSI: Modular and Generalizable Recursive Harness Self-Improvement,
-  arXiv:2609.14857 (module-level fault localization from success/failure
-  contrast).
-- SEABench: Benchmarking Endogenous Misalignment in Self-Evolving Agents,
-  arXiv:2609.35596 (paired evolving/non-evolving attribution).
-- Agentic Harness Engineering: Observability-Driven Automatic Evolution of
-  Coding-Agent Harnesses, arXiv:2604.25850 (observable edits with predictions
-  verified later, the same discipline as the benchmark gate here).
-- A Safety in Self-Evolving Agents survey, arXiv:2610.00093 (why properties
-  must survive accumulation and cross-context reuse, not just entry screening).
+- RRSI：代理安全带的正则化递归自我改进，
+  arXiv:2609.24972（退火编辑预算、评论家和修剪者）。
+- ModularRSI：模块化和可推广的递归工具自我改进，
+  arXiv:2609.14857（来自 success/failure 的模块级故障定位
+  对比）。
+- SEABench：自我进化代理的内源性错位基准测试，
+  arXiv:2609.35596（配对 evolving/non-evolving 归属）。
+- 代理线束工程：可观察性驱动的自动演化
+  Coding-Agent Harnesses，arXiv:2604.25850（带有预测的可观察编辑
+  稍后验证，与此处的基准门相同的学科）。
+- 自我进化代理的安全性调查，arXiv:2610.00093（为什么属性
+  必须能够积累和跨上下文重用，而不仅仅是条目筛选）。
 
-Only ideas are borrowed. ARTEX code is independent Go and Python; no source
-from harness2 or the referenced projects is copied.
+只有想法是借来的。 ARTEX代码是独立的Go和Python；没有来源
+从harness2 或引用的项目中复制。

@@ -1,10 +1,10 @@
-# Browser Session Management
+# 浏览器会话管理
 
-Run multiple isolated browser sessions concurrently with state persistence.
+同时运行多个独立的浏览器会话并保持状态。
 
-## Named Browser Sessions
+## 命名浏览器会话
 
-Use `-s` flag to isolate browser contexts:
+使用 `-s` 标志来隔离浏览器上下文：
 
 ```bash
 # Browser 1: Authentication flow
@@ -18,17 +18,17 @@ playwright-cli -s=auth fill e1 "user@example.com"
 playwright-cli -s=public snapshot
 ```
 
-## Browser Session Isolation Properties
+## 浏览器会话隔离属性
 
-Each browser session has independent:
-- Cookies
-- LocalStorage / SessionStorage
-- IndexedDB
-- Cache
-- Browsing history
-- Open tabs
+每个浏览器会话都有独立的：
+- 饼干
+- 本地存储/会话存储
+- 索引数据库
+- 缓存
+- 浏览历史记录
+- 打开选项卡
 
-## Browser Session Commands
+## 浏览器会话命令
 
 ```bash
 # List all browser sessions
@@ -49,18 +49,18 @@ playwright-cli delete-data                # delete default browser data
 playwright-cli -s=mysession delete-data   # delete named browser data
 ```
 
-## Environment Variable
+## 环境变量
 
-Set a default browser session name via environment variable:
+通过环境变量设置默认浏览器会话名称：
 
 ```bash
 export PLAYWRIGHT_CLI_SESSION="mysession"
 playwright-cli open example.com  # Uses "mysession" automatically
 ```
 
-## Common Patterns
+## 常见模式
 
-### Concurrent Scraping
+### 并发抓取
 
 ```bash
 #!/bin/bash
@@ -81,7 +81,7 @@ playwright-cli -s=site3 snapshot
 playwright-cli close-all
 ```
 
-### A/B Testing Sessions
+### A/B 测试会话
 
 ```bash
 # Test different user experiences
@@ -93,9 +93,9 @@ playwright-cli -s=variant-a screenshot
 playwright-cli -s=variant-b screenshot
 ```
 
-### Persistent Profile
+### 持久配置文件
 
-By default, browser profile is kept in memory only. Use `--persistent` flag on `open` to persist the browser profile to disk:
+默认情况下，浏览器配置文件仅保存在内存中。在 `open` 上使用 `--persistent` 标志将浏览器配置文件保存到磁盘：
 
 ```bash
 # Use persistent profile (auto-generated location)
@@ -105,13 +105,13 @@ playwright-cli open https://example.com --persistent
 playwright-cli open https://example.com --profile=/path/to/profile
 ```
 
-## Attaching to a Running Browser
+## 连接到正在运行的浏览器
 
-Use `attach` to connect to a browser that is already running, instead of launching a new one.
+使用 `attach` 连接到已运行的浏览器，而不是启动新浏览器。
 
-### Attach by channel name
+### 按频道名称附加
 
-Connect to a running Chrome or Edge instance by its channel name. The browser must have remote debugging enabled — navigate to `chrome://inspect/#remote-debugging` in the target browser and check "Allow remote debugging for this browser instance".
+通过通道名称连接到正在运行的 Chrome 或 Edge 实例。浏览器必须启用远程调试 - 导航到目标浏览器中的 `chrome://inspect/#remote-debugging` 并选中“允许此浏览器实例的远程调试”。
 
 ```bash
 # Attach to Chrome
@@ -127,29 +127,29 @@ playwright-cli attach --cdp=msedge
 playwright-cli attach --cdp=msedge-dev
 ```
 
-Supported channels: `chrome`, `chrome-beta`, `chrome-dev`, `chrome-canary`, `msedge`, `msedge-beta`, `msedge-dev`, `msedge-canary`.
+支持的通道：`chrome`、`chrome-beta`、`chrome-dev`、`chrome-canary`、`msedge`、`msedge-beta`、`msedge-dev`、`msedge-canary`。
 
-When `--session` is not provided, the session is named after the channel (e.g. `--cdp=msedge` creates a session called `msedge`), so parallel attaches to Chrome and Edge don't collide on `default`. Pass `--session=<name>` to override.
+当未提供 `--session` 时，会话将以通道命名（例如 `--cdp=msedge` 创建一个名为 `msedge` 的会话），因此并行连接到 Chrome 和 Edge 不会在 `default` 上发生冲突。传递 `--session=<name>` 进行覆盖。
 
-### Attach via CDP endpoint
+### 通过 CDP 端点附加
 
-Connect to a browser that exposes a Chrome DevTools Protocol endpoint:
+连接到公开 Chrome DevTools 协议端点的浏览器：
 
 ```bash
 playwright-cli attach --cdp=http://localhost:9222
 ```
 
-### Attach via browser extension
+### 通过浏览器扩展附加
 
-Connect to a browser with the Playwright extension installed:
+连接到安装了 Playwright 扩展的浏览器：
 
 ```bash
 playwright-cli attach --extension
 ```
 
-### Detach
+### 分离
 
-Tear down an attached session without affecting the external browser:
+拆除附加会话而不影响外部浏览器：
 
 ```bash
 # Detach the default attached session
@@ -159,11 +159,11 @@ playwright-cli detach
 playwright-cli -s=msedge detach
 ```
 
-`detach` only works on sessions created via `attach`. For sessions created via `open`, use `close`.
+`detach` 仅适用于通过 `attach` 创建的会话。对于通过 `open` 创建的会话，请使用 `close`。
 
-## Default Browser Session
+## 默认浏览器会话
 
-When `-s` is omitted, commands use the default browser session:
+当省略 `-s` 时，命令使用默认浏览器会话：
 
 ```bash
 # These use the same default browser session
@@ -172,9 +172,9 @@ playwright-cli snapshot
 playwright-cli close  # Stops default browser
 ```
 
-## Browser Session Configuration
+## 浏览器会话配置
 
-Configure a browser session with specific settings when opening:
+打开时使用特定设置配置浏览器会话：
 
 ```bash
 # Open with config file
@@ -190,9 +190,9 @@ playwright-cli open https://example.com --headed
 playwright-cli open https://example.com --persistent
 ```
 
-## Best Practices
+## 最佳实践
 
-### 1. Name Browser Sessions Semantically
+### 1. 从语义上命名浏览器会话
 
 ```bash
 # GOOD: Clear purpose
@@ -203,7 +203,7 @@ playwright-cli -s=docs-scrape open https://docs.example.com
 playwright-cli -s=s1 open https://github.com
 ```
 
-### 2. Always Clean Up
+### 2. 始终保持清洁
 
 ```bash
 # Stop browsers when done
@@ -217,7 +217,7 @@ playwright-cli close-all
 playwright-cli kill-all
 ```
 
-### 3. Delete Stale Browser Data
+### 3. 删除过时的浏览器数据
 
 ```bash
 # Remove old browser data to free disk space

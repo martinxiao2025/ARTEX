@@ -1,47 +1,47 @@
-# hardening — operator approval for third-party code
+# 强化——运营商对第三方代码的批准
 
-Opt-in intercept rules that pause the agent and ask the operator before it
-**acquires** third-party code — downloads from code/exploit hosts, `git clone`,
-package installs, and remote content piped straight into a shell — plus a
-`third-party-code-review` skill that tells the agent to hash, blocklist-check,
-read and summarize the code before running it.
+选择加入拦截规则，暂停代理并在其之前询问操作员
+**获取**第三方代码 - 从 code/exploit 主机、`git clone`、
+软件包安装，以及直接通过管道传输到 shell 中的远程内容 — 加上
+`third-party-code-review` 告诉代理进行哈希、阻止列表检查的技能，
+在运行代码之前阅读并总结代码。
 
-These rules are **not** seeded by the application; nothing changes until you
-apply them. Code the agent writes itself is not gated — only the point where
-untrusted code enters.
+这些规则**不是**由应用程序播种；一切都不会改变，直到你
+应用它们。代理自己编写的代码没有门控——只有在
+不可信代码进入。
 
-Apply (idempotent; restarts the `artex` service so the interceptor reloads its
-rule cache):
+Apply（幂等；重新启动 `artex` 服务，以便拦截器重新加载其
+规则缓存）：
 
     ./hardening/apply-intercept-rules.sh
 
-Requests show up under Intercept → pending in the console. With no decision in
-30 minutes the request is denied (the agent gets the refusal and takes another
-path). Change the timeout or action in the console or in `intercept-rules.sql`.
+请求显示在控制台中的“拦截”→“待处理”下。在没有决定的情况下
+30 分钟请求被拒绝（代理收到拒绝并采取另一次
+路径）。在控制台或 `intercept-rules.sql` 中更改超时或操作。
 
-## What this is and is not
+## 这是什么和不是什么
 
-- **Priority.** The rules are priority 70-72, **below** the built-in destructive
-  denies (80/90/100). `intercept.Match` returns the first rule in priority-DESC
-  order, so a command that is also destructive (e.g. `pip install x && curl -X
-  DELETE ...`) still hits the built-in DELETE deny first instead of being
-  downgraded to an approval.
-- **Tripwire, not a boundary.** The regexes match the raw `tool_input` JSON on a
-  best effort. They have bypasses and false positives — listed in
-  `skills/third-party-code-review/SKILL.md`. The real control is the human
-  decision on what they catch; the skill is what makes the agent behave when they
-  do not.
-- **One enforced rule.** Reading `/app/keys/*`, `/proc/<pid>/environ`, or the DSN
-  is a `deny` (not an approval). The SHA-256 blocklist and the rest are agent
-  discipline.
-- **Target-only mode.** Where the run uses target-only tool mode, only the
-  built-in rules are consulted and these are not; the skill still binds the agent.
+- **优先级。**规则优先级为70-72，**低于**内置破坏性
+  否认（80/90/100）。 `intercept.Match` 返回优先级中的第一条规则-DESC
+  命令，因此也是具有破坏性的命令（例如`pip install x && curl -X
+  DELETE ...`) 仍然首先命中内置的 DELETE 拒绝而不是
+  降级为核准。
+- **Tripwire，不是边界。** 正则表达式与原始 `tool_input` JSON 匹配
+  尽最大努力。他们有绕过和误报——列出在
+  `skills/third-party-code-review/SKILL.md`。真正的控制者是人
+  决定他们捕获什么；技能是使代理在以下情况下表现出来的行为：
+  不要。
+- **一项强制规则。** 读取 `/app/keys/*`、`/proc/<pid>/environ` 或 DSN
+  是 `deny` （不是批准）。 SHA-256 黑名单，其余为代理
+  纪律。
+- **仅目标模式。** 如果运行使用仅目标工具模式，则仅
+  会参考内置规则，但不会参考这些规则；该技能仍然对代理具有约束力。
 
-## Tests
+## 测试
 
-`hardening/rulecheck_test.go` parses the `[hardening]` rules straight from
-`intercept-rules.sql`, runs them through `intercept.Match` (Go RE2), and
-asserts the positive matches, closed bypasses, documented open bypasses/false
-positives, and priority precedence below the built-in destructive denies:
+`hardening/rulecheck_test.go` 直接解析 `[hardening]` 规则
+`intercept-rules.sql`，通过 `intercept.Match` 运行它们（Go RE2），并且
+断言正匹配，关闭旁路，记录打开 bypasses/false
+积极的，并且优先级低于内置的破坏性否认：
 
-    go test -v ./hardening
+    去测试 -v ./hardening

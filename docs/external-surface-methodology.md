@@ -1,183 +1,183 @@
-# Black-box external attack-surface methodology (field lessons)
+# 黑盒外部攻击面方法（现场课程）
 
-Deterministic, evidence-gated lessons distilled from a multi-week black-box
-external assessment of a governed carrier-tech estate (multiple zones, cloud
-fleet, API gateways, monitoring stacks). Like [rsi-lessons.md](rsi-lessons.md),
-every rule below carries the mechanic that produced it: each was born from a
-false positive we nearly reported, a negative we nearly mislabelled, or a find
-that no scanner produced. Client details are removed; the mechanics are not.
+从为期数周的黑匣子中提取的确定性、有证据支持的经验教训
+对受管理的运营商技术资产（多个区域、云
+舰队、API 网关、监控堆栈）。像[rsi-lessons.md](rsi-lessons.md)，
+下面的每条规则都带有产生它的机制：每条规则都诞生于
+我们差点报告的误报、我们差点贴错标签的阴性结果或发现
+没有生产扫描仪。客户详细信息被删除；机械师则不然。
 
-Format: **cue → action → why**, grouped by phase.
+格式：**提示→行动→原因**，按阶段分组。
 
-## 1. Scope and boundaries
+## 1. 范围和界限
 
-- **Cue: any target IP before any packet.** Action: resolve ownership from the
-  whois `inetnum`/netname of that exact IP, not from notes or DNS. Why: notes
-  carry wider CIDRs than reality (sweeping them puts traffic on third-party
-  space) and stale DNS records point into blocks the target stopped owning
-  years ago. The stale record is itself the finding — takeover-class hygiene —
-  and the ask is record retirement, never service testing.
-- **Cue: an aggressive-scope authorization ("full swing").** Action: treat it
-  as covering the assessed organization's own externals only. Customer/tenant
-  networks are a separate principal with a separate written permission. Owner
-  intelligence pointing at a client-side host sets priority; it never grants
-  access.
-- **Cue: a target that belongs to a shared mail/hosting farm, CDN or ISP.**
-  Action: stop at the boundary and file the governance observation instead.
-  Why: attacking a provider box to reach one tenant harms strangers.
+- **提示：任何数据包之前的任何目标 IP。**操作：解析来自
+  whois `inetnum`/netname 的确切 IP，不是来自注释或 DNS。原因：笔记
+  携带比实际更广泛的 CIDR（清除它们会将流量转移到第三方
+  空间）和过时的 DNS 记录指向目标停止拥有的块
+  几年前。陈旧的记录本身就是一个发现——接管级卫生——
+  要求是记录退役，而不是进行服务测试。
+- **提示：积极范围的授权（“全力以赴”）。**行动：对待它
+  仅涵盖被评估组织自身的外部。 Customer/tenant
+  网络是一个单独的主体，拥有单独的书面许可。业主
+  指向客户端主机的智能设置优先级；它从不给予
+  访问。
+- **提示：属于共享 mail/hosting 场、CDN 或 ISP 的目标。**
+  行动：停在边界处并提交治理观察报告。
+  原因：攻击提供商盒子以联系一位租户会伤害陌生人。
 
-## 2. Enumeration beats scanning
+## 2. 枚举胜过扫描
 
-- **Cue: an ASN with few indexed hosts.** Action: enumerate the estate from
-  the RIPE/APNIC `inetnum` of a known asset IP; do not trust a CIDR written in
-  a ticket. A whole owned /24 can hide in the tail of a misnoted /22.
-- **Cue: CT-log work.** Action: query certificate history for the bare brand
-  word across TLDs, not just the known domains; cert-name sets are asset
-  lists and unseal whole un-inventoried zones (carrier-tenant platforms, dev
-  interfaces, payment edges). When the big CT aggregator answers HTML to
-  script clients (frequent), fall back to CertSpotter's issuances API instead
-  of debugging it.
-- **Cue: hosts covered by a wildcard certificate.** Action: know that CT logs
-  are blind to them — individual subdomains never appear as issuances. Only a
-  DNS wordlist sweep over every zone variant finds them. "Not in CT" is not
-  "not there".
-- **Cue: every response you fetch.** Action: grep headers (CSP
-  `frame-ancestors`/`connect-src`, `Location`, error bodies) and JS bundles
-  for FQDNs and absolute URLs, then resolve and probe. Bundles bake in PaaS
-  backends that no inventory tracks; a corporate HR app on hobby PaaS +
-  commodity CDN is a real pattern, and the finding is data governance, not
-  exploitability.
-- **Cue: a passive index (InternetDB-class) shows ports an earlier active scan
-  recorded closed.** Action: re-verify actively before restating a census —
-  index history re-opens "complete" censuses. A box documented as
-  "ssh+dns only" was carrying nine live services, an internet-facing database
-  port and a default-OS webroot included.
+- **提示：一个带有少量索引主机的 ASN。** 操作：枚举来自
+  已知资产IP的RIPE/APNIC `inetnum`；不要相信 CIDR 写成
+  一张票。完整拥有的 /24 可以隐藏在错误标记的 /22 的尾部。
+- **提示：CT-log 工作。**操作：查询裸品牌的证书历史记录
+  跨 TLD 的单词，而不仅仅是已知域；证书名称集是资产
+  列出并解封整个非库存区域（运营商-租户平台、开发人员
+  接口、支付边缘）。当大型 CT 聚合器回答 HTML 时
+  脚本客户端（频繁），改为使用 CertSpotter 的发行 API
+  调试它。
+- **提示：通配符证书涵盖的主机。**操作：了解 CT 日志
+  对它们视而不见——单个子域永远不会显示为发行。只有一个
+  DNS 单词列表扫描每个区域变体找到它们。 “不在 CT 中”不是
+  “不在那里”。
+- **提示：您获取的每个响应。**操作：grep headers (CSP
+  `frame-ancestors`/`connect-src`、`Location`、错误体）和 JS 包
+  对于 FQDN 和绝对 URL，然后解析并探测。在 PaaS 中烘焙捆绑包
+  没有库存跟踪的后端； Hobby PaaS + 上的企业 HR 应用程序
+  商品CDN是一个真实的模式，发现的是数据治理，而不是
+  可利用性。
+- **提示：被动索引（InternetDB 级）显示早期主动扫描的端口
+  记录已结束。** 行动：在重述人口普查之前积极重新验证 —
+  指数历史重新开启“完整”人口普查。一个框记录为
+  “ssh+dns only”携带九个实时服务，一个面向互联网的数据库
+  包括端口和默认操作系统 webroot。
 
-## 3. Scanner-failure discipline
+## 3. 扫描仪故障纪律
 
-- **An empty sweep is a scanner failure until its output file proves
-  otherwise.** SYN scans without privileges print "requires root" and quit —
-  piped through grep this is indistinguishable from "nothing found". Take IPs
-  from inventories by regex, never by `cut -f<field>` on a guessed column.
-  Verify the completion trailer before publishing any fleet negative.
-- **`--open` hides filtered states by design.** A census that matters runs
-  once without it to distinguish closed from filtered.
-- **Never trust a self-parsed zero**: cross-check parse counts against the
-  scanner's own stdout; a wrong port regex once read "0 open" on a run with 61
-  hits.
+- **空扫描是扫描仪故障，直到其输出文件证明为止
+  否则。** SYN 无权限扫描打印“需要 root”并退出 —
+  通过 grep 进行管道传输，这与“未找到任何内容”没有区别。获取IP
+  来自正则表达式的库存，而不是 `cut -f<field>` 在猜测的列上的库存。
+  在发布任何车队负面消息之前验证完成预告片。
+- **`--open` 通过设计隐藏过滤状态。** 重要的人口普查正在运行
+  一旦没有它来区分关闭和过滤。
+- **永远不要相信自解析的零**：根据
+  扫描仪自己的标准输出；错误的端口正则表达式在运行 61 时读取“0 open”
+  命中。
 
-## 4. Layer attribution and error classes
+## 4. 层归因和错误类别
 
-- **Diff the 404s, not the 200s.** Multiple 404 *classes* on one host expose
-  the proxy stack (front proxy with a 9-byte plain body vs application page
-  vs container default page). Attribute every error page to the layer that
-  produced it before believing anything about the service behind it.
-- **Error pages echo what they should not.** A container default page whose
-  detail field reflects the *rewritten* request path discloses internal
-  deployment contexts (an API context name no inventory carried) from a
-  single unauthenticated GET. Ask: what does this page reflect that the
-  request did not contain?
-- **A misconfigured handler is a file-existence oracle.** When a path serves
-  raw source for existing files but a catch-all shell for everything else,
-  the status/content-type matrix is a directory listing. Run small existence
-  batteries on the handler's terms.
-- **Bonus findings come from misconfig noise**: 301 `Location` headers
-  leaking internal k8s hostnames, error pages echoing internal URLs,
-  pre-prod hosts answering without public DNS. File them as real tickets.
+- **区分 404，而不是 200。** 一台主机上暴露多个 404 *类*
+  代理堆栈（具有 9 字节纯体的前端代理与应用程序页面
+  与容器默认页面）。将每个错误页面归因于该层
+  在相信其背后的服务之前就生产了它。
+- **错误页面回显了不应该出现的内容。** 容器默认页面，其
+  详细信息字段反映了*重写的*请求路径公开了内部
+  部署上下文（一个 API 上下文名称，没有携带清单）
+  单个未经身份验证的 GET。问：这个页面反映了什么
+  请求不包含？
+- **配置错误的处理程序是文件存在的预言机。**当路径提供服务时
+  现有文件的原始源代码，但其他所有内容的包罗万象的外壳，
+  status/content-type 矩阵是一个目录列表。奔跑小存在
+  电池按照处理者的条款。
+- **额外的发现来自错误配置噪音**：301 `Location` 标头
+  泄漏内部 k8s 主机名、回显内部 URL 的错误页面、
+  预生产主机在没有公共 DNS 的情况下进行应答。将它们作为真实门票归档。
 
-## 5. Monitoring and dashboards are credential vaults
+## 5. 监控和仪表板是凭证库
 
-- **Cue: any Grafana/Kibana-like host.** Action: `GET /login` and read the
-  boot-config JSON unauthenticated. Older Grafana serializes the entire
-  datasource config — plaintext per-datasource passwords, internal connection
-  strings, named-person usernames — into the login page.
-- **Datasource proxy routes forward unauthenticated callers to the backing
-  store.** An internet dashboard became an internet read path into a
-  production analytics cluster holding daily billing indices. Proof
-  discipline for PII stores: cluster health + index *names only* — never read
-  a document, never write — and record the restraint in the report.
-- **A login-page hint or hardcoded pair in a shipped JS bundle is a finding
-  whether or not it works** — pairs like that are routinely reused across
-  environments. Disclose; do not exercise (exercising it is accessing systems
-  with no defined action).
+- **提示：任何 Grafana/Kibana-like 主机。** 操作：`GET /login` 并读取
+  boot-config JSON 未经身份验证。较旧的 Grafana 连载了整个
+  数据源配置 - 每个数据源的明文密码，内部连接
+  字符串、指定人员用户名 — 进入登录页面。
+- **数据源代理将未经身份验证的调用者路由到后端
+  商店。** 互联网仪表板成为通往
+  生产分析集群保存每日计费指数。证明
+  PII 存储的规则：集群运行状况 + 索引 *仅名称* — 从不读取
+  一份文件，永远不要写——并将克制记录在报告中。
+- **发货的 JS 包中的登录页面提示或硬编码对是一个发现
+  无论它是否有效** - 像这样的对通常会在各个地方重复使用
+  环境。透露;不要锻炼（锻炼它是访问系统
+  没有明确的动作）。
 
-## 6. Protocol fingerprints that replace version banners
+## 6. 取代版本横幅的协议指纹
 
-- **MySQL/MariaDB: a greeting starting `0xFF` is not a greeting.** An ERR
-  packet before any username exists (host-gate 1130) means the grant table is
-  the wall, credential spray from that vantage is structurally impossible,
-  and the server version never reaches you. The error text carrying your own
-  reverse-resolved hostname proves the server resolves every connector:
-  hostname-pattern grants are then only as strong as PTR control. Report
-  policy-wrong port + free oracle, not an auth path.
-- **Scrubbed banners confess through crypto.** Version-hidden SSH/FTP daemons
-  still date themselves through their algorithm suites; an estate-unique
-  hidden node with pre-2015 suites is a ticket by itself.
-- **A TCP port that accepts then speaks nothing** is a port-forward to a dead
-  upstream or an allow-listed service — unattributable externally, still an
-  owner row: an anonymous two-month-old public listener is exactly what goes
-  unpatched.
-- **Source disclosure upgrades design flaws for free.** A raw-served PHP shim
-  revealed both an internal decryption service contract and an
-  identity-by-header pattern (`X-MSISDN` accepted as subscriber identity).
-  The leak and the design are two findings; file both.
+- **MySQL/MariaDB：以 `0xFF` 开头的问候语不是问候语。** ERR
+  任何用户名存在之前的数据包（主机门 1130）意味着授权表是
+  墙壁，从那个有利位置喷射凭证在结构上是不可能的，
+  并且服务器版本永远不会到达您手中。错误文本携带你自己的
+  反向解析主机名证明服务器解析每个连接器：
+  主机名模式授权的强度仅与 PTR 控制一样强。报告
+  策略错误的端口+免费的oracle，而不是身份验证路径。
+- **擦掉的横幅通过加密坦白。**版本隐藏的 SSH/FTP 守护进程
+  仍然通过他们的算法套件来约会自己；庄园独特的
+  带有 2015 年之前套件的隐藏节点本身就是一张门票。
+- **接受然后不说话的 TCP 端口**是端口转发到死机
+  上游或列入允许列表的服务 - 无法从外部归因，仍然是
+  所有者行：两个月大的匿名公众听众正是如此
+  未打补丁。
+- **源代码披露免费升级设计缺陷。** 原始服务的 PHP 垫片
+  披露了内部解密服务合同和
+  标头身份模式（接受 `X-MSISDN` 作为订户身份）。
+  泄漏和设计是两个发现；将两者都归档。
 
-## 7. Framing/desync batteries
+## 7. Framing/desync 电池
 
-- **Self-prove the baseline first.** Fire the identical clean request 3x; if
-  it varies, the verdict is *pool config drift*, publish that as its own
-  finding, and mark smuggling inconclusive — never "negative".
-- **Any desync signal is provisional until a determinism retest**: >=10 probe
-  repeats plus >=5 clean controls on the same connection pattern. A canary
-  anomaly whose clean control also flips is LB-pool drift, not request
-  parsing. (This rule retracted one headline claim; the drift finding it
-  produced stayed.)
-- **A front layer rejecting ambiguity with 400/422 is a SAFE-shape negative
-  for that shape** — record what was NOT fuzzed. A gateway deny ("no route")
-  is not a verdict: nothing was proxied.
+- **首先自我证明基线。** 触发相同的清理请求 3 次；如果
+  它有所不同，结论是*池配置漂移*，将其发布为自己的
+  发现并标记走私不确定——绝不是“负面”。
+- **任何不同步信号都是临时的，直到确定性重新测试**：>=10 探测
+  在相同的连接模式上重复加上 >=5 个干净的控件。一只金丝雀
+  干净控制也翻转的异常是 LB 池漂移，而不是请求
+  解析。 （这条规则撤回了一个标题声明；发现它的漂移
+  产生留下来。）
+- **使用 400/422 拒绝歧义的前层是 SAFE 形状负数
+  对于该形状** - 记录 NOT 模糊测试的内容。网关拒绝（“无路由”）
+  不是一个判决：没有任何代理。
 
-## 8. Credential discipline
+## 8. 资历纪律
 
-- Targeted users x owner-sanctioned patterns only; stop at first auth with
-  one read-only proof; log "authorized by owner" beside the evidence.
-- **Lockout probe before any login battery**: a daemon can blackhole handshakes
-  after N connections while never locking accounts — a fast matrix dying at
-  the Nth attempt proved a defense, not a test failure. Measure the ban window
-  and correct the claim.
-- Uniform auth errors yield to a crash differential (the one account that
-  returns 500 exists), validated with random controls on the same domain.
+- 仅目标用户 x 所有者认可的模式；在第一次身份验证时停止
+  一份只读证明；在证据旁边注明“所有者授权”。
+- **在任何登录电池之前锁定探针**：守护进程可以黑洞握手
+  在 N 个连接之后且从不锁定帐户 - 一个快速矩阵正在死亡
+  第 N 次尝试被证明是一次防御，而不是一次测试失败。测量禁令窗口
+  并纠正该主张。
+- 统一身份验证错误会导致崩溃差异（一个帐户
+  返回 500 存在），使用同一域上的随机对照进行验证。
 
-## 9. Verdict vocabulary and honesty mechanics
+## 9. 判决词汇和诚实机制
 
-- Four verdicts only: **PROVEN / PRESUMED / UNREACHABLE / NOT FOUND**. Never
-  "not vulnerable" from absence of signal; a clean exploit test on an
-  unguarded thing is "not vulnerable *but open*" and stays high because it is
-  exploitable without an exploit.
-- **Headlines get corrected DOWN when determinism retests fail**, and the
-  correction propagates to every artifact that carried the claim — register,
-  one-pagers, summary. An in-place file fix repairs only the local copy;
-  name the copies in circulation.
-- **Restraint is logged and categorized at write time**: *impossible* (the
-  control held — itself a finding) versus *held back* (proportionality,
-  scope). A restraint record that blurs the two reads as overclaim or
-  timidity.
-- **Evidence manifests rebuild by overwrite, never append** — an append-
-  inflated manifest claims more files than exist and under-attests the ones
-  that do. Verify by file-index integrity, not line count.
-- A detector hit is a hypothesis, never a finding: triage scanner CVE lists
-  (version-attribution noise), audit fetched PoCs, and run negative controls
-  against every oracle before believing positives.
+- 仅四个判决：**PROVEN / PRESUMED / UNREACHABLE / NOT FOUND**。从来没有
+  由于没有信号而“不易受到攻击”；干净的漏洞利用测试
+  不受保护的事物“不易受攻击*但开放*”并保持高位，因为它是
+  无需利用即可利用。
+- **当确定性重新测试失败时，标题会得到更正 DOWN**，并且
+  更正会传播到每个带有声明的工件 - 注册，
+  单寻呼机，摘要。就地文件修复仅修复本地副本；
+  列出流通中的副本。
+- **约束在写入时被记录并分类**：*不可能*（
+  控制权被保留——本身就是一个发现）与“被阻止”（相称性，
+  范围）。模糊两者的限制记录被解读为过度主张或
+  胆怯。
+- **证据表明通过覆盖重建，从不追加** - 追加 -
+  夸大的清单声称文件数量多于现有文件，并且对文件的证明不足
+  那样做。通过文件索引完整性验证，而不是行数验证。
+- 探测器命中只是一个假设，而不是一个发现：分类扫描仪 CVE 列出
+  （版本归因噪声），审核获取的 PoC，并运行负面控制
+  在相信积极的一面之前先反对每一个神谕。
 
-## 10. Estates change mid-window
+## 10. 地产在窗口中段发生变化
 
-- **Re-run config probes before publishing** — estates fix things during the
-  audit window, and a coordinated cross-platform change landing in <24h is
-  itself evidence (the org *can* push centrally; that sharpens every
-  remaining upgrade ticket).
-- **New state during the window is a timeline fact**: a dark IP that starts
-  serving mid-window, an edge migrating to a new cloud while absent from the
-  owner's inventory (CMDB divergence is its own finding), a hash-changed
-  page proving the thing is maintained.
-- Closure asks name the minimum internal artifact that would certify what
-  external testing cannot: one version command, one route table, one log
-  window — not "please audit".
+- **在发布之前重新运行配置探测** - 庄园会在发布期间修复问题
+  审核窗口，协调一致的跨平台变更在 24 小时内落地
+  本身的证据（组织*可以*集中推动；这使每一个
+  剩余升级票）。
+- **窗口期间的新状态是时间线事实**：黑暗IP开始
+  服务于中间窗口，边缘迁移到新的云，同时不在
+  所有者的库存（CMDB 差异是它自己的发现），散列更改
+  证明该事物已维护的页面。
+- 闭包要求命名最小的内部工件，以证明什么
+  外部测试不能：一个版本命令、一个路由表、一个日志
+  窗口——不是“请审核”。

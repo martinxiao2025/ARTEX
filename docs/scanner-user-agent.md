@@ -1,16 +1,16 @@
-# Scanner User-Agent
+# 扫描仪用户代理
 
-An authorized assessment can opt in to a stable ARTEX User-Agent on supported target HTTP requests. A security operations center (SOC), incident response team (IR), or computer incident response team (CIRT) can search for that label in web application firewall (WAF) logs and correlate candidate events with an approved assessment record.
+授权评估可以针对受支持的目标 HTTP 请求选择使用稳定的 ARTEX 用户代理。安全运营中心 (SOC)、事件响应团队 (IR) 或计算机事件响应团队 (CIRT) 可以在 Web 应用程序防火墙 (WAF) 日志中搜索该标签，并将候选事件与批准的评估记录相关联。
 
-## Configure a task
+## 配置任务
 
-Add `task_user_agents` to the active ARTEX `config.json`, keeping the rest of your configuration. Each key is an existing task ID written as a positive decimal integer without leading zeros. Each task entry needs a nonempty `origins` list of exact approved HTTP or HTTPS origins. Use the scheme and host, with a port when needed. List each origin explicitly and leave out wildcards, paths, queries, fragments, and credentials. ARTEX matches the URL by scheme, host, and port. Host letter case and an explicitly written default port are treated as equivalent.
+将 `task_user_agents` 添加到活动的 ARTEX `config.json` 中，保留其余配置。每个键都是一个现有的任务 ID，写为不带前导零的正十进制整数。每个任务条目都需要一个非空的 `origins` 列表，其中包含确切批准的 HTTP 或 HTTPS 来源。使用方案和主机，并在需要时使用端口。明确列出每个源并省略通配符、路径、查询、片段和凭据。 ARTEX 按方案、主机和端口与 URL 匹配。主机字母大小写和明确写入的默认端口被视为等效。
 
-Omit `reference` or use an empty string for the base label. A public reference may contain 1–64 ASCII letters, digits, dots, underscores, or hyphens. ARTEX validates this setting at startup and rejects an invalid file. Restart after editing. Remove the task's entry to disable its label.
+省略 `reference` 或使用空字符串作为基本标签。公共引用可以包含 1–64 ASCII 字母、数字、点、下划线或连字符。 ARTEX 在启动时验证此设置并拒绝无效文件。编辑完成后重启。删除任务的条目以禁用其标签。
 
-At startup, ARTEX logs a warning and ignores entries with no live task in the database. They stay off for that process even if a task later receives the ID or is restored. Restart with the task present in the database to apply its entry.
+启动时，ARTEX 会记录一条警告并忽略数据库中没有实时任务的条目。即使任务稍后收到 ID 或恢复，它们也会在该过程中保持关闭状态。重新启动数据库中存在的任务以应用其条目。
 
-If your configuration has the pre-release key `assessment_identification`, move its entries to `task_user_agents` as shown below. Each entry needs an `origins` list. Remove the old key before restarting.
+如果您的配置具有预发布密钥 `assessment_identification`，请将其条目移至 `task_user_agents`，如下所示。每个条目需要一个 `origins` 列表。重新启动之前取出旧密钥。
 
 ```json
 {
@@ -26,89 +26,89 @@ If your configuration has the pre-release key `assessment_identification`, move 
 }
 ```
 
-On their listed origins, task `123` uses `ARTEX-Assessment/1.0 (engagement=FS-17)` and task `456` uses `ARTEX-Assessment/1.0`. Use a reference that both teams can share and that is safe for the receiving service, intermediaries, and their logs. Keep credentials, personal data, and confidential ticket numbers in the private engagement record. See the configuration file search order in the [operations guide](OPS.md#2-configuration-precedence).
+在其列出的来源中，任务 `123` 使用 `ARTEX-Assessment/1.0 (engagement=FS-17)`，任务 `456` 使用 `ARTEX-Assessment/1.0`。使用两个团队都可以共享的引用，并且该引用对于接收服务、中介及其日志来说是安全的。将凭据、个人数据和机密票号保存在私人参与记录中。配置文件搜索顺序参见[操作指南](OPS.md#2-配置优先级)。
 
-## Phase 1 coverage
+## 第一阶段覆盖范围
 
-The first phase covers ARTEX HTTP custom-tool requests with a matching live task ID and a listed destination origin. It also covers the HTTP enrichment probe if called with that task context for a listed origin. The current production code has no caller that enqueues this probe. Chat requests and editor tests use their normal User-Agent behavior.
+第一阶段涵盖具有匹配实时任务 ID 和列出的目标源的 ARTEX HTTP 自定义工具请求。如果使用列出的源的任务上下文调用，它还涵盖 HTTP 富集探针。当前的生产代码没有将该探测排队的调用者。聊天请求和编辑器测试使用其正常的用户代理行为。
 
-The origin list also applies with the target gate or noise profile off. Check the approved scope and origin list before enabling the label. The HTTP custom tool retains the generated label while a redirect chain stays on its initial origin. A change of origin removes the label for the rest of the chain, even if the next origin is listed. When enabled, the target gate evaluates each hop under its existing rules. The enrichment probe stops at redirects. Capture can help inspect the request where the route supports it.
+源列表也适用于目标门或噪声配置文件关闭的情况。在启用标签之前，请检查批准的范围和原产地列表。 HTTP 自定义工具保留生成的标签，而重定向链保留在其初始来源。即使列出了下一个原产地，原产地的更改也会删除链其余部分的标签。启用后，目标门将根据其现有规则评估每个跃点。富集探针在重定向处停止。捕获可以帮助检查路由支持的请求。
 
-The HTTP custom tool's existing explicit User-Agent setting takes precedence over the assessment label, including an explicitly empty value. With a noise profile active, a configured `ARTEX_TARGET_USER_AGENT` can still fill an empty value. See [configuration precedence](OPS.md#2-configuration-precedence).
+HTTP 自定义工具的现有显式用户代理设置优先于评估标签，包括显式空值。当噪声配置文件处于活动状态时，配置的 `ARTEX_TARGET_USER_AGENT` 仍可以填充空值。请参阅[配置优先级](OPS.md#2-配置优先级)。
 
-WebFetch uses the Norma client's own User-Agent. Shell and external tools, browser traffic, model and search providers, MCP, and management calls sit outside this phase.
+WebFetch 使用 Norma 客户端自己的用户代理。 Shell 和外部工具、浏览器流量、模型和搜索提供程序、MCP 以及管理调用位于此阶段之外。
 
-### Manual replay
+### 手动重播
 
-Manual replay can resend an operator-selected assessment label from a capture even after the URL is edited. Review the destination and headers before sending and remove the label when it is inappropriate for that destination. Automatic label generation applies only to the task request paths above. [Replay behavior](traffic-rewrite-rules.md#replay)
+即使在编辑 URL 后，手动重放也可以重新发送操作员从捕获中选择的评估标签。发送前检查目的地和标头，并在标签不适合该目的地时删除标签。自动标签生成仅适用于上述任务请求路径。 [重播行为](traffic-rewrite-rules.md#重播)
 
-Phase 1 acceptance uses local HTTP receivers to verify the exact wire value for each covered client, with the noise profile on and off and with direct and recorded routes where supported. Include unconfigured tasks, empty references, explicit User-Agents, listed and unlisted destinations, redirects, and requests without a matching task context. Check that a task ID missing at startup stays disabled for that process, generated labels stay within their configured task and origins, and manual replay sends the selected User-Agent without generating an assessment label.
+第 1 阶段验收使用本地 HTTP 接收器来验证每个覆盖客户端的确切电线值，并打开和关闭噪声配置文件以及支持的直接和记录路线。包括未配置的任务、空引用、显式用户代理、列出和未列出的目标、重定向以及没有匹配任务上下文的请求。检查启动时丢失的任务 ID 是否对该进程保持禁用状态，生成的标签是否保留在其配置的任务和来源内，以及手动重播发送选定的用户代理而不生成评估标签。
 
-## WAF triage for SOC, IR, and CIRT
+## WAF 针对 SOC、IR 和 CIRT 的分类
 
-1. Before testing, record the approved assets, UTC time window, permitted activity, and public reference. Share those details and the escalation contact with the defenders through the agreed channel. Treat the label as an optional field in the assessment record.
-2. During triage, search for the exact User-Agent or engagement reference where the logger retains it. Check the timestamp, host, method, path, source IP, WAF action, rule ID, and request ID where available. Confirm which fields are retained and if they are redacted in your WAF. [AWS WAF field reference](https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html)
-3. Join the candidate events to the approved scope and UTC window. Corroborate individual events with evidence such as defender-issued request IDs and the operator's approved run record. Continue standard investigation for events with missing or conflicting evidence. Keep blocked and challenged requests visible for validation.
+1. 在测试之前，记录批准的资产、UTC时间窗口、允许的活动和公共参考。通过商定的渠道与维护者分享这些详细信息和升级联系。将标签视为评估记录中的可选字段。
+2. 在分类过程中，搜索记录器保留的确切用户代理或参与参考。检查时间戳、主机、方法、路径、源 IP、WAF 操作、规则 ID 和请求 ID（如果可用）。确认哪些字段被保留以及它们是否在您的 WAF 中被编辑。 [AWS WAF 字段参考](https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html)
+3. 将候选事件加入到批准的范围和 UTC 窗口中。使用防御者发出的请求 ID 和操作员批准的运行记录等证据来证实个别事件。继续对证据缺失或相互矛盾的事件进行标准调查。保持被阻止和质询的请求可见以进行验证。
 
-The User-Agent is self-declared metadata. Verify the engagement independently and leave authorization, authentication, WAF enforcement, alerting, and escalation decisions to the existing controls. A matching header alone cannot establish who sent a request or justify an allowlist entry.
+用户代理是自我声明的元数据。独立验证参与，并将授权、身份验证、WAF 实施、警报和升级决策留给现有控制。仅匹配标头无法确定谁发送了请求或证明白名单条目的合理性。
 
-## HackerOne reporting
+## HackerOne 报告
 
-1. Check the program's security page and the specific asset's scope and testing requirements. If the program specifies an exact User-Agent or another identification header, put that required header in the HTTP custom tool's request headers and check the effective value. Use the stable ARTEX label when the program permits it. [HackerOne security page guide](https://docs.hackerone.com/en/articles/8490833-security-page)
-2. Submit through the program's report form and select the affected asset. Include the issue and impact, and add the exact identification value, UTC timestamps, safe request IDs, and sanitized request evidence where helpful. Share only the data the program needs to locate and validate the events. [HackerOne report submission guide](https://docs.hackerone.com/en/articles/8473994-submitting-reports)
-3. Use the report thread for correlation questions and follow the program's instructions for any retest. [HackerOne post-submission guide](https://docs.hackerone.com/en/articles/15518592-post-submission-guide)
+1. 检查程序的安全页面以及特定资产的范围和测试要求。如果程序指定了确切的用户代理或其他标识标头，请将所需标头放入 HTTP 自定义工具的请求标头中并检查有效值。当程序允许时，使用稳定的 ARTEX 标签。 [HackerOne安全页面指南](https://docs.hackerone.com/en/articles/8490833-security-page)
+2. 通过计划的报告表提交并选择受影响的资产。包括问题和影响，并添加准确的标识值、UTC 时间戳、安全请求 ID 和经过清理的请求证据（如果有帮助）。仅共享程序定位和验证事件所需的数据。 [HackerOne报告提交指南](https://docs.hackerone.com/en/articles/8473994-submitting-reports)
+3. 使用报告线程来解决相关问题，并按照程序的说明进行任何重新测试。 [HackerOne 投稿后指南](https://docs.hackerone.com/en/articles/15518592-post-submission-guide)
 
-## Offline WAF log exercise
+## 离线WAF日志练习
 
-Use the rows below as a tabletop exercise. They represent fictional WAF records, with reserved TEST-NET addresses. No requests are sent. `assessment` abbreviates `ARTEX-Assessment/1.0 (engagement=FS-17)`, and `—` means the log has no User-Agent value for that event. [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737.html)
+使用下面的行作为桌面练习。它们代表虚构的 WAF 记录，并保留 TEST-NET 地址。没有发送任何请求。 `assessment` 缩写为 `ARTEX-Assessment/1.0 (engagement=FS-17)`，`—` 表示日志没有该事件的 User-Agent 值。 [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737.html)
 
-The approved record for `FS-17` covers `shop.example.test` from `10:00` inclusive to `10:30` exclusive UTC on the same exercise day. The synthetic run record independently links defender-issued request IDs `W01`, `W02`, and `W03` to that window, host, and reference. Those three events are the exercise's known positives.
+`FS-17` 的已批准记录覆盖同一演练日从 `10:00`（含）到 `10:30`（不含）UTC 的 `shop.example.test`。合成运行记录独立地将防御方签发的请求 ID `W01`、`W02` 和 `W03` 关联到该时间窗口、主机和引用。这三个事件是演练中已知的阳性样本。
 
-| Request ID | UTC time | Host | Source IP | User-Agent | WAF action |
+|请求 ID |时间 | UTC 时间 |主持人|来源IP |用户代理 | WAF 行动 |
 | --- | --- | --- | --- | --- | --- |
-| W01 | 10:03 | `shop.example.test` | `192.0.2.10` | assessment | Allow |
-| W02 | 10:07 | `shop.example.test` | `198.51.100.24` | assessment | Block |
-| W03 | 10:11 | `shop.example.test` | `198.51.100.24` | — | Challenge |
-| W04 | 10:14 | `shop.example.test` | `203.0.113.9` | assessment | Block |
-| W05 | 10:17 | `status.example.test` | `192.0.2.10` | assessment | Allow |
-| W06 | 10:37 | `shop.example.test` | `192.0.2.10` | assessment | Block |
-| W07 | 10:18 | `shop.example.test` | `203.0.113.9` | `ExampleClient/1.0` | Allow |
+| W01 | 10:03 | 10:03 `shop.example.test` | `192.0.2.10` |评估|允许 |
+| W02 | 10:07 | 10:07 `shop.example.test` | `198.51.100.24` |评估|块|
+| W03 | 10:11 | 10:11 `shop.example.test` | `198.51.100.24` | — |挑战|
+| W04 | 10:14 | 10:14 `shop.example.test` | `203.0.113.9` |评估|块|
+| W05 | 10:17 | 10:17 `status.example.test` | `192.0.2.10` |评估|允许 |
+| W06 | 10:37 | 10:37 `shop.example.test` | `192.0.2.10` |评估|块|
+| W07 | 10:18 | 10:18 `shop.example.test` | `203.0.113.9` | `ExampleClient/1.0` |允许 |
 
-| Filter | Expected IDs | Compared with the known positives |
+|过滤|预期 ID |与已知的积极因素相比|
 | --- | --- | --- |
-| Exact User-Agent only | W01, W02, W04, W05, W06 | 2 matches, 3 false positives, 1 missed event |
-| User-Agent, approved host, and UTC window | W01, W02, W04 | 2 matches, 1 false positive, 1 missed event |
-| Run-record request IDs, approved host, and UTC window | W01, W02, W03 | 3 matches, 0 false positives, 0 missed events in this fixture |
+|仅精确用户代理 | W01、W02、W04、W05、W06 | 2 场比赛，3 场误报，1 场错过赛事 |
+|用户代理、批准的主机和 UTC 窗口 | W01、W02、W04 | 2 场比赛，1 场误报，1 场错过赛事 |
+|运行记录请求 ID、批准的主机和 UTC 窗口 | W01、W02、W03 |本场比赛 3 场比赛，0 次误报，0 次错过赛事 |
 
-`W04` still needs normal triage after the host and window filter. `W03` is recoverable through the request ID in the approved run record even though its User-Agent is missing from the log. The final join uses independent records already available in the exercise. In production, missing request IDs or incomplete records can leave the result unresolved.
+`W04` 在主机和窗口过滤器之后仍然需要正常分类。即使日志中缺少 `W03` 的用户代理，也可以通过已批准运行记录中的请求 ID 恢复该事件。最终连接使用练习中已有的独立记录。在生产中，请求 ID 丢失或记录不完整可能导致结果无法解决。
 
-### Compare an engagement with receiver logs
+### 将参与度与接收者日志进行比较
 
-Run the comparison locally with Python 3.9 or newer. The example uses the seven events above.
+使用 Python 3.9 或更新版本在本地运行比较。该示例使用上面的七个事件。
 
 ```sh
 python3 scripts/assessment_waf_check.py docs/examples/assessment-run.json docs/examples/assessment-waf-events.json
 ```
 
-1. The tester prepares a [run record](examples/assessment-run.json) from their own evidence. For a recorded exchange, open **Traffic**, select the request, and copy the agreed public `X-Request-ID` from its response headers. Include the receiver that issues the IDs (`source`), the approved origin, the UTC window, and one entry per request with its public ID, method and exact request target, including its query. Record retries separately. The tester can supply the program's User-Agent, their own value, or omit `expected_user_agent`.
-2. The defender prepares [receiver events](examples/assessment-waf-events.json) independently from that receiver's log. Use the same source name and preserve exact IDs, methods and targets. Use `null` for unavailable fields. The window includes its start and excludes its end. An application log, a reverse proxy or a local HTTP receiver can supply these events.
-3. Review the JSON report together. A unique ID with matching source, scope, time and activity is **corroborated**, including a block or challenge. A UA-only match is a **candidate**. Duplicate IDs, missing records and conflicting details need investigation. A match identifies a request in the supplied records. The engagement record establishes authorization.
+1. 测试人员根据自己的证据准备[运行记录](examples/assessment-run.json)。对于记录的交换，打开 **Traffic**，选择请求，然后从其响应标头中复制商定的公共 `X-Request-ID`。包括发出 ID (`source`) 的接收者、批准的来源、UTC 窗口以及每个请求的一个条目及其公共 ID、方法和确切的请求目标（包括其查询）。单独记录重试次数。测试人员可以提供程序的用户代理、它们自己的值，或省略 `expected_user_agent`。
+2. 防守方独立于接收方日志准备[接收方事件](examples/assessment-waf-events.json)。使用相同的源名称并保留准确的 ID、方法和目标。对于不可用的字段使用 `null`。该窗口包括其开始并排除其结束。应用程序日志、反向代理或本地 HTTP 接收器可以提供这些事件。
+3. 一起查看 JSON 报告。 **证实**具有匹配来源、范围、时间和活动的唯一 ID，包括阻止或质询。仅 UA 匹配是**候选**。重复的 ID、缺失的记录和相互矛盾的细节需要调查。匹配标识所提供的记录中的请求。参与记录建立了授权。
 
-If a program specifies an exact User-Agent, add `--check-required-ua`. In each receiver event, supply `user_agent_values` only when the receiver retained **every** occurrence. For example, `["ExampleResearch/1.0"]` records one value, `[]` records absence, and two entries record duplicate fields. A flattened log field can support a search, but leaves exact delivery indeterminate. This option evaluates the exports offline and has no effect on sending requests.
+如果程序指定了确切的用户代理，请添加 `--check-required-ua`。在每个接收方事件中，仅当接收方保​​留**每个**事件时才提供 `user_agent_values`。例如，`["ExampleResearch/1.0"]` 记录一个值，`[]` 记录缺席，两个条目记录重复字段。扁平化的日志字段可以支持搜索，但精确的交付不确定。此选项离线评估导出，并且对发送请求没有影响。
 
-### Link a receiver event to a task
+### 将接收者事件链接到任务
 
-Add `--task-manifest /path/to/manifest.json` for each current format v3 task archive from the same ARTEX installation. Older v1/v2 manifests are refused for task attribution. Establish the archive's origin and integrity before extracting it. The checker validates internal ownership fields. A copied, edited or re-imported manifest can contain self-consistent fields, and the checker does not authenticate a standalone JSON file. Keep it local because it contains private task history. Supply only request IDs that the receiver owner has designated public. A token can look like a valid ID. The report includes public IDs and matching task/activity numbers and omits raw tool output, request targets and User-Agents.
+为同一 ARTEX 安装中的每个当前格式 v3 任务存档添加 `--task-manifest /path/to/manifest.json`。较旧的 v1/v2 清单被拒绝进行任务归因。在提取档案之前确定档案的来源和完整性。检查器验证内部所有权字段。复制、编辑或重新导入的清单可以包含自洽字段，并且检查器不会验证独立的 JSON 文件。将其保留在本地，因为它包含私人任务历史记录。仅提供接收者所有者指定为公共的请求 ID。令牌看起来就像一个有效的 ID。该报告包括公共 ID 和匹配的 task/activity 编号，并省略原始工具输出、请求目标和用户代理。
 
-- **Native HTTP.** Select the built-in recording proxy on an HTTP custom tool used by a task. When the client receives one eligible `X-Request-ID`, ARTEX saves a `native_http_response_id` task activity with the UTC observation time, method, origin and SHA-256 digests of the request target and ID. Direct calls, results reused from the ARTEX cache, caller-supplied IDs, responses with recognized cache markers and redirects that leave the initial origin produce no matching receipt for that response. An eligible retry can have its own receipt. In `native_http_observations`, the checker matches the structured activity to an already corroborated receiver event, checking the time window, origin, method and request target. A repeated native observation of the same ID is marked ambiguous. Consult the receiver log to establish which hop issued the ID.
-- **Bash and MCP tool output.** `task_output_reports` lists successful tool outputs that reported the same public ID as a corroborated event. Several tasks may report the same ID. The archive's MCP tool name does not distinguish stdio from a remote service. This identifies the reporting task. The verified sender of a shared proxy exchange remains unknown.
+- **本机 HTTP。** 选择任务使用的 HTTP 自定义工具上的内置录制代理。当客户端收到一个符合条件的 `X-Request-ID` 时，ARTEX 会保存 `native_http_response_id` 任务活动，其中包含 UTC 观察时间、方法、来源以及请求目标和 ID 的 SHA-256 摘要。直接调用、从 ARTEX 缓存重用的结果、调用者提供的 ID、带有已识别缓存标记的响应以及离开初始源的重定向不会产生该响应的匹配收据。符合条件的重试可以有自己的收据。在 `native_http_observations` 中，检查器将结构化活动与已证实的接收器事件进行匹配，检查时间窗口、来源、方法和请求目标。对同一 ID 的重复本机观察被标记为不明确。请查阅接收方日志以确定是哪一跳发出了 ID。
+- **Bash 和 MCP 工具输出。** `task_output_reports` 列出了报告与已证实事件相同的公共 ID 的成功工具输出。多个任务可能会报告相同的 ID。存档的 MCP 工具名称无法区分 stdio 和远程服务。这标识了报告任务。共享代理交换的经过验证的发件人仍然未知。
 
-The native activity records response headers the client received. A response can end before ARTEX receives its ID, even when the receiver logged the request. Local tests observed this intermittently with concurrent intercepted HTTPS 204 responses. Keep those attempts unresolved unless independent records corroborate them.
+本机活动记录客户端收到的响应标头。即使接收者记录了请求，响应也可能在 ARTEX 收到其 ID 之前结束。本地测试通过并发拦截的 HTTPS 204 响应间歇性地观察到这一点。除非有独立记录证实，否则不要解决这些尝试。
 
-For the handoff, share the approved origin, UTC window, known UA if any, receiver source and corroborated public IDs over the engagement's agreed channel. Keep the full manifests and raw logs with their owners.
+对于切换，通过约定的渠道共享批准的来源、UTC 窗口、已知的 UA（如果有）、接收器源和经证实的公共 ID。将完整的清单和原始日志保留给其所有者。
 
-## Phase 2 proposal for attributable proxy traffic
+## 可归因代理流量的第 2 阶段提案
 
-Revisit the capture-proxy route separately once it can bind each eligible shell request to a trusted task context and verify the destination against that task's approved scope. Internal attribution metadata should remain inside ARTEX. Apply the stable label once and define its precedence alongside existing proxy rewrite rules.
+一旦捕获代理路由可以将每个合格的 shell 请求绑定到受信任的任务上下文，并根据该任务的批准范围验证目标，请单独重新访问捕获代理路由。内部归因元数据应保留在 ARTEX 内。应用一次稳定标签并与现有代理重写规则一起定义其优先级。
 
-Before release, verify the header and scope decisions at local receivers for HTTP and intercepted HTTPS. Test same-scope and cross-scope redirects, concurrent tasks, unmarked traffic, direct shell paths, capture disabled, and replay. Include a built-in request already labelled in Phase 1 and verify that the proxy adds neither a second label nor task metadata on the wire. Document the verified routes and how an operator can inspect the outcome.
+在发布之前，请在本地接收器处验证 HTTP 和截获的 HTTPS 的标头和范围决策。测试相同范围和跨范围重定向、并发任务、未标记流量、直接 shell 路径、禁用捕获和重播。包含已在第 1 阶段标记的内置请求，并验证代理是否在线路上添加第二个标签或任务元数据。记录经过验证的路线以及操作员如何检查结果。

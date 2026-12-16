@@ -1,21 +1,21 @@
-# Explicit network access requests
+# 显式网络访问请求
 
 `network_access({"host":"api.example.com","reason":"why the task needs it"})`
-records an intended host/IP without DNS or a connection. It returns `in_scope`,
-`approval_pending`, or `denied`; invalid input or unavailable policy is an error.
-Task identity is platform-owned and model arguments cannot approve a request.
+记录预期的 host/IP，但没有 DNS 或连接。它返回`in_scope`，
+`approval_pending` 或 `denied`；输入无效或不可用的策略是错误。
+任务身份是平台拥有的，模型参数无法批准请求。
 
-An out-of-scope declaration creates an unapproved Task Scope row. The operator
-can approve it by adding the same domain/IP in Task → Overview → Test scope
-(the existing POST scope API upgrades the row). Grants are task-wide, cover all
-ports, and include subdomains. Repeated requests reuse the pending row. Pending
-results tell the agent to wait or do independent work rather than poll.
+超出范围的声明会创建未经批准的任务范围行。操作员
+可以通过在任务 → 概述 → 测试范围中添加相同的 domain/IP 来批准它
+（现有的 POST 范围 API 升级该行）。授权是针对整个任务的，涵盖所有
+端口，并包括子域。重复的请求重用待处理的行。待定
+结果告诉代理等待或独立工作而不是轮询。
 
-Approved scope is refreshed before subsequent sandbox commands and panel dials.
-Revocation affects subsequent operations, not an already-open connection. Pause
-the task for immediate revocation. A failed refresh prevents execution.
+在后续沙箱命令和面板拨号之前会刷新批准的范围。
+撤销会影响后续操作，而不是已经打开的连接。暂停
+立即撤销任务。刷新失败会阻止执行。
 
-A matching host/IP block rule or common runner hard deny returns `denied`, even
-when the task target gate is disabled. This declaration does not resolve DNS or
-inspect runner-specific network ranges or URL paths: `in_scope` is not a promise
-that a later connection will pass all runtime checks.
+匹配的 host/IP 块规则或公共运行器硬拒绝返回 `denied`，甚至
+当任务目标门被禁用时。此声明不解析 DNS 或
+检查特定于运行器的网络范围或 URL 路径：`in_scope` 不是一个承诺
+稍后的连接将通过所有运行时检查。

@@ -1,16 +1,16 @@
-# Dreamer task settings
+# 梦想家任务设置
 
-Dreamer is off by default. Opening the tab only reads the current setting.
-Saving an enabled switch allows Dreamer to add unverified facts or open intents
-without further approval. These can affect later steps. Disabling Dreamer keeps
-existing records. Graph details label Dreamer facts as unverified and preserve
-the original state in the raw data.
+默认情况下，Dreamer 处于关闭状态。打开选项卡仅读取当前设置。
+保存已启用的开关允许 Dreamer 添加未经验证的事实或开放意图
+未经进一步批准。这些可能会影响后续步骤。禁用梦想家保留
+现有记录。图表详细信息将 Dreamer 事实标记为未经验证并保留
+原始数据中的原始状态。
 
-Reload refreshes the setting, daily attempts, token totals and last completion.
-Save sends the last known revision to `PUT /api/tasks/{id}/dreamer/settings`
-(#1307). A conflict reloads the current value for review. Other save errors
-trigger one read to check for a lost response. A failed read disables editing
-until reload. Switching tasks cancels pending requests.
+重新加载会刷新设置、每日尝试次数、令牌总数和上次完成情况。
+保存将最后一个已知修订发送到 `PUT /api/tasks/{id}/dreamer/settings`
+(#1307)。冲突会重新加载当前值以供审核。其他保存错误
+触发一次读取来检查是否有丢失的响应。读取失败将禁用编辑
+直到重新加载。切换任务会取消待处理的请求。
 
-Run `web/scripts/dreamer-settings-browser.py` against a static build at
-`ARTEX_TEST_URL` to check the controls and graph labels with fixture APIs.
+针对静态构建运行 `web/scripts/dreamer-settings-browser.py`
+`ARTEX_TEST_URL` 使用夹具 API 检查控件和图形标签。

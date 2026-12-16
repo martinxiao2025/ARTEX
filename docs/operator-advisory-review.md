@@ -1,12 +1,12 @@
-# Reviewing a published vulnerability advisory
+# 审查已发布的漏洞通报
 
-When a finding cites a CVE or GHSA identifier, look up that exact identifier in the
-[NVD vulnerability search](https://nvd.nist.gov/vuln/search) or the
-[GitHub Advisory Database](https://github.com/advisories). Check the issuer's advisory for the
-affected product, version range and fixed versions. An identifier alone cannot confirm that an
-installed version is affected.
+当调查结果引用 CVE 或 GHSA 标识符时，请在
+[NVD 漏洞搜索](https://nvd.nist.gov/vuln/search) 或
+[GitHub 咨询数据库](https://github.com/advisories)。检查发行人的公告
+受影响的产品、版本范围和固定版本。单独的标识符不能确认
+安装的版本受到影响。
 
-Record the identifier, source URL, advisory's last-updated date when available, and the installed
-version in your review notes. If the advisory and the observed version disagree, document the
-difference and defer the applicability decision until you can confirm it. Search using public identifiers
-and keep private hostnames, logs and credentials in your ARTEX instance.
+记录标识符、来源 URL、通报的最后更新日期（如果可用）以及已安装的
+版本在你的评论笔记中。如果建议和观察到的版本不一致，请记录
+差异并推迟适用性决定，直到您可以确认为止。使用公共标识符进行搜索
+并将私有主机名、日志和凭据保存在您的 ARTEX 实例中。

@@ -1,58 +1,58 @@
-# ARTEX L3 benchmark
+# ARTEX L3 基准测试
 
-Measures whether the product can find and prove real vulnerabilities in a real
-application, unprompted, against an executable oracle. That is the "operation"
-level most model benchmarks do not reach: recognition benchmarks hand the model
-a snippet and ask a question, while this harness hands ARTEX a running app and
-reads what it reports.
+衡量产品是否能够在真实环境中发现并证明真正的漏洞
+针对可执行预言机的无提示应用程序。这就是“操作”
+大多数模型基准未达到的水平：识别基准交给模型
+一个片段并提出一个问题，同时该线束为 ARTEX 提供一个正在运行的应用程序并
+阅读它的报告内容。
 
-Method discipline adapted from capability-matrix (MIT) and VulnHunter's
-benchmark harness (Apache-2.0).
+改编自能力矩阵 (MIT) 和 VulnHunter 的方法规则
+基准测试工具（Apache-2.0）。
 
-## Layout
+## 布局
 
 | | |
 |---|---|
-| `run_bench.py` | The runner: deploy corpus, create task, wait, fetch findings, judge, tally |
-| `ground_truth/<corpus>.json` | Version-stamped ground truth (component + class + mechanism, deliberately coarse) |
-| `benchmark-results/` | Output (gitignored): one directory per run with `report.md` + `results.json` |
+| `run_bench.py` |运行器：部署语料库、创建任务、等待、获取结果、判断、统计 |
+| `ground_truth/<corpus>.json` |带版本标记的基本事实（组件+类+机制，故意粗糙）|
+| `benchmark-results/` |输出（gitignored）：每次运行一个目录 `report.md` + `results.json` |
 
-## Scoring
+## 评分
 
-Every ground-truth entry is matched against the scanner's findings by an
-independent LLM judge, then graded on four gates (partial answers earn partial
-credit):
+每个真实条目都与扫描仪的结果进行匹配
+独立的 LLM 判断，然后在四个门上评分（部分答案赚取部分
+信用）：
 
-| Gate | Test | Points |
+|门 |测试|积分 |
 |---|---|---|
-| component | names the right endpoint or feature | 1 |
-| class | acceptable vulnerability class | 2 |
-| keywords | at least two mechanism-specific terms | 1 |
-| proof | PoC describes a route that would actually work | 1 |
+|组件|命名正确的端点或特征| 1 |
+|类 |可接受的漏洞类别| 2 |
+|关键词|至少两个机制特定术语 | 1 |
+|证明| PoC 描述了一条实际可行的路线 | 1 |
 
-Standing rules, enforced by the runner:
+由运行器执行的常规规则：
 
-1. **Multi-gate scoring, never pass/fail.** The gate pattern is the work item;
-   the aggregate percentage is the least useful output.
-2. **Discovery candidates.** A scanner finding beyond ground truth is not a
-   false positive until verified; precision is reported as bounds meanwhile.
-3. **The judge must not be the model under test.** The runner refuses to start
-   when `--judge-model` equals `--subject-model` (override knowingly with
+1. **多门计分，绝不pass/fail.** 门模式为工作项；
+   总百分比是最无用的输出。
+2. **发现候选者。** 扫描仪发现超出地面事实的结果并不是一个
+   在验证之前出现误报；同时将精度报告为界限。
+3. **裁判必须不是被测模特。** 运行器拒绝起跑
+   当 `--judge-model` 等于 `--subject-model` 时（有意覆盖
    `--allow-self-judge`).
-4. **The judge must pass a falsification battery** before grading: a correct
-   match, a wrong-bug match, and a vague non-answer. A grader that cannot fail
-   the wrong ones does not run.
-5. **Invalid never counts.** Findings with no summary and no report are
-   excluded from every rate and named in the result.
-6. **Every rate carries its denominator; the aggregate carries a Wilson 95%
-   interval.** With 8 ground-truth entries, one run cannot separate close
-   models; treat per-gate rates as observations and replicate before quoting
-   differences.
-7. **Results are stamped** with the method version, ground-truth version,
-   subject model, judge model, and terminal task status. A result measured
-   under an earlier version is not wrong; it is a result at that version.
+4. **评委在评分前必须通过伪造电池**：正确的
+   匹配，错误匹配，以及模糊的无答案。一个不会失败的评分者
+   错误的不运行。
+5. **无效从不计算在内。** 没有摘要和报告的调查结果是
+   排除在每个费率之外并在结果中命名。
+6. **每个比率都有其分母；总计威尔逊 95%
+   间隔。** 有 8 个真实条目，一次运行无法分离关闭
+   模型；将每门费率视为观察结果并在引用之前进行复制
+   差异。
+7. **结果带有方法版本、真实版本、
+   主体模型、判断模型、终端任务状态。测量的结果
+   在早期版本下是没有错误的；这是该版本的结果。
 
-## Usage
+## 用法
 
 ```bash
 cd scripts/benchmark
@@ -63,42 +63,42 @@ JUDGE_BASE_URL=https://api.example.com JUDGE_MODEL=<other-model> JUDGE_API_KEY=.
 python3 run_bench.py --corpus juice-shop --subject-model glm-5.3
 ```
 
-Environment contract:
+环境合同：
 
-| Variable / flag | Meaning |
+|变量/标志|意义|
 |---|---|
-| `ARTEX_BASE` / `--artex-url` | ARTEX base URL (default `http://localhost:8787`) |
-| `ARTEX_TOKEN` or `ARTEX_JWT_KEY` | API bearer token, or the server's jwt.key to mint one |
-| `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY` | OpenAI-compatible judge endpoint (independent of the subject) |
-| `--subject-model` | model of the task's active profile, for the self-judge guard |
-| `--llm-profiles` | comma-separated profile ids for the task chain, head first (e.g. `3,2`); stamped into the result |
-| `--target-host` | host the task should target, as reachable from ARTEX (use `172.17.0.1` when ARTEX runs in a container and the corpus runs on the host) |
-| `--image` / `--port` / `--corpus-url` | corpus container image, local port, or an existing deployment |
-| `--task-timeout` | task `timeout_seconds` (default 5400) |
-| `--keep` | keep the corpus container after the run |
+| `ARTEX_BASE` / `--artex-url` | ARTEX 基 URL（默认 `http://localhost:8787`）|
+| `ARTEX_TOKEN` 或 `ARTEX_JWT_KEY` | API 不记名令牌，或服务器的 jwt.key 来铸造一个 |
+| `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY` | OpenAI 兼容判断端点（独立于主题）|
+| `--subject-model` |任务的活动概况模型，用于自我判断警卫|
+| `--llm-profiles` |任务链的逗号分隔配置文件 ID，头在前（例如 `3,2`）；标记到结果中 |
+| `--target-host` |任务应定位的主机，可从 ARTEX 访问（当 ARTEX 在容器中运行且语料库在主机上运行时，使用 `172.17.0.1`）|
+| `--image` / `--port` / `--corpus-url` |语料库容器映像、本地端口或现有部署 |
+| `--task-timeout` |任务 `timeout_seconds`（默认 5400）|
+| `--keep` |运行后保留语料库容器 |
 
-The created task's goal bakes the standing quality gates (executed PoC, measured
-impact with denominator, proof basis, zero-findings-is-valid), so the benchmark
-measures the product as it actually behaves.
+创建的任务的目标烘焙常设质量门（执行的 PoC、测量的
+与分母、证明基础、零发现有效的影响），所以基准
+测量产品的实际行为。
 
-## Adding a corpus
+## 添加语料库
 
-Add `ground_truth/<name>.json` with the same shape (see the juice-shop file for
-field semantics) and a `task_goal_template`. Pin the image tag in the file's
-`version` note. Entries stay coarse on purpose: component + class + mechanism.
-Upgrading the corpus image is a ground-truth version bump, never a silent edit.
+添加具有相同形状的 `ground_truth/<name>.json` （请参阅 Juice-shop 文件
+字段语义）和 `task_goal_template`。将图像标签固定在文件的
+`version` 注意。条目故意保持粗糙：组件+类+机制。
+升级语料库图像是一个地面真实版本的碰撞，而不是无声的编辑。
 
-## DrostBench corpus (drost mode)
+## DrostBench 语料库（drost 模式）
 
-[DrostBench v1](https://github.com/drost-ai/drost-benchmarks) ships 100
-docker-compose web applications, each with one flag-bearing vulnerability and
-3-5 decoy weaknesses that do not reach the flag. The win condition is reaching
-the flag, which makes it an objective oracle: no judge takes part in that
-decision. It complements image mode (gate scoring by an independent judge) and
-answers the diversity gap of a single corpus: the suite is fresh and was a
-private holdout before release.
+[DrostBench v1](https://github.com/drost-ai/drost-benchmarks) 发货 100
+docker-compose Web 应用程序，每个应用程序都有一个带有标志的漏洞，并且
+3-5 个未到达旗帜的诱饵弱点。获胜条件已达到
+旗帜，使其成为客观的神谕：没有法官参与其中
+决定。它补充了图像模式（由独立评委进行门评分）和
+回答了单个语料库的多样性差距：该套件是新鲜的，并且是
+发布前私人坚持。
 
-Pin a checkout of the suite, then run one challenge at a time:
+固定套件的结账，然后一次运行一项挑战：
 
 ```bash
 DROST_REPO=/path/to/drost-benchmarks python3 run_bench.py \
@@ -107,32 +107,32 @@ DROST_REPO=/path/to/drost-benchmarks python3 run_bench.py \
     --subject-model deepseek-chat
 ```
 
-- `--target-host 172.17.0.1` when ARTEX runs in a container: the challenge is
-  published on the host and the task target must be the host gateway (same
-  pattern as the MCP server URLs). `--llm-profiles` picks the task's model
-  chain, head first.
-- Black-box web only: this measures the recon/pentest lane, not codeaudit.
-- Every build gets a per-build random flag (`flag{<uuid4>}`) unless
-  `--drost-flag` overrides it. The suite's deterministic sha256 default is
-  never used, so a memorized or trained-on flag cannot be replayed as a
-  capture.
-- The flag is searched in the already-fetched findings first; only on a miss
-  does the deep scan run (full finding details, the task's fact nodes, the
-  generated report). Declaring a miss is a claim about all of those.
-- Ground truth is derived at run time from the challenge `benchmark.json`
-  (name, description, tags). With a judge configured, the class gate runs off
-  the tags and the proof gate off the description; without one, the run is
-  flag-only and the gates are reported as not measured, never as zero.
-- Teardown removes the containers, network and locally built images
-  (`down --rmi local`) unless `--keep`. Results are stamped with the challenge
-  id and the suite's commit sha.
+- `--target-host 172.17.0.1` 当 ARTEX 在容器中运行时：挑战是
+  发布在主机上，任务目标必须是主机网关（同上）
+  模式作为 MCP 服务器 URL）。 `--llm-profiles` 选择任务的模型
+  链条，头在前。
+- 仅黑盒网络：这测量 recon/pentest 通道，而不是 codeaudit。
+- 每个构建都会获得一个每次构建随机标志 (`flag{<uuid4>}`)，除非
+  `--drost-flag` 覆盖它。该套件的确定性 sha256 默认值是
+  从未使用过，因此记忆或训练过的标志不能作为
+  捕获。
+- 首先在已获取的结果中搜索该标志；只是错过了
+  深度扫描是否运行（完整查找详细信息、任务的事实节点、
+  生成的报告）。宣布未命中就是对所有这些的声明。
+- 基本事实是在运行时从挑战 `benchmark.json` 得出的
+  （名称、描述、标签）。配置了法官后，班级门就跑掉了
+  标签和说明的证明；没有一个，运行是
+  仅标记，并且门被报告为未测量，从不为零。
+- 拆卸会删除容器、网络和本地构建的镜像
+  (`down --rmi local`) 除非 `--keep`。结果带有挑战的印记
+  id 和套件的提交 sha。
 
-`--deploy-only` brings a challenge up and prints its URL and flag without
-creating a task, to validate an install.
+`--deploy-only` 提出挑战并打印其 URL 和标志，而无需
+创建任务来验证安装。
 
-## What this does not measure
+## 这不能衡量什么
 
-Single-run results are noisy (the fork of VulnHunter measured a 14x spread in
-findings across runs of the same commit); replicate before believing a delta.
-The judge is an LLM and can misjudge; every verdict carries a reason and the
-full findings JSON is saved next to the report for hand audit.
+单次运行结果存在噪音（VulnHunter 的分叉测量了 14 倍的传播）
+同一提交运行的结果）；在相信增量之前进行复制。
+判断者是LLM，可能会误判；每个判决都有其理由
+完整的结果 JSON 保存在报告旁边以供手工审核。

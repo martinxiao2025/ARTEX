@@ -1,63 +1,63 @@
-# Contributing
+# 贡献
 
-[Deutsch](CONTRIBUTING.de.md)
+[德语](CONTRIBUTING.de.md)
 
-## First contribution
+## 首次贡献
 
-- **Share feedback.** Check [open issues](https://github.com/BaaRai/ARTEX/issues) for the same problem or proposal and add any new details there. For a new idea, explain what you were trying to do and what would make it easier.
-- **Report a problem.** Include a short reproduction and the relevant environment. For a UI issue, a sanitized screenshot and the browser version can help. Remove credentials, private URLs, and sensitive task data before posting.
-- **Report a security issue.** Do not open a public issue for a vulnerability; follow [SECURITY.md](SECURITY.md) to report it privately.
-- **Send a small change.** A documentation correction or a focused UI improvement is a good place to start. Check [open pull requests](https://github.com/BaaRai/ARTEX/pulls) for overlapping work and refer to the relevant issue in your PR so readers can find the discussion.
+- **分享反馈。** 检查 [open issues](https://github.com/BaaRai/ARTEX/issues) 是否存在相同的问题或提案，并在其中添加任何新的详细信息。对于新想法，请解释您想要做什么以及如何使它变得更容易。
+- **报告问题。** 包括简短的重现和相关环境。对于 UI 问题，经过清理的屏幕截图和浏览器版本可以提供帮助。在发布之前删除凭据、私有 URL 和敏感任务数据。
+- **报告安全问题。** 不要针对漏洞公开发布问题；关注[SECURITY.md](SECURITY.md) 私信举报。
+- **发送一个小更改。** 文档更正或重点 UI 改进是一个很好的起点。检查 [open pull requests](https://github.com/BaaRai/ARTEX/pulls) 是否存在重叠工作，并参考 PR 中的相关问题，以便读者可以找到讨论。
 
-## Pull requests
+## 拉取请求
 
-- **At most 7 open pull requests per contributor.** The repository enforces this with GitHub's pull request creation limit, drafts included: when you reach it, close or merge one before opening another. Review is manual, one change at a time, so a larger batch makes the queue unmanageable and slows everyone down, including you. If you have more changes queued, open one issue that lists them and wait for the current ones to be reviewed.
-- **One focused change per PR.** If a change has independent parts, split it into a small number of PRs and say in each description what the other parts depend on.
-- **Keep each PR reviewable.** Split independent parts and say in each description what the other parts depend on. Aim for one coherent change per PR, not an arbitrary line count. A large mechanical change (localization files, documentation, generated code, test fixtures) is fine when a key-parity check, a schema check or a test verifies it; say how you verified it. If a PR is too large to review or audit reliably, it is parked with the `feature` label and we ask you to split it by subsystem. The PR is the unit of review, not the unit of the feature.
-- **Security, concurrency and database changes stay small.** They are reviewed line by line, with an automated audit pass before merge; split early and keep the risky part isolated.
-- **Every PR gets a first answer.** A parked PR stays open; address the split request and ask for review again. Duplicate or superseded PRs are closed with the reason and the number of the PR that replaces them.
-- **First come, first served on overlapping work.** When two or more PRs address the same issue or the same fix, the earliest one gets the first chance. Post the review findings on that PR and give its author time to address them. Merge a later duplicate, or open a maintainer-side replacement, only if the earlier PR is abandoned or cannot be fixed. When you replace it, say so in the closing comment and credit the original author.
-- **Describe the change.** State the problem, the behavior change and what you tested. A pull request with no description is a request for changes.
-- **Provider support stays generic.** Any OpenAI- or Anthropic-compatible endpoint works through a model profile; provider convenience goes in as a neutral preset (name and base URL) or a docs recipe, with no vendor logos, promotional codes, baked vendor endpoints, or vendor-specific environment variables. A new wire format needs a schema migration, a profile save/load test, and a live connection test.
+- **每个贡献者最多可打开 7 个拉取请求。** 存储库通过 GitHub 的拉取请求创建限制（包括草稿）强制执行此操作：当您达到该限制时，请在打开另一个之前关闭或合并一个拉取请求。审核是手动的，一次进行一项更改，因此较大的批次会使队列难以管理，并减慢每个人的速度，包括您。如果您有更多更改排队，请打开一个列出这些更改的问题，然后等待审核当前的更改。
+- **每个 PR 一个重点更改。** 如果某个更改具有独立部分，请将其拆分为少量 PR，并在每个描述中说明其他部分所依赖的内容。
+- **保持每个 PR 可审查。** 拆分独立部分并在每个描述中说明其他部分所依赖的内容。目标是每个 PR 进行一次连贯的更改，而不是任意的行数。当密钥奇偶校验、模式检查或测试验证时，大型机械更改（本地化文件、文档、生成的代码、测试装置）是可以接受的；说一下你是如何验证的。如果 PR 太大而无法可靠地进行审查或审核，则会将其标记为 `feature` 标签，并且我们要求您按子系统对其进行拆分。 PR 是审核单位，而不是功能单位。
+- **安全性、并发性和数据库更改保持较小。** 它们会逐行进行审查，并在合并之前进行自动审核；尽早分割并隔离风险部分。
+- **每个 PR 都会得到第一个答案。** 停放的 PR 保持打开状态；解决拆分请求并再次请求审核。重复或被取代的 PR 将被关闭，并附上原因以及取代它们的 PR 的编号。
+- **先来先服务重叠的工作。** 当两个或多个 PR 解决相同问题或相同修复时，最早的 PR 将获得第一个机会。在该 PR 上发布审核结果，并给作者时间来解决这些问题。仅当早期 PR 被放弃或无法修复时，才合并后来的副本，或打开维护者端替换。当您替换它时，请在结束评论中注明并注明原作者。
+- **描述更改。** 说明问题、行为更改以及您测试的内容。没有描述的拉取请求是更改请求。
+- **提供商支持保持通用。**任何 OpenAI 或 Anthropic 兼容端点都通过模型配置文件工作；提供者便利性作为中性预设（名称和基础 URL）或文档配方，没有供应商徽标、促销代码、烘焙供应商端点或供应商特定的环境变量。新的有线格式需要架构迁移、配置文件 save/load 测试和实时连接测试。
 
-## Checking the web app
+## 检查网络应用程序
 
-Use Node 22 and run `bash scripts/verify.sh --web-only --keep-going` from the
-repository root. This checks TypeScript and runs every `test:*` script in
-`web/package.json`. The failure summary gives the command to rerun each
-failed check. Omit `--keep-going` to stop at the first failure.
+使用节点 22 并从以下位置运行 `bash scripts/verify.sh --web-only --keep-going`
+存储库根。这会检查 TypeScript 并运行中的每个 `test:*` 脚本
+`web/package.json`。失败摘要给出了重新运行每个的命令
+检查失败。省略 `--keep-going` 以在第一次失败时停止。
 
-Add `--full` for Biome and the static build. Use a checkout with LF line
-endings for Biome and a POSIX shell for the static build. To reproduce a
-clean CI install, run `(cd web && npm ci)` first. The verifier reuses an
-existing `web/node_modules` unless the lockfile is newer.
+为 Biome 和静态构建添加 `--full`。使用 LF 线结帐
+Biome 的结局和静态构建的 POSIX shell。重现一个
+干净的 CI 安装，首先运行 `(cd web && npm ci)`。验证者重用
+现有的 `web/node_modules` 除非锁定文件较新。
 
-For each new `test:*` script, add a matching `npm run test:…` step to the
-`web` job in `.github/workflows/ci.yml`. Run `bash scripts/test-verify.sh`
-to check that the local and CI commands agree without installing dependencies.
+对于每个新的 `test:*` 脚本，将匹配的 `npm run test:…` 步骤添加到
+`web` 在 `.github/workflows/ci.yml` 中工作。运行`bash scripts/test-verify.sh`
+在不安装依赖项的情况下检查本地命令和 CI 命令是否一致。
 
-## Checking Go dependencies
+## 检查 Go 依赖关系
 
-The main CI job and release builds use the Go version in `go.mod`. Before building, CI and
-`scripts/verify.sh --go-only` run `go mod tidy -diff` to report stale module
-files and `go mod verify` to check the downloaded module cache for changes.
-If the first check shows a diff, run `go mod tidy` with the project's Go version
-and review the changes to `go.mod` and `go.sum` together. If every line of
-`go.sum` shows up as changed in an existing Windows checkout, save it with LF
-line endings and repeat the check.
+主要 CI 作业和发布版本使用 `go.mod` 中的 Go 版本。在构建之前，CI 和
+`scripts/verify.sh --go-only` 运行 `go mod tidy -diff` 报告过时模块
+文件和 `go mod verify` 检查下载的模块缓存是否有更改。
+如果第一次检查显示差异，请使用项目的 Go 版本运行 `go mod tidy`
+并一起查看对 `go.mod` 和 `go.sum` 的更改。如果每一行
+`go.sum` 在现有 Windows 结账中显示为已更改，使用 LF 保存
+行结尾并重复检查。
 
-## Updating Docker image pins
+## 更新 Docker 镜像 pin
 
-The Dockerfile and the PostgreSQL service in `docker-compose.yml` use a readable tag followed
-by a digest. Review these pins regularly for upstream security updates. When refreshing a pin,
-run `docker buildx imagetools inspect <image>:<tag>` and use the top-level index digest. Check
-that the index includes `linux/amd64` and `linux/arm64` before proposing the update. Record the
-old and new digests in the PR so reviewers can verify the change.
+`docker-compose.yml` 中的 Dockerfile 和 PostgreSQL 服务使用可读标记，后跟
+通过摘要。定期查看这些引脚以获取上游安全更新。刷新 pin 时，
+运行 `docker buildx imagetools inspect <image>:<tag>` 并使用顶级索引摘要。检查
+在建议更新之前索引包括 `linux/amd64` 和 `linux/arm64`。记录
+PR 中的新旧摘要，以便审阅者可以验证更改。
 
-## Issues
+## 问题
 
-- One problem per issue. Include the version or commit, what you ran and what you expected.
+- 每期一个问题。包括版本或提交、您运行的内容以及您期望的内容。
 
-## Security
+## 安全性
 
-- Do not open a public issue for a vulnerability in ARTEX itself. Follow the [private reporting instructions](SECURITY.md#reporting-a-vulnerability).
+- 不要针对 ARTEX 本身的漏洞提出公开问题。请遵循[私人举报说明](SECURITY.md#报告漏洞)。

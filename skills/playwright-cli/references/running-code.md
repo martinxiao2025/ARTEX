@@ -1,8 +1,8 @@
-# Running Custom Playwright Code
+# 运行自定义剧作家代码
 
-Use `run-code` to execute arbitrary Playwright code for advanced scenarios not covered by CLI commands.
+使用 `run-code` 执行 CLI 命令未涵盖的高级场景的任意 Playwright 代码。
 
-## Syntax
+## 语法
 
 ```bash
 playwright-cli run-code "async page => {
@@ -11,17 +11,17 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-You can also load the function from a file:
+您还可以从文件加载该函数：
 
 ```bash
 playwright-cli run-code --filename=./my-script.js
 ```
 
 
-The code must be a single function expression, it is wrapped in `(...)` and evaluated.
-import/export/require syntax is not supported.
+该代码必须是单个函数表达式，它被包装在 `(...)` 中并进行计算。
+不支持 import/export/require 语法。
 
-## Geolocation
+## 地理定位
 
 ```bash
 # Grant geolocation permission and set location
@@ -42,7 +42,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Permissions
+## 权限
 
 ```bash
 # Grant multiple permissions
@@ -63,7 +63,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Media Emulation
+## 媒体仿真
 
 ```bash
 # Emulate dark color scheme
@@ -87,7 +87,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Wait Strategies
+## 等待策略
 
 ```bash
 # Wait for network idle
@@ -111,7 +111,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Frames and Iframes
+## 框架和 Iframe
 
 ```bash
 # Work with iframe
@@ -127,7 +127,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## File Downloads
+## 文件下载
 
 ```bash
 # Handle file download
@@ -140,7 +140,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Clipboard
+## 剪贴板
 
 ```bash
 # Read clipboard (requires permission)
@@ -155,7 +155,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Page Information
+## 页面信息
 
 ```bash
 # Get page title
@@ -179,7 +179,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## JavaScript Execution
+## JavaScript 执行
 
 ```bash
 # Execute JavaScript and return result
@@ -200,7 +200,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Error Handling
+## 错误处理
 
 ```bash
 # Try-catch in run-code
@@ -214,7 +214,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Complex Workflows
+## 复杂的工作流程
 
 ```bash
 # Login and save state

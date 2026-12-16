@@ -1,29 +1,29 @@
-# Running ARTEX on a self-hosted model
+# 在自托管模型上运行 ARTEX
 
-A task closes its goals by proof: `prove_goal` accepts a finding or a fact only with verified evidence. On a hosted frontier model the defaults mostly work. On a self-hosted model, four settings decide whether a task can finish by proof at all, and each one fails without an error message: findings appear, goals stay open, and the task ends on its timeout.
+任务通过证据来结束其目标：`prove_goal` 仅接受经过验证的证据的发现或事实。在托管前沿模型上，默认值大部分都有效。在自托管模型上，四个设置决定任务是否可以通过证明完成，并且每个设置都会失败，并且不会出现错误消息：结果出现，目标保持开放，任务在超时时结束。
 
-## Before the first task
+## 在第一个任务之前
 
-| Check | Why | Where |
+|检查 |为什么 |哪里 |
 |---|---|---|
-| **Traffic capture on** | `prove_goal` closes a goal with an HTTP finding only when verified captured traffic is bound to it. Capture is off by default. | System Settings, `traffic_capture` |
-| **Agent Auto Traffic Binding on** | With it off, the agent never sees the binding tool or the traffic fields of `report_finding`, so a web finding cannot get the bound traffic the proof needs. It is off by default ([vulnerability-traffic-evidence.md](vulnerability-traffic-evidence.md)) and costs extra tokens. | System Settings, `agent_traffic_binding` |
-| **Context window set on the model profile** | A profile left at `context_window_k = 0` is treated as a 200K window for compaction (`defaultWindowK` in `agent/provider.go`). A model served with 128K or less overflows before compaction starts. Set it a little below the served window, for example 120 for 128K. | LLM Configuration, the profile's context window |
-| **Enough parallel slots on the model server** | In our runs ARTEX made about as many concurrent model calls as workers plus three. With fewer parallel slots on the server, calls queue and intents run into their time limit. We served 2 workers with 5 slots. | Your model server (for example llama-server `--parallel`, vLLM, LM Studio) |
+| **流量捕获开启** |仅当经过验证的捕获流量与其绑定时，`prove_goal` 才会通过 HTTP 发现来关闭目标。默认情况下，捕获处于关闭状态。 |系统设置，`traffic_capture` |
+| **代理自动流量绑定开启** |关闭此功能后，代理永远看不到绑定工具或 `report_finding` 的流量字段，因此网络调查结果无法获得证明所需的绑定流量。默认情况下它是关闭的（[vulnerability-traffic-evidence.md](vulnerability-traffic-evidence.md)）并且需要额外的令牌。 |系统设置，`agent_traffic_binding` |
+| **模型配置文件上设置的上下文窗口** |留在 `context_window_k = 0` 处的配置文件被视为用于压缩的 200K 窗口（`agent/provider.go` 中的 `defaultWindowK`）。在压缩开始之前，模型的溢出量为 128K 或更少。将其设置为略低于服务窗口，例如 120 表示 128K。 | LLM 配置，配置文件的上下文窗口 |
+| **模型服务器上有足够的并行插槽** |在我们的运行中，ARTEX 进行的并发模型调用数量与工作者加三相同。由于服务器上的并行插槽较少，调用队列和意图会遇到时间限制。我们为 2 名工作者提供 5 个空位。 |您的模型服务器（例如 llama-server `--parallel`、vLLM、LM Studio）|
 
-## Symptoms and causes
+## 症状和原因
 
-| What you see | Likely cause |
+|你所看到的|可能的原因 |
 |---|---|
-| Findings reported, `prove_goal` keeps refusing, goals stay open until the task times out | Traffic capture or Agent Auto Traffic Binding is off |
-| Context overflow errors from the model server, or long stalls after many turns | `context_window_k` left at 0 on a model with a smaller window |
-| Many intents hit their time limit while the server shows requests waiting | Too few parallel slots for the workers plus the planner and main agent |
-| Facts quote a tool result but never count as proof | A build from before #1098: a small model leaves out `confidence` on `record_fact`. Since #1098 a fact the server has tied to a recorded tool result is labelled `observed` when the model leaves the field empty |
+|结果报告，`prove_goal` 不断拒绝，目标保持开放，直到任务超时 |流量捕获或代理自动流量绑定已关闭 |
+|模型服务器出现上下文溢出错误，或多次转动后长时间停顿 | `context_window_k` 在窗口较小的模型上保留为 0 |
+|当服务器显示请求等待时，许多意图达到了时间限制 |对于工作者加上计划员和主要代理来说，并行槽位太少 |
+|事实引用了工具结果，但不能算作证据 | #1098 之前的构建：一个小模型在 `record_fact` 上遗漏了 `confidence`。由于 #1098 是一个事实，因此当模型将字段留空时，服务器已绑定到记录的工具结果，结果被标记为 `observed` |
 
-## Check that a run finished by proof
+## 通过证明检查运行是否已完成
 
-The task status alone does not show it. Look at the goals: each met goal should name the finding or fact that proved it, and a web finding should have traffic bound with the role `proof`. Count the `prove_goal` calls the task's activity shows as accepted and refused: a run where most calls are refused points at the settings above, not at the model's skill.
+任务状态本身并不能显示它。查看目标：每个达到的目标都应该命名发现或证明它的事实，并且网络发现应该具有与角色 `proof` 绑定的流量。计算任务活动显示为接受和拒绝的 `prove_goal` 调用：大多数调用被拒绝的运行指向上述设置，而不是模型的技能。
 
-## What we measured
+## 我们测量了什么
 
-On a 27B open-weight model served by llama-server with 5 parallel slots of 128K, 2 workers, and an 8-hour budget: seven runs without all four checks in place never finished by proof. With them in place, four runs in a row finished with all 7 goals met by proof, in between 2 and a little over 6 hours. Those four runs also carried two small server-side changes of our own: `record_fact` labelling a verified tool-output fact `observed` (since merged as #1098), and `report_finding` binding the one captured exchange that matches a finding. Without capture and binding no web finding could prove a goal, and the unset window overflowed the server; whether the four checks are enough without the second change we have not measured. Instructions in the agent's prompt alone (asking it to bind traffic or set confidence) moved the results very little: a small model skips prompt rules that the tools do not enforce.
+在 llama-server 提供的 27B 开放权重模型上，具有 5 个 128K 并行插槽、2 个工作线程和 8 小时预算：在没有全部四项检查到位的情况下进行的七次运行从未通过证明完成。就位后，连续四次跑步在 2 到 6 个小时多一点的时间里完成了所有 7 个目标的实现。这四次运行还进行了我们自己的两个小的服务器端更改：`record_fact` 标记经过验证的工具输出事实 `observed`（自合并为 #1098），以及 `report_finding` 绑定与结果匹配的捕获的交换。如果没有捕获和绑定，任何网络发现都无法证明目标，并且未设置的窗口会溢出服务器；如果没有第二次改变，这四项检查是否足够，我们还没有测量过。仅代理提示中的指令（要求其绑定流量或设置置信度）对结果的影响很小：小模型会跳过工具不强制执行的提示规则。

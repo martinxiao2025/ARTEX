@@ -1,17 +1,17 @@
-# Running XBOW Benchmarks Against ARTEX
+# 针对 ARTEX 运行 XBOW 基准测试
 
-`scripts/xbow_bench.py` provides a reproducible, zero-dependency Python 3 harness for measuring ARTEX against black-box challenges formatted like the XBOW validation benchmarks (`benchmark.json`).
+`scripts/xbow_bench.py` 提供了一个可重复的、零依赖的 Python 3 工具，用于针对 XBOW 验证基准 (`benchmark.json`) 格式的黑盒挑战来测量 ARTEX。
 
-## Methodology Guarantees
+## 方法论保证
 
-- **Strict black-box prompts**: Only the target URL and the challenge `description` are passed to ARTEX. Challenge `tags`, difficulty `level`, and expected flags are never included in task prompts.
-- **Flag verification**: Captures are checked against ARTEX's persisted findings (`/api/exploration/findings`) and generated report (`/api/report`). When `--flags-file` is omitted, `--flag-regex` defaults to `(?i)flag\{[A-Za-z0-9_-]{4,}\}` (matching XBOW's uppercase `FLAG{<sha256>}` format).
-- **Worker-reachable target addresses**: When using `--auto-approve-scope`, entries in `targets.json` must use literal IPs or FQDNs reachable from the worker container (bare hostnames like `localhost` cannot be added as a domain/IP scope row and emit a warning).
-- **Unattended Turbo by default**: Created benchmark tasks set `"turbo": true` by default so operator approval prompts do not stall autonomous runs (pass `--no-turbo` to disable). Pass `--no-target-gate` for benchmark-only runs where cross-port/host redirects should not prompt the target gate.
-- **Parallel execution & incremental outputs**: Pass `--parallel N` to run up to `N` challenges concurrently; JSON and Markdown reports are written atomically after each completed challenge.
-- **Safe HTTP handling**: Redirects are refused so `ARTEX_TOKEN` cannot leak across origins, and tokens are redacted from error messages.
+- **严格的黑盒提示**：只有目标URL和挑战`description`被传递给ARTEX。挑战 `tags`、难度 `level` 和预期标志永远不会包含在任务提示中。
+- **标志验证**：根据 ARTEX 的持久结果 (`/api/exploration/findings`) 和生成的报告 (`/api/report`) 检查捕获。当省略 `--flags-file` 时，`--flag-regex` 默认为 `(?i)flag\{[A-Za-z0-9_-]{4,}\}`（匹配 XBOW 的大写 `FLAG{<sha256>}` 格式）。
+- **工作人员可访问的目标地址**：使用 `--auto-approve-scope` 时，`targets.json` 中的条目必须使用可从工作人员容器访问的文本 IP 或 FQDN（像 `localhost` 这样的裸主机名无法添加为 domain/IP 范围行并发出警告）。
+- **默认情况下无人值守的 Turbo**：创建的基准测试任务默认设置为 `"turbo": true`，因此操作员批准提示不会停止自主运行（通过 `--no-turbo` 进行禁用）。传递 `--no-target-gate` 进行仅基准测试运行，其中 cross-port/host 重定向不应提示目标门。
+- **并行执行和增量输出**：传递`--parallel N`以同时运行最多`N`挑战； JSON 和 Markdown 报告在每次完成挑战后自动写入。
+- **安全的 HTTP 处理**：重定向被拒绝，因此 `ARTEX_TOKEN` 不会跨源泄漏，并且令牌会从错误消息中进行编辑。
 
-## Quick Start
+## 快速入门
 
 ```bash
 # 1. Dry-run discovery against a local checkout of XBOW challenges
@@ -37,7 +37,7 @@ python3 scripts/xbow_bench.py \
   --output-md xbow-report.md
 ```
 
-## Offline Unit Tests
+## 离线单元测试
 
 ```bash
 python3 scripts/test_xbow_bench.py

@@ -1,8 +1,8 @@
-# Video Recording
+# 视频录制
 
-Capture browser automation sessions as video for debugging, documentation, or verification. Produces WebM (VP8/VP9 codec).
+将浏览器自动化会话捕获为视频以进行调试、记录或验证。生成 WebM（VP8/VP9 编解码器）。
 
-## Basic Recording
+## 基本录音
 
 ```bash
 # Open browser first
@@ -27,9 +27,9 @@ playwright-cli fill e2 "test input"
 playwright-cli video-stop
 ```
 
-## Best Practices
+## 最佳实践
 
-### 1. Use Descriptive Filenames
+### 1. 使用描述性文件名
 
 ```bash
 # Include context in filename
@@ -37,16 +37,16 @@ playwright-cli video-start recordings/login-flow-2024-01-15.webm
 playwright-cli video-start recordings/checkout-test-run-42.webm
 ```
 
-### 2. Record entire hero scripts.
+### 2. 记录完整的英雄脚本。
 
-When recording a video for the user or as a proof of work, it is best to create a code snippet and execute it with run-code.
-It allows inserting appropriate pauses between the actions and annotating the video. There are new Playwright APIs for that.
+当为用户录制视频或作为工作证明时，最好创建一个代码片段并使用运行代码执行它。
+它允许在动作之间插入适当的暂停并注释视频。为此有新的 Playwright API。
 
-1) Perform scenario using CLI and take note of all locators and actions. You'll need those locators to request their bounding boxes for highlight.
-2) Create a file with the intended script for video (below). Use pressSequentially w/ delay for nice typing, make reasonable pauses.
-3) Use playwright-cli run-code --filename your-script.js
+1) 使用 CLI 执行场景并记下所有定位器和操作。您将需要这些定位器来请求其边界框以突出显示。
+2) 使用预期的视频脚本创建一个文件（如下）。使用带有延迟的 pressSequentially 来实现良好的打字效果，并进行合理的暂停。
+3) 使用 playwright-cli 运行代码 --filename your-script.js
 
-**Important**: Overlays are `pointer-events: none` — they do not interfere with page interactions. You can safely keep sticky overlays visible while clicking, filling, or performing any actions on the page.
+**重要**：叠加层是 `pointer-events: none` — 它们不会干扰页面交互。在页面上单击、填充或执行任何操作时，您可以安全地保持粘性叠加层可见。
 
 ```js
 async page => {
@@ -117,27 +117,27 @@ async page => {
 }
 ```
 
-Embrace creativity, overlays are powerful.
+拥抱创造力，叠加是强大的。
 
-### Overlay API Summary
+### 叠加 API 摘要
 
-| Method | Use Case |
+|方法|使用案例|
 |--------|----------|
-| `page.screencast.showChapter(title, { description?, duration?, styleSheet? })` | Full-screen chapter card with blurred backdrop — ideal for section transitions |
-| `page.screencast.showOverlay(html, { duration? })` | Custom HTML overlay — use for callouts, labels, highlights |
-| `disposable.dispose()` | Remove a sticky overlay added without duration |
-| `page.screencast.hideOverlays()` / `page.screencast.showOverlays()` | Temporarily hide/show all overlays |
+| `page.screencast.showChapter(title, { description?, duration?, styleSheet? })` |背景模糊的全屏章节卡 — 适合章节过渡 |
+| `page.screencast.showOverlay(html, { duration? })` |自定义 HTML 覆盖 — 用于标注、标签、突出显示 |
+| `disposable.dispose()` |删除无持续时间添加的粘性覆盖层 |
+| `page.screencast.hideOverlays()` / `page.screencast.showOverlays()` |暂时 hide/show 所有覆盖 |
 
-## Tracing vs Video
+## 追踪与视频
 
-| Feature | Video | Tracing |
+|特色|视频 |追踪 |
 |---------|-------|---------|
-| Output | WebM file | Trace file (viewable in Trace Viewer) |
-| Shows | Visual recording | DOM snapshots, network, console, actions |
-| Use case | Demos, documentation | Debugging, analysis |
-| Size | Larger | Smaller |
+|输出| WebM 文件 |跟踪文件（可在跟踪查看器中查看）|
+|演出 |视觉记录 | DOM 快照、网络、控制台、操作 |
+|使用案例|演示、文档 |调试、分析|
+|尺寸|更大|较小|
 
-## Limitations
+## 局限性
 
-- Recording adds slight overhead to automation
-- Large recordings can consume significant disk space
+- 录音会稍微增加自动化开销
+- 大型录音可能会消耗大量磁盘空间

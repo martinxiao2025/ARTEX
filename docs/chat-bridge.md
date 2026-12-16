@@ -1,147 +1,147 @@
-# Chat Bot (Inbound Chat Bridge)
+# 聊天机器人（入站聊天桥）
 
-The chat bot lets an operator talk to ARTEX from a chat app instead of the web UI. Telegram is the
-first transport. This page covers connecting a bot, who may use it, the task commands, the
-main-agent conversation and remote approvals
-([issue #5](https://github.com/BaaRai/ARTEX/issues/5)).
+聊天机器人允许操作员通过聊天应用程序而不是 Web UI 与 ARTEX 交谈。电报是
+首先运输。本页介绍了连接机器人、谁可以使用它、任务命令、
+主代理对话和远程批准
+（[问题#5](https://github.com/BaaRai/ARTEX/issues/5)）。
 
-Outbound notifications (pushing findings to a chat) are a separate feature under
-**System → Notifications** and keep working without the bot.
+出站通知（将结果推送到聊天）是一个单独的功能
+**系统→通知**并在没有机器人的情况下继续工作。
 
 ---
 
-## Setup
+## 设置
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token. Give ARTEX a bot of
-   its own: Telegram allows one consumer per token, so a token already used by another poller or by
-   a webhook fails with a conflict error.
-2. Open **System → Chat bot**, paste the token, switch the bot on and save. **Test connection** asks
-   Telegram which bot the token belongs to; it sends no message. The status card shows **Online**
-   and the bot's username once it is polling.
-3. With the allowlist still empty the bot serves no chat. From each chat you want to use (a private
-   chat or a group), send the bot any message: it answers once with a refusal that names the chat ID.
-4. Add those chat IDs to **Allowed chat IDs** and save. The change applies at once.
-5. For a group, also add the user ID of each person who may give the bot commands to **Allowed user
-   IDs**. A member who is not listed gets a refusal naming their user ID. The list belongs to the
-   bot, not to one group: a listed user can use the bot in every allowed group.
-6. Send `/help` to see the commands. `/whoami` shows the chat ID and your user ID.
-7. Send `/tasks`, then `/task <id>` to pick the task this chat works on.
+1. 使用 [@BotFather](https://t.me/BotFather) 创建一个机器人并复制其令牌。给 ARTEX 一个机器人
+   它自己的：Telegram 允许每个令牌有一个消费者，因此该令牌已被另一个轮询器或其他轮询器使用
+   Webhook 因冲突错误而失败。
+2. 打开**系统→聊天机器人**，粘贴令牌，打开机器人并保存。 **测试连接**询问
+   Telegram 代币属于哪个机器人；它不发送任何消息。状态卡显示**在线**
+   以及轮询后机器人的用户名。
+3. 由于允许名单仍为空，机器人无法提供聊天服务。从您想要使用的每个聊天（私人
+   聊天或群组），向机器人发送任何消息：它会回复一次并拒绝指定聊天 ID。
+4. 将这些聊天 ID 添加到 **允许的聊天 ID** 并保存。更改立即生效。
+5. 对于组，还要添加可能向 **允许的用户发出机器人命令的每个人的用户 ID
+   ID**。未列出的成员将被拒绝指定其用户 ID。该列表属于
+   机器人，不适用于一个组：列出的用户可以在每个允许的组中使用机器人。
+6. 发送 `/help` 查看命令。 `/whoami` 显示聊天 ID 和您的用户 ID。
+7. 发送 `/tasks`，然后发送 `/task <id>` 以选择此聊天所处理的任务。
 
-## Commands
+## 命令
 
-| Command | What it does |
+|命令 |它有什么作用 |
 | --- | --- |
-| `/tasks` | The ten most recent tasks (pinned first) with status and finding counts |
-| `/task <id>` | Select the task this chat works on. Without an id, show the selected task |
-| `/pause [id]` | Pause the task, as the pause button in the web UI does |
-| `/resume [id]` | Resume the task. It may be queued if the concurrency limit is reached |
-| `/findings [id]` | Finding counts and the ten most severe findings: title, severity and status |
-| `/whoami` | The chat ID and your user ID |
-| `/help` | The command list |
+| `/tasks` |最近十个任务（固定在第一位）及其状态和发现计数 |
+| `/task <id>` |选择此聊天所执行的任务。没有 id，显示选定的任务 |
+| `/pause [id]` |暂停任务，就像 Web UI 中的暂停按钮一样 |
+| `/resume [id]` |继续任务。如果达到并发限制可能会排队 |
+| `/findings [id]` |查找计数和十个最严重的发现：标题、严重性和状态 |
+| `/whoami` |聊天 ID 和您的用户 ID |
+| `/help` |命令列表 |
 
-`[id]` defaults to the selected task. Each chat keeps its own selection, stored in the database, so
-it survives a restart and two chats can work on different tasks. The selection is a convenience,
-not a limit: like an administrator in the web UI, an allowed user can name any task, for example
+`[id]` 默认为选定的任务。每个聊天都会保留自己的选择，存储在数据库中，因此
+它可以在重新启动后继续存在，并且两个聊天可以处理不同的任务。选择是为了方便，
+没有限制：就像 Web UI 中的管理员一样，允许的用户可以命名任何任务，例如
 `/pause 12`.
 
-Any message that is not a command goes to the **main agent** of the selected task. It is the same
-conversation as the task's web chat: the message shows up there, the agent works as it would for a
-web message, and when the turn ends the chat is told that it answered, with a link (see
-**Text excerpts** below for relaying the answer itself). While the agent is still
-answering, a new message is refused; send it again after the answer arrives. Pausing the task stops
-the turn in progress, and the chat is told so.
+任何非命令消息都会发送到所选任务的 **主代理**。是一样的
+对话就像任务的网络聊天：消息显示在那里，代理的工作方式与任务的网络聊天一样
+网络消息，当回合结束时，聊天会被告知已应答，并带有链接（请参阅
+**下面的文本摘录**用于转发答案本身）。趁着代理还在
+接听后，新消息被拒绝；收到答复后再次发送。暂停任务停止
+轮流正在进行中，并且聊天是这样告知的。
 
-Replies link back to ARTEX when **Link-back URL** is set under **System → Notifications**.
+当在 **系统 → 通知** 下设置 **回链接 URL** 时，回复回 ARTEX 的链接。
 
-## Approvals
+## 批准
 
-When an interception rule or the target gate asks for a human decision on a task, the request is
-sent to every chat that selected the task with `/task`, with **Allow** and **Block** buttons. A
-press decides the request exactly as the buttons in ARTEX do, and the approval records name the
-chat user as the approver (`telegram:<user id>`). The message is then edited to show the outcome
-and the buttons are removed.
+当拦截规则或目标门要求人类对任务做出决定时，该请求是
+发送到使用 `/task` 选择任务的每个聊天，并使用 **允许** 和 **阻止** 按钮。一个
+press 完全像 ARTEX 中的按钮一样决定请求，并且批准记录将名称命名为
+聊天用户作为审批者 (`telegram:<user id>`)。然后编辑该消息以显示结果
+并且按钮被移除。
 
-- The message shows the task, the tool, the agent, the target address for a target request and
-  the risk score. The request itself and the rule's reason are free-form, so they are shown only
-  with **Send text excerpts** on, filtered.
-- The buttons work once, only in the chat and on the message they were sent with, and expire after
-  30 minutes. If the request is decided in ARTEX or elsewhere first, or the buttons expire, the
-  message is edited and the buttons are removed. After that, decide in ARTEX.
-- In a group, only allowed users can press; anyone else gets a notice with their user ID. A group
-  with no allowed users gets no approval requests.
-- Requests are looked for every few seconds while the bot is on.
+- 该消息显示任务、工具、代理、目标请求的目标地址以及
+  风险评分。请求本身和规则的原因是自由格式的，因此它们仅显示
+  启用**发送文本摘录**，并进行过滤。
+- 这些按钮仅在聊天和发送的消息中有效一次，并在之后过期
+  30分钟。如果请求首先在 ARTEX 或其他地方决定，或者按钮过期，则
+  消息已编辑，按钮已删除。之后，在ARTEX中进行决定。
+- 在群组中，只有被允许的用户才能按；其他任何人都会收到带有其用户 ID 的通知。一组
+  没有允许的用户不会收到批准请求。
+- 当机器人开启时，每隔几秒就会查找一次请求。
 
-### Text excerpts
+### 文字摘录
 
-**Send text excerpts** is off by default. Off, everything the bot sends is fixed wording, titles,
-statuses, counts and links: a main-agent answer is announced with a link, and an unnamed task is
-listed as `(unnamed)` rather than by its description. On, the bot also relays the answer and shows
-the description of unnamed tasks, filtered as described below. Turn it on only if the chat may
-receive what agents write about the target.
+**发送文本摘录**默认处于关闭状态。关闭，机器人发送的所有内容都是固定的措辞、标题，
+状态、计数和链接：主要代理答案通过链接宣布，未命名的任务是
+列为 `(unnamed)` 而不是其描述。打开，机器人还会转发答案并显示
+未命名任务的描述，按如下所述进行过滤。仅当聊天可能时才打开它
+接收特工撰写的有关目标的内容。
 
-## Security model
+## 安全模型
 
-- **Only allowlisted chats are served.** A chat that is not listed gets one refusal line, naming its
-  chat ID, and is then ignored. The bot remembers up to 1024 refused chats, across saves of the same
-  bot; past that it starts over, so a chat may be refused one more time but a new chat always learns
-  its ID. An empty allowlist serves no chat at all; that is the state a new bot starts in while you
-  collect chat IDs.
-- **In a group, only allowed users give commands.** The sender must also be in **Allowed user
-  IDs**, and a group with no allowed users serves nobody. A member who is not listed gets one refusal
-  naming their user ID. A private chat is its own user and needs no entry.
-- **An allowed group is a shared audience.** The user list decides who can give commands, not who
-  reads the replies. Every member of an allowed group sees everything the bot sends there (task
-  lists, findings, approval requests), including members added later and, depending on the group's
-  history setting, earlier messages too. Allow a group only if every member may see that.
-- **Summaries and links only by default.** Replies carry task and finding titles, statuses and
-  counts, never finding evidence or summaries. Free-form text goes out only with **Send text
-  excerpts** on, and then through a filter: code is dropped (fenced and indented blocks, where agents
-  put requests, responses and tool output), the task's stored credentials are masked, and so are
-  common secret shapes (credentials in URLs, authorization and cookie headers, bearer tokens, JWTs,
-  well-known API key formats, `curl -u`, session cookies and `password=…`-style pairs, quoted values
-  included). The text is cut to 1500 characters, and the full answer stays in ARTEX. A filter cannot
-  know every shape a credential takes, which is why excerpts are opt-in.
-- **One-time approval buttons.** Each approval message carries a random nonce in its button data.
-  Only the SHA-256 of the nonce is stored, so reading the database does not give a working button.
-  A press is checked against the chat, the message, the expiry and whether the nonce was used, and
-  the nonce is spent in the same database statement, so a replayed or forwarded press, a second
-  press, or a press racing a decision in ARTEX cannot act twice. Presses go through the same access
-  rules as messages.
-- **Late answers are re-checked.** An answer is dropped if, while the agent worked, the bridge was
-  switched off, the chat was removed from the allowlist or, in a group, the user who asked was
-  removed from the user list.
-- **No inbound port.** The bot uses long polling (`getUpdates`) over outbound HTTPS.
-- **The token is a secret.** It is encrypted at rest with `keys/secret.key` like other stored
-  secrets, shown masked in the UI and API, and never written to logs or error messages (errors keep
-  only the scheme and host of the API address). Changing the API address requires entering the
-  token again, so a stored token is never sent to a new host. The API address must use `https`:
-  the token travels in the URL path, and the replies are the updates the bot acts on. Plain `http`
-  is accepted only with `ARTEX_NOTIFY_ALLOW_LOCAL=1`, for a local test server.
-- **Same network guard as notifications.** Calls refuse loopback and link-local addresses (including
-  cloud metadata) unless `ARTEX_NOTIFY_ALLOW_LOCAL=1`, and never follow a cross-host redirect.
-- **No replays.** The update cursor is committed before a batch is acted on, so a crash loses a
-  batch rather than running it twice. Messages older than two minutes when they reach ARTEX (for
-  example a backlog queued while ARTEX was down) are dropped and logged instead of executed.
-- **Message text is not logged.** Logs (tag `[tgbot]`) record the chat, the sender and the decision,
-  plus which user paused, resumed or messaged which task.
+- **仅提供列入白名单的聊天。** 未列出的聊天会收到一条拒绝行，将其命名为
+  聊天 ID，然后被忽略。该机器人最多可记住 1024 条被拒绝的聊天记录（跨相同保存的聊天记录）
+  机器人；过了这个时间就会重新开始，因此聊天可能会再次被拒绝，但新的聊天总是会学习
+  它的 ID。空的许可名单根本不提供聊天服务；这就是当您执行操作时新机器人启动时的状态
+  收集聊天 ID。
+- **在一个组中，只有允许的用户发出命令。**发送者也必须在**允许的用户中
+  ID**，并且没有允许的用户的组不为任何人提供服务。未列出的会员只能被拒绝一次
+  命名他们的用户 ID。私人聊天是它自己的用户，不需要进入。
+- **允许的组是共享受众。** 用户列表决定谁可以发出命令，而不是由谁决定
+  阅读回复。允许组的每个成员都可以看到机器人发送到那里的所有内容（任务
+  列表、调查结果、批准请求），包括后来添加的成员，并且取决于小组的
+  历史设置，还有更早的消息。仅当每个成员都可以看到时才允许群组。
+- **默认情况下仅显示摘要和链接。**回复包含任务和查找标题、状态和信息
+  计数，从未找到证据或摘要。自由格式文本仅通过 **Send text 发出
+  摘录**，然后通过过滤器：代码被删除（围栏和缩进块，其中代理
+  put 请求、响应和工具输出），任务的存储凭据被屏蔽，等等
+  常见的秘密形状（URL 中的凭证、授权和 cookie 标头、不记名令牌、JWT、
+  众所周知的 API 密钥格式、`curl -u`、会话 cookie 和 `password=…` 样式对、带引号的值
+  包括）。文本被削减为 1500 个字符，完整答案保留在 ARTEX 中。过滤器不能
+  了解证书所采用的每种形式，这就是选择加入摘录的原因。
+- **一次性批准按钮。** 每条批准消息在其按钮数据中都带有一个随机数。
+  仅存储随机数的 SHA-256，因此读取数据库不会给出工作按钮。
+  根据聊天、消息、过期时间以及是否使用了随机数来检查新闻，并且
+  随机数花费在同一个数据库语句中，因此重播或转发新闻，第二次
+  新闻界，或者新闻界在 ARTEX 中做出决定不能重复行动。印刷机经过相同的访问
+  规则作为消息。
+- **迟到的答案将被重新检查。** 如果在代理工作期间，桥被关闭，则答案将被丢弃
+  关闭，聊天已从白名单中删除，或者在群组中，提出请求的用户是
+  从用户列表中删除。
+- **无入站端口。** 机器人对出站 HTTPS 使用长轮询 (`getUpdates`)。
+- **令牌是一个秘密。** 它像其他存储的一样使用 `keys/secret.key` 进行静态加密
+  秘密，在 UI 和 API 中显示为屏蔽，并且永远不会写入日志或错误消息（错误保留
+  仅 API 地址的方案和主机）。更改 API 地址需要输入
+  再次令牌，因此存储的令牌永远不会发送到新主机。 API 地址必须使用 `https`：
+  令牌在 URL 路径中传输，回复是机器人执行的更新。普通 `http`
+  仅适用于本地测试服务器的 `ARTEX_NOTIFY_ALLOW_LOCAL=1`。
+- **与通知相同的网络防护。** 调用拒绝环回和链接本地地址（包括
+  云元数据）除非 `ARTEX_NOTIFY_ALLOW_LOCAL=1`，并且永远不要遵循跨主机重定向。
+- **无重播。** 更新游标在执行批处理之前提交，因此崩溃会丢失
+  批处理而不是运行两次。超过两分钟的消息到达 ARTEX 时（对于
+  例如，当 ARTEX 关闭时排队的积压）被删除并记录而不是执行。
+- **消息文本不被记录。**日志（标签`[tgbot]`）记录聊天、发送者和决定，
+  加上哪个用户暂停、恢复或向哪个任务发送消息。
 
-## Configuration changes
+## 配置变更
 
-Saving the form takes effect immediately, without a restart: a poll in progress is interrupted and
-the new configuration is read. A new token clears the update cursor, because Telegram update IDs
-are per bot. A batch fetched under a configuration that was replaced during the poll is dropped.
+保存表单立即生效，无需重新启动：正在进行的民意调查被中断，并且
+读取新配置。新令牌会清除更新游标，因为 Telegram 会更新 ID
+每个机器人。在轮询期间替换的配置下提取的批次将被删除。
 
 ## API
 
-All routes require the administrator JWT.
+所有路由都需要管理员 JWT。
 
-| Method | Path | Purpose |
+|方法|路径|目的|
 | --- | --- | --- |
-| `GET` | `/api/chat-bridges` | Every transport with its masked configuration, allowlist and live status |
-| `PUT` | `/api/chat-bridges/{kind}` | Save `enabled`, `config`, `allowed_chats`, `allowed_users` and `share_text`; omitted fields keep their stored value |
-| `POST` | `/api/chat-bridges/{kind}/test` | Check the stored token and return the bot identity |
+| `GET` | `/api/chat-bridges` |每个传输及其屏蔽配置、白名单和实时状态 |
+| `PUT` | `/api/chat-bridges/{kind}` |保存`enabled`、`config`、`allowed_chats`、`allowed_users`和`share_text`；省略的字段保留其存储值 |
+| `POST` | `/api/chat-bridges/{kind}/test` |检查存储的令牌并返回机器人身份 |
 
-`config` follows the notification channel convention: a masked value sent back unchanged keeps the
-stored secret, and an empty string clears a field. Telegram's fields are `bot_token` and the
-optional `base_url` (an `https` address of a self-hosted Bot API server). The live `status.state`
-is `off`, `connecting`, `online` or `error`, with `last_error` when it fails.
+`config` 遵循通知通道约定：发送回的屏蔽值保持不变
+存储的秘密，空字符串会清除字段。 Telegram 的字段是 `bot_token` 和
+可选 `base_url`（自托管 Bot API 服务器的 `https` 地址）。现场直播`status.state`
+是 `off`、`connecting`、`online` 或 `error`，失败时为 `last_error`。

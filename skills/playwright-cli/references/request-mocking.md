@@ -1,8 +1,8 @@
-# Request Mocking
+# 请求模拟
 
-Intercept, mock, modify, and block network requests.
+拦截、模拟、修改和阻止网络请求。
 
-## CLI Route Commands
+## CLI 路由命令
 
 ```bash
 # Mock with custom status
@@ -25,7 +25,7 @@ playwright-cli unroute "**/*.jpg"
 playwright-cli unroute
 ```
 
-## URL Patterns
+## URL 模式
 
 ```
 **/api/users           - Exact path match
@@ -34,11 +34,11 @@ playwright-cli unroute
 **/search?q=*          - Match query parameters
 ```
 
-## Advanced Mocking with run-code
+## 使用运行代码进行高级模拟
 
-For conditional responses, request body inspection, response modification, or delays:
+对于有条件响应，请求主体检查、响应修改或延迟：
 
-### Conditional Response Based on Request
+### 根据请求有条件响应
 
 ```bash
 playwright-cli run-code "async page => {
@@ -53,7 +53,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-### Modify Real Response
+### 修改真实响应
 
 ```bash
 playwright-cli run-code "async page => {
@@ -66,7 +66,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-### Simulate Network Failures
+### 模拟网络故障
 
 ```bash
 playwright-cli run-code "async page => {
@@ -75,7 +75,7 @@ playwright-cli run-code "async page => {
 # Options: connectionrefused, timedout, connectionreset, internetdisconnected
 ```
 
-### Delayed Response
+### 反应迟缓
 
 ```bash
 playwright-cli run-code "async page => {

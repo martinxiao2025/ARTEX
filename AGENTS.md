@@ -4,8 +4,8 @@
 [CONTRIBUTING.md](CONTRIBUTING.md)（人类贡献流程）和
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)（代码级设计）。
 
-> 本地约定：会话回复使用用户的语言（本项目默认简体中文）；代码、注释、提交信息、文档与
-> PR 描述一律使用英文。
+> 本地约定：会话回复与面向使用者的 Markdown 文档使用简体中文；代码、代码注释、提交信息与
+> PR 描述使用英文。
 
 ## ARTEX 是什么
 
@@ -43,8 +43,8 @@ PostgreSQL，以及一个录制式 MITM 代理。规划器把目标拆解为意�
    或自我批准。
 8. **每个 PR 只做一个聚焦的变更。** 安全、并发与数据库变更保持小而隔离，以便逐行评审。
 9. **声称完成前先验证。** 运行覆盖该变更的最小命令，然后在推送前运行 `scripts/verify.sh`。
-10. **项目产物保持英文。** 代码、注释、提交信息、文档与 PR 文本使用英文；只有对话回复
-    跟随用户语言。
+10. **区分代码语言与文档语言。** 代码、代码注释、提交信息与 PR 文本使用英文；项目
+    Markdown 文档使用简体中文（明确保留的其他语言本地化文件除外），对话回复跟随用户语言。
 
 ## 如何处理一个任务
 
@@ -108,7 +108,7 @@ Windows 上在 Git Bash 中运行 `.sh` 脚本；优先使用仓库已有脚本�
 | `jepa/`、`jepa_service/` | 可选的世界模型边车（Go 客户端 + Python 服务） |
 | `knowledge/` | ATTACK、CWE 与 WSTG 数据集及其许可证 |
 | `skills/` | 每个技能目录一个 `SKILL.md` |
-| `web/` | Next.js 16 + React 19 UI（TypeScript、Tailwind、shadcn/ui、Zustand、TanStack Query） |
+| `web/` | Next.js 16 + React 19 UI（TypeScript、Tailwind、shadcn/ui、Zusstand、TanStack Query） |
 | `deploy/helm/` | Helm chart 与 chartcheck 测试 |
 | `scripts/` | `verify.sh`、备份、密钥轮换、姿态检查、基准、SQL 辅助 |
 | `docs/` | 设计与运维文档 |
@@ -265,7 +265,7 @@ go build ./...                              # 编译全部
 
 ## 代码约定
 
-### Go
+### 去
 
 - CI 强制 `gofmt`。没有 `gofumpt` 步骤。
 - 每个包一个包注释；注释解释*为什么*，而不是*是什么*。
@@ -293,7 +293,7 @@ go build ./...                              # 编译全部
   时钟。
 - 测试与代码同目录，命名为 `foo_test.go`。测试绝不触碰第三方系统；使用回环 fixture。
 
-### Web
+### 网络
 
 - TypeScript 为 `strict`；`@/*` 映射到 `src/*`。
 - Biome 强制 2 空格缩进、LF、双引号、分号、120 列、排序的 class、无浮动 promise、无导入
@@ -320,14 +320,14 @@ go build ./...                              # 编译全部
 - 封存列使用 `db/secrets.go` 中的辅助函数。绝不以明文存储密钥，也绝不把密文当作值记录
   到日志。
 
-### Shell
+### 壳牌
 
 - `#!/usr/bin/env bash` 加 `set -euo pipefail`；CI 运行 `shellcheck -S warning`。
 - `start.sh` 是 Docker ENTRYPOINT，在 dash 下运行：只用 POSIX `sh`，不要 bashism。
 - `.sh` 文件为 LF，`.bat` 文件为 CRLF（`.gitattributes`）。
 - 安装、更新与密钥轮换脚本在配置缺失或不明确时失败即拒绝。
 
-### Python
+### 蟒蛇
 
 - `scripts/*.py` 使用标准库 `unittest` 运行器。
 - `jepa_service` 使用 `uv`。保持 `pyproject.toml`、`uv.lock` 与 `requirements.lock` 一致；

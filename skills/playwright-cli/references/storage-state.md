@@ -1,12 +1,12 @@
-# Storage Management
+# 存储管理
 
-Manage cookies, localStorage, sessionStorage, and browser storage state.
+管理 cookie、localStorage、sessionStorage 和浏览器存储状态。
 
-## Storage State
+## 存储状态
 
-Save and restore complete browser state including cookies and storage.
+保存和恢复完整的浏览器状态，包括 cookie 和存储。
 
-### Save Storage State
+### 保存存储状态
 
 ```bash
 # Save to auto-generated filename (storage-state-{timestamp}.json)
@@ -16,7 +16,7 @@ playwright-cli state-save
 playwright-cli state-save my-auth-state.json
 ```
 
-### Restore Storage State
+### 恢复存储状态
 
 ```bash
 # Load storage state from file
@@ -26,9 +26,9 @@ playwright-cli state-load my-auth-state.json
 playwright-cli open https://example.com
 ```
 
-### Storage State File Format
+### 存储状态文件格式
 
-The saved file contains:
+保存的文件包含：
 
 ```json
 {
@@ -56,33 +56,33 @@ The saved file contains:
 }
 ```
 
-## Cookies
+## 饼干
 
-### List All Cookies
+### 列出所有 Cookie
 
 ```bash
 playwright-cli cookie-list
 ```
 
-### Filter Cookies by Domain
+### 按域过滤 Cookie
 
 ```bash
 playwright-cli cookie-list --domain=example.com
 ```
 
-### Filter Cookies by Path
+### 按路径过滤 Cookie
 
 ```bash
 playwright-cli cookie-list --path=/api
 ```
 
-### Get Specific Cookie
+### 获取特定的 Cookie
 
 ```bash
 playwright-cli cookie-get session_id
 ```
 
-### Set a Cookie
+### 设置 Cookie
 
 ```bash
 # Basic cookie
@@ -95,21 +95,21 @@ playwright-cli cookie-set session abc123 --domain=example.com --path=/ --httpOnl
 playwright-cli cookie-set remember_me token123 --expires=1893456000
 ```
 
-### Delete a Cookie
+### 删除 Cookie
 
 ```bash
 playwright-cli cookie-delete session_id
 ```
 
-### Clear All Cookies
+### 清除所有 Cookie
 
 ```bash
 playwright-cli cookie-clear
 ```
 
-### Advanced: Multiple Cookies or Custom Options
+### 高级：多个 Cookie 或自定义选项
 
-For complex scenarios like adding multiple cookies at once, use `run-code`:
+对于复杂的场景，例如一次添加多个 cookie，请使用 `run-code`：
 
 ```bash
 playwright-cli run-code "async page => {
@@ -120,47 +120,47 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Local Storage
+## 本地存储
 
-### List All localStorage Items
+### 列出所有本地存储项目
 
 ```bash
 playwright-cli localstorage-list
 ```
 
-### Get Single Value
+### 获取单一值
 
 ```bash
 playwright-cli localstorage-get token
 ```
 
-### Set Value
+### 设定值
 
 ```bash
 playwright-cli localstorage-set theme dark
 ```
 
-### Set JSON Value
+### 设置 JSON 值
 
 ```bash
 playwright-cli localstorage-set user_settings '{"theme":"dark","language":"en"}'
 ```
 
-### Delete Single Item
+### 删除单个项目
 
 ```bash
 playwright-cli localstorage-delete token
 ```
 
-### Clear All localStorage
+### 清除所有本地存储
 
 ```bash
 playwright-cli localstorage-clear
 ```
 
-### Advanced: Multiple Operations
+### 高级：多种操作
 
-For complex scenarios like setting multiple values at once, use `run-code`:
+对于复杂场景（例如一次设置多个值），请使用 `run-code`：
 
 ```bash
 playwright-cli run-code "async page => {
@@ -172,41 +172,41 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Session Storage
+## 会话存储
 
-### List All sessionStorage Items
+### 列出所有 sessionStorage 项目
 
 ```bash
 playwright-cli sessionstorage-list
 ```
 
-### Get Single Value
+### 获取单一值
 
 ```bash
 playwright-cli sessionstorage-get form_data
 ```
 
-### Set Value
+### 设定值
 
 ```bash
 playwright-cli sessionstorage-set step 3
 ```
 
-### Delete Single Item
+### 删除单个项目
 
 ```bash
 playwright-cli sessionstorage-delete step
 ```
 
-### Clear sessionStorage
+### 清除会话存储
 
 ```bash
 playwright-cli sessionstorage-clear
 ```
 
-## IndexedDB
+## 索引数据库
 
-### List Databases
+### 列出数据库
 
 ```bash
 playwright-cli run-code "async page => {
@@ -217,7 +217,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-### Delete Database
+### 删除数据库
 
 ```bash
 playwright-cli run-code "async page => {
@@ -227,9 +227,9 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Common Patterns
+## 常见模式
 
-### Authentication State Reuse
+### 身份验证状态重用
 
 ```bash
 # Step 1: Login and save state
@@ -248,7 +248,7 @@ playwright-cli open https://app.example.com/dashboard
 # Already logged in!
 ```
 
-### Save and Restore Roundtrip
+### 保存和恢复往返
 
 ```bash
 # Set up authentication state
@@ -266,10 +266,10 @@ playwright-cli open https://example.com
 # Cookies and localStorage are restored!
 ```
 
-## Security Notes
+## 安全说明
 
-- Never commit storage state files containing auth tokens
-- Add `*.auth-state.json` to `.gitignore`
-- Delete state files after automation completes
-- Use environment variables for sensitive data
-- By default, sessions run in-memory mode which is safer for sensitive operations
+- 切勿提交包含身份验证令牌的存储状态文件
+- 将 `*.auth-state.json` 添加到 `.gitignore`
+- 自动化完成后删除状态文件
+- 对敏感数据使用环境变量
+- 默认情况下，会话运行在内存模式下，这对于敏感操作来说更安全

@@ -1,63 +1,63 @@
-# Knowledge pack
+# 知识包
 
-Small, versioned security taxonomy pack embedded in the ARTEX binary. It gives
-the planner and the workers stable identifiers to plan against and to cite in
-findings and facts:
+嵌入 ARTEX 二进制文件中的小型版本化安全分类包。它给出了
+规划者和工作人员有稳定的标识符来规划和引用
+调查结果和事实：
 
-- **attack**: MITRE ATT&CK Enterprise techniques (706 entries).
-- **wstg**: OWASP Web Security Testing Guide tests (133 entries).
-- **cwe**: MITRE Common Weakness Enumeration weaknesses (956 entries).
+- **攻击**：MITRE ATT&CK Enterprise 技术（706 条）。
+- **wstg**：OWASP Web 安全测试指南测试（133 条）。
+- **cwe**：MITRE 常见弱点枚举弱点（956 个条目）。
 
-Each entry carries an id, a name, a category (tactics, WSTG category or CWE
-abstraction), a short description capped by the build script, a `truncated` flag
-when the description was cut, and the canonical URL.
+每个条目都带有一个 id、一个名称、一个类别（战术、WSTG 类别或 CWE
+抽象），由构建脚本限制的简短描述，`truncated` 标志
+当描述被删除时，以及规范的 URL。
 
-## Sources and licenses
+## 来源和许可
 
-The data files are generated from the official sources and keep their own
-licenses. They are not covered by the repository's AGPL-3.0 license.
+数据文件由官方来源生成并保留自己的
+许可证。存储库的 AGPL-3.0 许可证不涵盖它们。
 
-| source | license | source |
+|来源 |许可证|来源 |
 |---|---|---|
-| attack | MITRE ATT&CK Terms of Use | https://github.com/mitre-attack/attack-stix-data |
+|攻击| MITRE ATT&CK 使用条款 | https://github.com/mitre-attack/attack-stix-data |
 | wstg | CC-BY-SA-4.0 | https://github.com/OWASP/wstg |
-| cwe | MITRE CWE Terms of Use | https://cwe.mitre.org/data/csv/1000.csv |
+|西韦 | MITRE CWE 使用条款 | https://cwe.mitre.org/data/csv/1000.csv |
 
-See [NOTICE](NOTICE) and [licenses/](licenses/) for the attribution and the
-license texts. The WSTG descriptions are shortened; IDs, names and references
-are unchanged.
+请参阅 [NOTICE](NOTICE) 和 [licenses/](licenses/) 了解归属和
+许可文本。 WSTG 描述被缩短； ID、姓名和参考资料
+没有变化。
 
-## Files
+## 文件
 
-- `data/attack.json`, `data/wstg.json`, `data/cwe.json`: the embedded entries.
-- `data/sources.json`: source URL, license, retrieval date, source SHA-256 and
-  entry count for each file.
-- `licenses/`: the license texts.
-- `../scripts/knowledge/build.py`: the generator.
+- `data/attack.json`、`data/wstg.json`、`data/cwe.json`：嵌入条目。
+- `data/sources.json`：来源 URL、许可证、检索日期、来源 SHA-256 和
+  每个文件的条目计数。
+- `licenses/`：许可证文本。
+- `../scripts/knowledge/build.py`：生成器。
 
-## Rebuilding
+## 重建
 
 ```sh
 python3 scripts/knowledge/build.py
 ```
 
-The script downloads the official sources, rewrites the three JSON files and
-`sources.json`, and refreshes the license files. The generated data is committed
-so the binary needs no network at runtime. Review the diff before committing:
-the result is a new pack version.
+该脚本下载官方源码，重写三个JSON文件并
+`sources.json`，并刷新许可证文件。生成的数据已提交
+因此二进制文件在运行时不需要网络。在提交之前检查差异：
+结果是一个新的包版本。
 
-## How it is used
+## 如何使用
 
-The read-only `knowledge_lookup` tool is available to the planner and the
-workers. It accepts a `source`, a `query` (an id such as `T1190`,
-`WSTG-ATHN-01`, `CWE-79`, or keywords) and an optional `limit` (default 5, max
-20), and returns the matching entries. It reads the embedded pack, never the
-network.
+只读 `knowledge_lookup` 工具可供规划者和
+工作者。它接受 `source`、`query`（诸如 `T1190` 之类的 id，
+`WSTG-ATHN-01`、`CWE-79` 或关键字）和可选的 `limit`（默认 5，最大
+20)，并返回匹配的条目。它读取嵌入式包，而不是
+网络。
 
-## What it is not
+## 它不是什么
 
-- Not a training corpus, not a fine-tuning dataset, not a RAG dump.
-- No exploit code, no scraped lab writeups, no vendor-specific material.
-- Not the place for dynamic feeds (CISA KEV, NVD, OSV). Those change daily and
-  belong to a fetch-at-runtime layer, not to a committed pack.
-- Descriptions are capped for tool output; open the entry URL for the full text.
+- 不是训练语料库，不是微调数据集，不是 RAG 转储。
+- 没有漏洞利用代码，没有抄袭的实验室文章，没有特定于供应商的材料。
+- 不是动态提要的地方（CISA KEV、NVD、OSV）。这些每天都在变化，并且
+  属于运行时获取层，而不属于提交的包。
+- 工具输出的描述有上限；打开条目 URL 获取全文。
