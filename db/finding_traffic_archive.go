@@ -92,3 +92,16 @@ func normalizeArchivedFindingVersions(raw json.RawMessage) (json.RawMessage, err
 	}
 	return json.Marshal(rows)
 }
+
+// withArchiveFindingProject gives every archived finding the project its task
+// is restored with (nil for none), in place of the project the archive recorded.
+func withArchiveFindingProject(raw json.RawMessage, project any) (json.RawMessage, error) {
+	rows, err := decodeArchiveRows(raw)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		row["project_id"] = project
+	}
+	return json.Marshal(rows)
+}

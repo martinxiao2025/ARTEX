@@ -1,12 +1,27 @@
 import { setSlice } from "@/lib/reducers/slice";
 import type { GitCredential, GitCredentialInput } from "@/lib/types";
 
+/**
+ * The largest private key the server accepts (codesource.MaxPrivateKeySize). A bigger file is
+ * refused before it is read.
+ */
+export const MAX_PRIVATE_KEY_BYTES = 16 * 1024;
+
+/** Why a picked file cannot be imported as a private key. */
+export type PrivateKeyImportError = "tooLarge" | "empty" | "binary";
+
+export type PrivateKeyImport =
+  | { privateKey: string; error?: undefined }
+  | { privateKey?: undefined; error: PrivateKeyImportError };
+
 /** The deploy key form. On an edit an empty private key or passphrase keeps the stored one. */
 export type GitCredentialForm = {
   name: string;
   host: string;
   username: string;
   privateKey: string;
+  /** The file the private key was imported from; empty when it was typed or edited since. */
+  privateKeyFileName: string;
   passphrase: string;
   note: string;
 };
@@ -28,12 +43,16 @@ export type GitCredentialsPageState = {
   dialog: GitCredentialDialog;
   form: GitCredentialForm;
   hostKey: HostKeyForm;
+  /** Why the last imported file was refused; "" when it was taken or none was picked. */
+  importError: PrivateKeyImportError | "";
 };
 
 export type GitCredentialsPageAction =
   | { type: "dialogOpened"; credential?: GitCredential }
   | { type: "dialogClosed" }
   | { type: "formChanged"; patch: Partial<GitCredentialForm> }
+  /** A private key file picked in the dialog: its text replaces the key in the form. */
+  | { type: "privateKeyFileImported"; name: string; size: number; text: string }
   | { type: "hostKeyDialogOpened"; host?: string; port?: number; keys?: string }
   | { type: "hostKeyDialogClosed" }
   | { type: "hostKeyChanged"; patch: Partial<Omit<HostKeyForm, "open">> };
@@ -43,6 +62,7 @@ const emptyForm: GitCredentialForm = {
   host: "",
   username: "git",
   privateKey: "",
+  privateKeyFileName: "",
   passphrase: "",
   note: "",
 };
@@ -53,7 +73,23 @@ export const initialGitCredentialsPageState: GitCredentialsPageState = {
   dialog: closedDialog,
   form: emptyForm,
   hostKey: emptyHostKey,
+  importError: "",
 };
+
+/**
+ * privateKeyFromFile is what a picked key file contributes to the form: its trimmed text, or
+ * nothing when the file cannot be a key. Line endings and a byte-order mark are normalized by
+ * the server, which parses the key.
+ */
+export function privateKeyFromFile(size: number, text: string): PrivateKeyImport {
+  if (size > MAX_PRIVATE_KEY_BYTES) return { error: "tooLarge" };
+  // A file with a NUL is not text: a PuTTY .ppk or another binary format, never a key in
+  // OpenSSH or PEM form.
+  if (text.includes("\0")) return { error: "binary" };
+  const privateKey = text.trim();
+  if (privateKey === "") return { error: "empty" };
+  return { privateKey };
+}
 
 export function gitCredentialsPageReducer(
   state: GitCredentialsPageState,
@@ -69,16 +105,32 @@ export function gitCredentialsPageReducer(
             host: c.host,
             username: c.username,
             privateKey: "",
+            privateKeyFileName: "",
             passphrase: "",
             note: c.note,
           }
         : emptyForm;
-      return { ...state, dialog: { open: true, editingId: c ? c.id : null }, form };
+      return { ...state, dialog: { open: true, editingId: c ? c.id : null }, form, importError: "" };
     }
     case "dialogClosed":
-      return { ...state, dialog: closedDialog, form: emptyForm };
-    case "formChanged":
-      return setSlice(state, "form", { ...state.form, ...action.patch });
+      return { ...state, dialog: closedDialog, form: emptyForm, importError: "" };
+    case "formChanged": {
+      // Once the key is typed over, the file it came from no longer describes it.
+      const form =
+        action.patch.privateKey === undefined
+          ? { ...state.form, ...action.patch }
+          : { ...state.form, ...action.patch, privateKeyFileName: "" };
+      return setSlice(state, "form", form);
+    }
+    case "privateKeyFileImported": {
+      const imported = privateKeyFromFile(action.size, action.text);
+      if (imported.error) return { ...state, importError: imported.error };
+      return {
+        ...state,
+        importError: "",
+        form: { ...state.form, privateKey: imported.privateKey, privateKeyFileName: action.name },
+      };
+    }
     case "hostKeyDialogOpened":
       return {
         ...state,

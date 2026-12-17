@@ -359,15 +359,27 @@ export function FindingsTable({
                 </TableCell>
                 <TableCell>
                   {f.task_id ? (
-                    <Link
-                      href={`/function/tasks/detail?id=${f.task_id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex max-w-full items-center gap-1 text-primary hover:underline"
-                      title={f.task_description}
-                    >
-                      <span className="truncate">{f.task_description}</span>
-                      <ArrowUpRightIcon className="size-3 shrink-0" />
-                    </Link>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <Link
+                        href={`/function/tasks/detail?id=${f.task_id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex max-w-full items-center gap-1 text-primary hover:underline"
+                        title={f.task_description}
+                      >
+                        <span className="truncate">{f.task_description}</span>
+                        <ArrowUpRightIcon className="size-3 shrink-0" />
+                      </Link>
+                      {f.project_name && f.project_id != null && (
+                        <Link
+                          href={`/function/findings?project=${f.project_id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="max-w-full truncate text-muted-foreground text-xs hover:text-primary hover:underline"
+                          title={f.project_name}
+                        >
+                          {f.project_name}
+                        </Link>
+                      )}
+                    </div>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}

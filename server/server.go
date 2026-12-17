@@ -900,13 +900,9 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/skill-gaps", perm.Authenticated, s.skillGaps)
 	s.handle(mux, "GET /api/task-categories", perm.Authenticated, s.pgListTaskCategories)
 	s.handle(mux, "POST /api/task-categories", perm.Authenticated, s.pgCreateTaskCategory)
-	s.handle(mux, "PATCH /api/task-categories/{id}", perm.Authenticated, s.pgRenameTaskCategory)
+	s.handle(mux, "PATCH /api/task-categories/{id}", perm.Authenticated, s.pgUpdateTaskCategory)
 	s.handle(mux, "DELETE /api/task-categories/{id}", perm.Authenticated, s.pgDeleteTaskCategory)
 	s.handle(mux, "POST /api/tasks/category/batch", perm.Authenticated, s.updateTasksCategoryBatch)
-	s.handle(mux, "GET /api/task-templates", perm.Authenticated, s.pgListTaskTemplates)
-	s.handle(mux, "POST /api/task-templates", perm.Authenticated, s.pgCreateTaskTemplate)
-	s.handle(mux, "PATCH /api/task-templates/{id}", perm.Authenticated, s.pgUpdateTaskTemplate)
-	s.handle(mux, "DELETE /api/task-templates/{id}", perm.Authenticated, s.pgDeleteTaskTemplate)
 	s.handle(mux, "GET /api/tasks/{id}", perm.Authenticated, s.getTask)
 	s.handle(mux, "GET /api/tasks/{id}/outcome", perm.Authenticated, s.taskOutcome)
 	s.handle(mux, "GET /api/tasks/{id}/egress", perm.Authenticated, s.taskEgress)
@@ -1007,6 +1003,13 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "DELETE /api/companies/{id}", perm.Authenticated, s.deleteCompany)
 	s.handle(mux, "POST /api/companies/{id}/scope", perm.Authenticated, s.addCompanyScope)
 	s.handle(mux, "POST /api/companies/reattribute", perm.Authenticated, s.reattribute)
+
+	// projects: the systems of a company and the resources their tasks need
+	s.handle(mux, "GET /api/projects", perm.Authenticated, s.listProjects)
+	s.handle(mux, "POST /api/projects", perm.Authenticated, s.createProject)
+	s.handle(mux, "GET /api/projects/{id}", perm.Authenticated, s.getProject)
+	s.handle(mux, "PATCH /api/projects/{id}", perm.Authenticated, s.patchProject)
+	s.handle(mux, "DELETE /api/projects/{id}", perm.Authenticated, s.deleteProject)
 
 	s.handle(mux, "GET /api/exploration/frontier", perm.Authenticated, s.frontier)
 	s.handle(mux, "GET /api/exploration/findings", perm.Authenticated, s.findings)
@@ -2034,6 +2037,33 @@ type createTaskReq struct {
 	// the task sandbox before the first agent round: Git repositories, and
 	// archives uploaded with this request.
 	Sources []codeSourceReq `json:"sources,omitempty"`
+	// ProjectID is the project the task is created for; omitted/null = none.
+	// It is a record of where the task came from and never a grant.
+	ProjectID *int64 `json:"project_id,omitempty"`
+	// Scope: task-scope rows the operator declares at creation, usually addresses
+	// chosen from the project's resources. They are written as operator-approved
+	// rows, exactly like a scope row added from the task page later.
+	Scope []taskScopeReq `json:"scope,omitempty"`
+}
+
+// taskScopeReq is one scope row declared at task creation. The kinds are the
+// ones that hold a host, an address or a package name: a company is attached
+// through company_ids, and icp/keyword rules belong to company scope.
+type taskScopeReq struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// taskScopeEntriesOf converts the request's scope rows to the db type.
+func taskScopeEntriesOf(entries []taskScopeReq) []db.TaskScopeEntry {
+	if len(entries) == 0 {
+		return nil
+	}
+	out := make([]db.TaskScopeEntry, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, db.TaskScopeEntry{Kind: entry.Kind, Value: entry.Value})
+	}
+	return out
 }
 
 // codeSourceReq is one code source declared with a task: a Git repository
@@ -2121,6 +2151,22 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid task-level intercept rules: "+err.Error())
 		return
 	}
+	// The declared scope and the project are checked before anything is created.
+	// A scope value the scope path refuses is caught by the task's own
+	// transaction below, which rolls the task back.
+	scopeEntries, err := db.NormalizeTaskScopeEntries(taskScopeEntriesOf(req.Scope))
+	if err != nil {
+		writeErr(w, 400, "invalid scope: "+err.Error())
+		return
+	}
+	var projectID int64
+	if req.ProjectID != nil {
+		if *req.ProjectID <= 0 {
+			writeErr(w, 400, "project not found or invalid")
+			return
+		}
+		projectID = *req.ProjectID
+	}
 	// Code sources are checked before anything is created, so a bad URL, an
 	// archive of the wrong type or a key that is missing or belongs to
 	// another host leaves no half-configured task behind. Two checkouts may
@@ -2186,10 +2232,26 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		TargetGate:          req.TargetGate,
 		Turbo:               req.Turbo == nil || *req.Turbo,
 		TurboChangedBy:      s.approver(r), TurboClientIP: clientIP(r, s.trustedProxies),
+		ProjectID:    projectID,
+		ScopeEntries: scopeEntries,
 	})
 	if err != nil {
 		if errors.Is(err, db.ErrTaskCategoryInvalid) || errors.Is(err, db.ErrTaskCategoryNotFound) {
 			writeErr(w, 400, "task category not found or invalid")
+			return
+		}
+		if errors.Is(err, db.ErrTaskCategoryResourcesMissing) {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if errors.Is(err, db.ErrTaskScopeInvalid) {
+			// A scope value the scope path refused inside the task's transaction:
+			// answered with the same lead as the check before creation.
+			writeErr(w, 400, "invalid scope: "+strings.TrimPrefix(strings.TrimPrefix(err.Error(), db.ErrTaskScopeInvalid.Error()), ": "))
+			return
+		}
+		if errors.Is(err, db.ErrProjectNotFound) {
+			writeErr(w, 400, "project not found or invalid")
 			return
 		}
 		if errors.Is(err, db.ErrTaskCompanyIDsInvalid) || errors.Is(err, db.ErrTaskCompanyNotFound) {
@@ -5371,7 +5433,7 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	md := report.Markdown(report.Input{
-		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
+		Title: t.Description, Goal: t.Goal, Project: t.ProjectName, GeneratedAt: time.Now(),
 		AssetCounts: counts, Findings: findings, Coverage: ledger,
 		Quality: quality,
 	})

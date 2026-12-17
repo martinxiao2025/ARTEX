@@ -86,6 +86,8 @@ import type {
   NotificationDelivery,
   NotificationFilter,
   NotificationMeta,
+  Project,
+  ProjectInput,
   PromptVar,
   PromptVersion,
   SessionTokenUsage,
@@ -111,6 +113,8 @@ import type {
   TaskAssetMutation,
   TaskAssetScopeMutation,
   TaskCategory,
+  TaskCategoryInput,
+  TaskCategoryPatch,
   TaskConstraint,
   TaskCredential,
   TaskCredentialInput,
@@ -118,8 +122,8 @@ import type {
   TaskGoal,
   TaskLLMResolutions,
   TaskNode,
+  TaskScopeEntryInput,
   TaskScopeRow,
-  TaskTemplate,
   TokenTotal,
   TokenUsage,
   Tool,
@@ -286,6 +290,7 @@ function findingFilterParams(q: Omit<FindingQuery, "page" | "pageSize">): URLSea
   if (q.verificationStatus && q.verificationStatus !== "all") p.set("verification_status", q.verificationStatus);
   if (q.vulnclass && q.vulnclass !== "all") p.set("vulnclass", q.vulnclass);
   if (q.task && q.task !== "all") p.set("task_id", q.task);
+  if (q.project && q.project !== "all") p.set("project", q.project);
   if (q.query?.trim()) p.set("q", q.query.trim());
   if (q.sort) p.set("sort", q.sort);
   if (q.assetScope) p.set("asset_scope", q.assetScope);
@@ -469,6 +474,10 @@ export const api = {
       credentials?: TaskCredentialInput[];
       // Code the task audits: repositories fetched into the task sandbox before the first agent round.
       sources?: CodeSourceInput[];
+      // The project the task is created for, and the scope rows the operator declared (usually addresses
+      // of that project). The link is a record; only the scope rows reach the task's scope.
+      projectId?: number;
+      scope?: TaskScopeEntryInput[];
       targetGate?: boolean; // omitted = backend default (on for scoped tasks); false = explicit opt-out
       turbo?: boolean; // omitted = off
     },
@@ -495,6 +504,8 @@ export const api = {
         intercept_rules: input.interceptRules ?? [], // task-level asset interception rules
         credentials: input.credentials ?? [], // test accounts declared at creation; an empty password = the agent generates and records it (#3)
         sources: input.sources, // undefined is dropped by JSON.stringify: the backend defaults to none
+        project_id: input.projectId ?? null,
+        scope: input.scope ?? [],
         target_gate: input.targetGate, // undefined is dropped by JSON.stringify: the backend then defaults it on for scoped tasks
         turbo: input.turbo, // undefined is dropped by JSON.stringify, so an untouched form sends the same payload as before
       },
@@ -506,7 +517,9 @@ export const api = {
   setTaskTurbo: (id: string, turbo: boolean) => patch<Task>(`/tasks/${id}`, { turbo }),
   renameTask: (id: string, name: string) => patch<Task>(`/tasks/${id}`, { name }),
   pinTask: (id: string, pinned: boolean) => patch<Task>(`/tasks/${id}`, { pinned }),
-  createTaskCategory: (name: string) => post<TaskCategory>("/task-categories", { name }),
+  createTaskCategory: (input: TaskCategoryInput) => post<TaskCategory>("/task-categories", input),
+  // Changes a category: only the keys present are written, and an explicit empty value clears what it names.
+  patchTaskCategory: (id: number, changes: TaskCategoryPatch) => patch<TaskCategory>(`/task-categories/${id}`, changes),
   taskCredentials: (id: string) => get<TaskCredential[]>(`/tasks/${id}/credentials`).then((r) => arr(r)),
   addTaskCredential: (id: string, input: TaskCredentialInput) =>
     post<TaskCredential>(`/tasks/${id}/credentials`, input),
@@ -546,7 +559,14 @@ export const api = {
   setGitHostKey: (input: { host: string; port?: number; keys: string }) => put<GitHostKey>("/git-host-keys", input),
   deleteGitHostKey: (host: string, port = 22) =>
     del<{ deleted: boolean }>(`/git-host-keys?host=${encodeURIComponent(host)}&port=${port}`),
-  renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
+
+  // ---- Projects: the systems an operator tests, and the resources their tasks need ----
+  // A company id narrows the list to its projects; null or undefined lists every project.
+  projects: (companyId?: number | null) =>
+    get<{ projects: Project[] }>(`/projects${companyId ? `?company_id=${companyId}` : ""}`).then((r) => r.projects),
+  createProject: (input: ProjectInput) => post<Project>("/projects", input),
+  updateProject: (id: number, input: ProjectInput) => patch<Project>(`/projects/${id}`, input),
+  deleteProject: (id: number) => del<{ deleted: number }>(`/projects/${id}`),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>
     patch<Task>(`/tasks/${taskId}/category`, { category_id: categoryId ?? null }),
@@ -556,15 +576,6 @@ export const api = {
       task_ids: taskIds,
       category_id: categoryId ?? null,
     }),
-  taskTemplates: () => get<{ templates: TaskTemplate[] }>("/task-templates").then((r) => arr(r.templates)),
-  createTaskTemplate: (
-    input: Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">,
-  ) => post<TaskTemplate>("/task-templates", input),
-  updateTaskTemplate: (
-    id: number,
-    input: Partial<Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">>,
-  ) => patch<TaskTemplate>(`/task-templates/${id}`, input),
-  deleteTaskTemplate: (id: number) => del<{ deleted: number }>(`/task-templates/${id}`),
   updateTaskLLMProfiles: (id: string, llmProfileIds: number[], activeLLMProfileId?: number, llmRotate?: boolean) =>
     put<{
       id: string;

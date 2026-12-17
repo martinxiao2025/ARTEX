@@ -26,6 +26,7 @@ import type {
   MCPServer,
   MCPTool,
   MissingSkill,
+  Project,
   PromptVar,
   PromptVersion,
   SessionTokenUsage,
@@ -36,7 +37,6 @@ import type {
   Task,
   TaskCategory,
   TaskNode,
-  TaskTemplate,
   TokenTotal,
   TokenUsage,
   Tool,
@@ -57,7 +57,9 @@ export const tasks: (Task & { target_gate_opt_out?: boolean })[] = [
     id: "t-acme-web",
     name: "Acme external web & admin",
     category_id: 1,
-    category_name: "External assessment",
+    category_name: "渗透测试",
+    project_id: 1,
+    project_name: "Acme web",
     description: "External penetration of the Acme official site and admin (acme.com)",
     goal: "Gain admin access to acme.com and confirm user sensitive data can be read.",
     status: "running",
@@ -87,7 +89,9 @@ export const tasks: (Task & { target_gate_opt_out?: boolean })[] = [
     id: "t-acme-api",
     name: "Acme API authz & injection",
     category_id: 2,
-    category_name: "API focus",
+    category_name: "API 安全测试",
+    project_id: 2,
+    project_name: "Acme API",
     description: "Authorization bypass and injection testing on api.acme.com",
     goal: "Assess authorization bypass (IDOR) and injection risks on the api.acme.com order/user APIs.",
     status: "running",
@@ -117,7 +121,9 @@ export const tasks: (Task & { target_gate_opt_out?: boolean })[] = [
     id: "t-shop-pay",
     name: "Shop payment flows",
     category_id: 2,
-    category_name: "API focus",
+    category_name: "API 安全测试",
+    project_id: 2,
+    project_name: "Acme API",
     description: "shop.acme.com payment and order flows",
     goal: "Assess authorization bypass, amount tampering and race condition risks on the payment and order APIs.",
     status: "paused",
@@ -146,7 +152,7 @@ export const tasks: (Task & { target_gate_opt_out?: boolean })[] = [
     id: "t-vpn-edge",
     name: "Perimeter recon",
     category_id: 1,
-    category_name: "External assessment",
+    category_name: "渗透测试",
     description: "External attack surface reconnaissance (VPN / perimeter services)",
     goal: "Identify exploitable perimeter services exposed by acme.com.",
     status: "done",
@@ -175,40 +181,124 @@ export const tasks: (Task & { target_gate_opt_out?: boolean })[] = [
   },
 ];
 
+// The categories an installation starts with (db/migrations/0045), in the order of a delivery pipeline: static
+// and dependency analysis, dynamic testing, special focus, human verification. Each carries the initialization
+// info the create-task form copies.
 export const taskCategories: TaskCategory[] = [
   {
     id: 1,
-    name: "External assessment",
+    name: "渗透测试",
+    description:
+      "归类：人工验证。扫描对象：运行中的系统与业务逻辑。方法/定位：人工或人机结合，模拟真实攻击链。典型阶段：上线前、重大变更后、定期评估。",
+    goal: "发现可利用的漏洞组合、业务逻辑缺陷，以及自动化工具难以覆盖的深层问题。",
+    intercept_rules: [],
+    task_defaults: {},
+    resource_fields: [
+      { key: "deploy_urls", required: true },
+      { key: "prod_urls", required: false },
+      { key: "package_name", required: false },
+    ],
     task_count: 2,
     created_at: T("2026-11-06T08:00:00Z"),
     updated_at: T("2026-11-13T08:00:00Z"),
   },
   {
     id: 2,
-    name: "API focus",
+    name: "API 安全测试",
+    description:
+      "归类：专项。扫描对象：RESTful API、GraphQL、WebSocket 等接口。方法/定位：专用 API 测试，常结合 DAST/IAST。典型阶段：测试、预发布、运行阶段。",
+    goal: "发现接口安全漏洞：认证绕过、对象级授权缺陷（BOLA/IDOR）、速率限制缺失、批量赋值、SSRF 等。",
+    intercept_rules: [],
+    task_defaults: { task_mode: "coverage", coverage_profile: "web_api" },
+    resource_fields: [
+      { key: "deploy_urls", required: true },
+      { key: "prod_urls", required: false },
+    ],
     task_count: 2,
     created_at: T("2026-11-07T08:00:00Z"),
     updated_at: T("2026-11-12T08:00:00Z"),
   },
-];
-
-export const taskTemplates: TaskTemplate[] = [
   {
-    id: 1,
-    name: "External web penetration",
+    id: 3,
+    name: "静态应用安全测试（SAST）",
     description:
-      "Black-box penetration testing of the target's internet-facing exposure, covering sites, APIs and common admin entry points.",
-    goal: "Identify and verify security issues that could lead to unauthorized access, sensitive data exposure or server compromise.",
-    created_at: T("2026-11-08T08:00:00Z"),
+      "归类：静态/依赖。扫描对象：源代码、字节码、二进制文件。方法/定位：白盒，不执行程序。典型阶段：编码、提交、构建。",
+    goal: "发现并验证代码缺陷与安全漏洞：SQL 注入、XSS、缓冲区溢出、硬编码密钥、路径遍历等。",
+    intercept_rules: [],
+    task_defaults: {},
+    resource_fields: [
+      { key: "repo_url", required: true },
+      { key: "repo_ref", required: false },
+      { key: "package_name", required: false },
+    ],
+    task_count: 0,
+    created_at: T("2026-11-06T08:00:00Z"),
     updated_at: T("2026-11-13T08:00:00Z"),
   },
   {
-    id: 2,
-    name: "API authorization bypass focus",
-    description: "Focused testing of the target API's authentication, object-level authorization and role boundaries.",
-    goal: "Confirm whether IDOR, horizontal and vertical privilege escalation, and bulk data access risks exist.",
-    created_at: T("2026-11-07T08:00:00Z"),
-    updated_at: T("2026-11-12T08:00:00Z"),
+    id: 4,
+    name: "软件成分分析（SCA）/ 包引用扫描",
+    description:
+      "归类：静态/依赖。扫描对象：开源与第三方组件、直接与传递依赖、清单/锁定文件。方法/定位：白盒，解析依赖树。典型阶段：构建、依赖更新、持续监控。",
+    goal: "发现包引用与供应链安全漏洞：已知 CVE、许可证合规、依赖维护风险，并生成 SBOM。",
+    intercept_rules: [],
+    task_defaults: {},
+    resource_fields: [
+      { key: "repo_url", required: true },
+      { key: "repo_ref", required: false },
+    ],
+    task_count: 0,
+    created_at: T("2026-11-06T08:00:00Z"),
+    updated_at: T("2026-11-13T08:00:00Z"),
+  },
+  {
+    id: 5,
+    name: "动态应用安全测试（DAST）",
+    description:
+      "归类：动态。扫描对象：运行中的应用、外部接口与页面。方法/定位：黑盒，模拟攻击者从外部测试。典型阶段：测试、预发布、运行环境。",
+    goal: "发现运行时安全漏洞：注入、XSS、认证与会话缺陷、API 安全问题等。",
+    intercept_rules: [],
+    task_defaults: { task_mode: "coverage", coverage_profile: "web_api" },
+    resource_fields: [
+      { key: "deploy_urls", required: true },
+      { key: "prod_urls", required: false },
+    ],
+    task_count: 0,
+    created_at: T("2026-11-06T08:00:00Z"),
+    updated_at: T("2026-11-13T08:00:00Z"),
+  },
+  {
+    id: 6,
+    name: "交互式应用安全测试（IAST）",
+    description:
+      "归类：动态。扫描对象：运行中的应用及代码上下文，通常通过运行时探针。方法/定位：灰盒，运行时监控 + 代码定位。典型阶段：测试执行阶段。",
+    goal: "发现真实执行路径上的漏洞并精确定位代码位置，保持较低误报。",
+    intercept_rules: [],
+    task_defaults: {},
+    resource_fields: [
+      { key: "deploy_urls", required: true },
+      { key: "repo_url", required: false },
+      { key: "prod_urls", required: false },
+    ],
+    task_count: 0,
+    created_at: T("2026-11-06T08:00:00Z"),
+    updated_at: T("2026-11-13T08:00:00Z"),
+  },
+  {
+    id: 7,
+    name: "机密扫描（Secret Scanning）",
+    description:
+      "归类：专项。扫描对象：代码仓库、Git 历史、提交记录、PR 中的敏感凭据。方法/定位：模式匹配与凭据检测。典型阶段：提交、推送、代码审查、持续扫描。",
+    goal: "发现敏感凭据泄露：API 密钥、访问令牌、私钥、密码等。",
+    intercept_rules: [],
+    task_defaults: {},
+    resource_fields: [
+      { key: "repo_url", required: true },
+      { key: "repo_ref", required: false },
+    ],
+    task_count: 0,
+    created_at: T("2026-11-06T08:00:00Z"),
+    updated_at: T("2026-11-13T08:00:00Z"),
   },
 ];
 
@@ -268,6 +358,51 @@ export const companies: Company[] = [
       { id: 2, company_id: 1, kind: "cidr", net: "203.0.113.0/24", raw: "203.0.113.0/24" },
       { id: 3, company_id: 1, kind: "ip", net: "198.51.100.20", raw: "198.51.100.20" },
     ],
+  },
+];
+
+// The systems the demo's tasks test. A project is context: its addresses are proposed as a task's
+// scope when that task is created, and nothing reaches a task before then.
+export const projects: Project[] = [
+  {
+    id: 1,
+    name: "Acme web",
+    company_id: 1,
+    company_name: "Acme Corp",
+    description: "The official site and the admin console",
+    resources: {
+      repo_url: "https://github.com/acme/web.git",
+      repo_ref: "main",
+      repo_credential_id: 0,
+      deploy_urls: ["https://staging.acme.com", "203.0.113.20"],
+      prod_urls: ["https://acme.com"],
+      package_name: "",
+      owner: "Ada Lovelace",
+      contact: "",
+    },
+    created_by: "admin",
+    created_at: T("2026-11-05T08:00:00Z"),
+    updated_at: T("2026-11-13T08:00:00Z"),
+  },
+  {
+    id: 2,
+    name: "Acme API",
+    company_id: 1,
+    company_name: "Acme Corp",
+    description: "The order and payment APIs",
+    resources: {
+      repo_url: "git@github.com:acme/api.git",
+      repo_ref: "release",
+      repo_credential_id: 0,
+      deploy_urls: ["api.acme.com"],
+      prod_urls: [],
+      package_name: "",
+      owner: "Ada Lovelace",
+      contact: "",
+    },
+    created_by: "admin",
+    created_at: T("2026-11-07T08:00:00Z"),
+    updated_at: T("2026-11-12T08:00:00Z"),
   },
 ];
 

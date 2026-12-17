@@ -54,6 +54,7 @@ import type {
   FindingGroup,
   FindingReportState,
   FindingStatus,
+  Project,
   Severity,
   VerificationStatus,
 } from "@/lib/types";
@@ -86,6 +87,9 @@ import {
 
 const FINDING_LIST_PREFERENCE_KEY = "artex_finding_list_preferences";
 
+// The findings of no project: recorded by a task without one, or kept after their project was deleted.
+const NO_PROJECT = "__none__";
+
 function findingGroupKey(group: FindingGroup) {
   return group.task_id === null ? UNASSIGNED_TASK : String(group.task_id);
 }
@@ -107,7 +111,7 @@ export default function FindingsPage() {
   }, [urlView]);
   const view = urlView as FindingView;
   const { filters, flat, asset, grouped, exportDialog, deepen, retest, expandedRow, reports, requests } = state;
-  const { severity, status, reportState, verificationStatus, vulnclass, task, sort, search, query } = filters;
+  const { severity, status, reportState, verificationStatus, vulnclass, task, project, sort, search, query } = filters;
   const { page: flatPage, size: flatPageSize } = state.pagination;
   const { tree: assetTree, scope: assetScope } = asset;
   const { groups, groupTotal, expanded: expandedGroups, findings: groupFindings } = grouped;
@@ -127,6 +131,10 @@ export default function FindingsPage() {
     .map((item) => item.id)
     .join(",");
   const retestRefreshVersion = React.useRef(0);
+  // Guards the one-time strip of a ?project=<id> link parameter from the address
+  // bar and keeps its value for the hydration effect's second StrictMode run.
+  const urlProjectApplied = React.useRef(false);
+  const urlProjectRef = React.useRef<string | null>(null);
   const filterFingerprint = JSON.stringify([
     severity,
     status,
@@ -134,6 +142,7 @@ export default function FindingsPage() {
     verificationStatus,
     vulnclass,
     task,
+    project,
     sort,
     query,
     company,
@@ -171,6 +180,35 @@ export default function FindingsPage() {
     };
   }, []);
 
+  // The project filter's options: every project once (the sidebar's company switcher does not narrow it,
+  // so the operator can reach any project's findings from here).
+  const [projects, setProjects] = React.useState<Project[]>([]);
+  const projectsLoaded = React.useRef(false);
+  React.useEffect(() => {
+    let alive = true;
+    api
+      .projects()
+      .then((list) => {
+        if (!alive) return;
+        projectsLoaded.current = true;
+        setProjects(list);
+      })
+      .catch(() => {
+        // The dropdown stays empty; the filter keeps its current value.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // A saved project that has since been deleted falls back to "all" once the list has loaded.
+  React.useEffect(() => {
+    if (!projectsLoaded.current) return;
+    if (project !== "all" && project !== NO_PROJECT && !projects.some((p) => String(p.id) === project)) {
+      dispatch({ type: "filterChanged", patch: { project: "all" } });
+    }
+  }, [project, projects]);
+
   React.useEffect(() => {
     const raw = getLocalStorageValue(FINDING_LIST_PREFERENCE_KEY);
     let restoredView: FindingView | undefined;
@@ -185,6 +223,7 @@ export default function FindingsPage() {
           verificationStatus?: unknown;
           vulnclass?: unknown;
           task?: unknown;
+          project?: unknown;
           sort?: unknown;
         };
         if (FINDING_VIEWS.includes(parsed.view as FindingView)) restoredView = parsed.view as FindingView;
@@ -205,12 +244,26 @@ export default function FindingsPage() {
         }
         if (typeof parsed.vulnclass === "string" && parsed.vulnclass) restored.vulnclass = parsed.vulnclass;
         if (typeof parsed.task === "string" && parsed.task) restored.task = parsed.task;
+        if (typeof parsed.project === "string" && parsed.project) restored.project = parsed.project;
         if (parsed.sort === "severity" || parsed.sort === "time") restored.sort = parsed.sort;
       } catch {
         // Ignore malformed or legacy preferences and retain the defaults.
       }
     }
-    const hasExplicitView = new URLSearchParams(window.location.search).has("view");
+    // A link from a project page carries ?project=<id>; it wins over the saved
+    // preference and is stripped from the address bar once applied. The ref keeps
+    // the value across the effect's second StrictMode run, which reads a URL the
+    // first run already stripped — otherwise the saved preference would revert it.
+    const url = new URLSearchParams(window.location.search);
+    const rawProject = url.get("project");
+    if (rawProject) urlProjectRef.current = rawProject;
+    const urlProject = rawProject ?? urlProjectRef.current;
+    if (urlProject) restored.project = urlProject;
+    const hasExplicitView = url.has("view");
+    if (rawProject && !urlProjectApplied.current) {
+      urlProjectApplied.current = true;
+      updateQuery({ project: null }, "replace");
+    }
     if (!hasExplicitView) {
       const nextView: FindingView = restoredView ?? "flat";
       updateQuery({ view: nextView }, "replace");
@@ -224,9 +277,9 @@ export default function FindingsPage() {
     if (!preferencesHydrated) return;
     setLocalStorageValue(
       FINDING_LIST_PREFERENCE_KEY,
-      JSON.stringify({ view, severity, status, reportState, verificationStatus, vulnclass, task, sort }),
+      JSON.stringify({ view, severity, status, reportState, verificationStatus, vulnclass, task, project, sort }),
     );
-  }, [preferencesHydrated, reportState, severity, sort, status, task, verificationStatus, view, vulnclass]);
+  }, [preferencesHydrated, project, reportState, severity, sort, status, task, verificationStatus, view, vulnclass]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reducer reads the latest search; re-arm on every keystroke.
   React.useEffect(() => {
@@ -262,6 +315,7 @@ export default function FindingsPage() {
           verificationStatus,
           vulnclass,
           task,
+          project,
           query,
           sort,
           assetScope: activeAssetScope ?? undefined,
@@ -310,6 +364,7 @@ export default function FindingsPage() {
         verificationStatus,
         vulnclass,
         task,
+        project,
         query,
         sort,
         assetScope: activeAssetScope ?? undefined,
@@ -335,6 +390,7 @@ export default function FindingsPage() {
     verificationStatus,
     vulnclass,
     task,
+    project,
     query,
     sort,
   ]);
@@ -354,6 +410,7 @@ export default function FindingsPage() {
         verificationStatus,
         vulnclass,
         task,
+        project,
         query,
         sort,
         company,
@@ -371,7 +428,19 @@ export default function FindingsPage() {
       dispatch({ type: "assetTreeLoadFailed" });
       toast.error(t("Failed to load the asset tree: {error}", { error: (e as Error).message }));
     }
-  }, [company, filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, task, query, sort]);
+  }, [
+    company,
+    filterFingerprint,
+    reportState,
+    severity,
+    status,
+    verificationStatus,
+    vulnclass,
+    task,
+    project,
+    query,
+    sort,
+  ]);
 
   const refreshGroups = React.useCallback(async () => {
     const requestFilter = filterFingerprint;
@@ -387,6 +456,7 @@ export default function FindingsPage() {
         verificationStatus,
         vulnclass,
         task,
+        project,
         query,
         sort,
         company,
@@ -412,6 +482,7 @@ export default function FindingsPage() {
     verificationStatus,
     vulnclass,
     task,
+    project,
     query,
     sort,
   ]);
@@ -433,6 +504,7 @@ export default function FindingsPage() {
           verificationStatus,
           vulnclass,
           task: key,
+          project,
           query,
           sort,
           company,
@@ -451,7 +523,7 @@ export default function FindingsPage() {
         dispatch({ type: "groupLoadFailed", key, page: groupPage, pageSize: groupPageSize });
       }
     },
-    [company, filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, query, sort],
+    [company, filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, project, query, sort],
   );
 
   React.useEffect(() => {
@@ -1050,6 +1122,23 @@ export default function FindingsPage() {
             </SelectContent>
           </Select>
 
+          <Select value={project} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { project: v } })}>
+            <SelectTrigger size="sm" className="w-44">
+              <SelectValue placeholder={t("Project")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("All projects")}</SelectItem>
+              <SelectItem value={NO_PROJECT}>{t("No project")}</SelectItem>
+              {projects.map((p) => (
+                <SelectItem key={p.id} value={String(p.id)}>
+                  <span className="max-w-[14rem] truncate" title={p.name}>
+                    {p.name}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Select
             value={sort}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { sort: v as "severity" | "time" } })}
@@ -1215,6 +1304,15 @@ export default function FindingsPage() {
                           <CardDescription className="truncate" title={group.task_description}>
                             {group.task_description || t("Source task unavailable")}
                           </CardDescription>
+                          {group.project_name && group.project_id != null && (
+                            <Link
+                              href={`/function/findings?project=${group.project_id}`}
+                              className="w-fit text-primary text-xs hover:underline"
+                              title={group.project_name}
+                            >
+                              {group.project_name}
+                            </Link>
+                          )}
                         </div>
                       </button>
                       <div className="flex flex-wrap items-center gap-2">

@@ -38,6 +38,8 @@ type TaskDTO struct {
 	Name                string             `json:"name"` // optional task name; empty = unnamed
 	CategoryID          *int64             `json:"category_id,omitempty"`
 	CategoryName        string             `json:"category_name,omitempty"`
+	ProjectID           *int64             `json:"project_id,omitempty"` // the project the task was created for; absent = none
+	ProjectName         string             `json:"project_name,omitempty"`
 	Pinned              bool               `json:"pinned"`
 	PinnedAt            string             `json:"pinned_at,omitempty"`
 	Description         string             `json:"description"`
@@ -156,6 +158,8 @@ func taskDTO(t *Task, status string) TaskDTO {
 		Name:                lifecycle.Name,
 		CategoryID:          lifecycle.CategoryID,
 		CategoryName:        lifecycle.CategoryName,
+		ProjectID:           lifecycle.ProjectID,
+		ProjectName:         lifecycle.ProjectName,
 		Pinned:              lifecycle.PinnedAt > 0,
 		PinnedAt:            completedRFC(lifecycle.PinnedAt),
 		Description:         t.Description,
@@ -397,6 +401,8 @@ type FindingDTO struct {
 	ParamID         string            `json:"param_id,omitempty"`
 	TaskID          string            `json:"task_id,omitempty"`
 	TaskDescription string            `json:"task_description,omitempty"`
+	ProjectID       *int64            `json:"project_id,omitempty"` // the project of the task that recorded the finding; absent = none
+	ProjectName     string            `json:"project_name,omitempty"`
 	SourceTaskID    string            `json:"source_task_id,omitempty"`
 	Inherited       bool              `json:"inherited,omitempty"`
 	Assets          []FindingAssetDTO `json:"assets,omitempty"`
@@ -548,6 +554,10 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 	if f.TaskID != nil {
 		d.TaskID = i64s(*f.TaskID)
 		d.TaskDescription = f.TaskDescription
+	}
+	if f.ProjectID != nil {
+		d.ProjectID = f.ProjectID
+		d.ProjectName = f.ProjectName
 	}
 	if f.NodeID != nil {
 		d.IntentID = "" // node_id is the finding node, not the intent; keep IntentID empty

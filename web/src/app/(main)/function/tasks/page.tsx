@@ -49,7 +49,6 @@ import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-ed
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -127,6 +126,7 @@ import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { setVisibleInterval } from "@/lib/polling";
+import { missingProjectResources, PROJECT_RESOURCE_LABELS } from "@/lib/project-resources";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
 import type {
   Company,
@@ -144,6 +144,7 @@ import { cn } from "@/lib/utils";
 import { useActiveCompanyID } from "@/stores/company/company-store";
 
 import { CodeSourcesField } from "./_components/code-sources-editor";
+import { ProjectPicker, ProjectScopeCard } from "./_components/project-picker";
 import {
   categoryManagementSheetReducer,
   initialCategoryManagementSheetState,
@@ -153,9 +154,14 @@ import {
   initialConcurrencySettingsDialogState,
 } from "./_state/concurrency-settings-dialog.reducer";
 import {
+  canSaveCategoryDefaults,
+  categoryDefaultsPayload,
+  categoryNeedsOverwriteConfirm,
   codeSourceInputs,
   createTaskSheetReducer,
+  formTimeoutSeconds,
   initialCreateTaskSheetState,
+  scopeEntries,
 } from "./_state/create-task-sheet.reducer";
 import { initialTaskArchivesPanelState, taskArchivesPanelReducer } from "./_state/task-archives-panel.reducer";
 import { bulkControlling, initTasksPageState, moveTaskCategory, tasksPageReducer } from "./_state/tasks-page.reducer";
@@ -306,7 +312,14 @@ export default function TasksPage() {
   );
   const { tasks, nowSec, selectedIds } = state;
   const { items: categories, loaded: categoriesLoaded } = state.categories;
-  const { query, status: statusFilter, category: categoryFilter, hydrated: filtersHydrated } = state.filters;
+  const { projects } = state;
+  const {
+    query,
+    status: statusFilter,
+    category: categoryFilter,
+    project: projectFilter,
+    hydrated: filtersHydrated,
+  } = state.filters;
   const { page, size: pageSize } = state.pagination;
   const batchControlling = bulkControlling(state.bulk);
   const movingCategory = state.bulk.moveCategory.pending;
@@ -318,13 +331,22 @@ export default function TasksPage() {
   );
   const { field: sortField, direction: sortDirection } = sortPreference;
 
+  // A link from the projects page can arrive as ?project=<id> with optional new=1: it sets the project filter
+  // once, and with new=1 opens the create sheet with that project chosen. The parameters are dropped right
+  // after, so they do not override a filter the operator changes later. The link is remembered for the life
+  // of the page: effects run twice in development, and the second run must not put the saved filter back over
+  // a link whose parameters the first run already dropped.
+  const [preset, setPreset] = React.useState<{ projectID: number; open: boolean } | null>(null);
+  const clearPreset = React.useCallback(() => setPreset(null), []);
+  const linkedProject = React.useRef<string | null>(null);
   React.useEffect(() => {
     const raw = getLocalStorageValue(TASK_FILTER_PREFERENCE_KEY);
     let status: TaskStatus | "all" | undefined;
     let category: string | undefined;
+    let project: string | undefined;
     if (raw) {
       try {
-        const parsed = JSON.parse(raw) as { status?: unknown; category?: unknown };
+        const parsed = JSON.parse(raw) as { status?: unknown; category?: unknown; project?: unknown };
         if (parsed.status === "all" || STATUS_OPTIONS.some((option) => option.value === parsed.status)) {
           status = parsed.status as TaskStatus | "all";
         }
@@ -334,20 +356,36 @@ export default function TasksPage() {
         ) {
           category = parsed.category;
         }
+        if (typeof parsed.project === "string" && (parsed.project === "all" || /^\d+$/.test(parsed.project))) {
+          project = parsed.project;
+        }
       } catch {
         // Ignore malformed or legacy preferences and retain the defaults.
       }
     }
-    dispatch({ type: "filtersHydrated", status, category });
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get("project");
+    if (linked && /^\d+$/.test(linked)) {
+      linkedProject.current = linked;
+      setPreset({ projectID: Number(linked), open: params.get("new") === "1" });
+    }
+    if (linkedProject.current !== null) project = linkedProject.current;
+    if (params.has("project") || params.has("new")) {
+      params.delete("project");
+      params.delete("new");
+      const rest = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    }
+    dispatch({ type: "filtersHydrated", status, category, project });
   }, []);
 
   React.useEffect(() => {
     if (!filtersHydrated) return;
     setLocalStorageValue(
       TASK_FILTER_PREFERENCE_KEY,
-      JSON.stringify({ status: statusFilter, category: categoryFilter }),
+      JSON.stringify({ status: statusFilter, category: categoryFilter, project: projectFilter }),
     );
-  }, [categoryFilter, filtersHydrated, statusFilter]);
+  }, [categoryFilter, filtersHydrated, projectFilter, statusFilter]);
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -360,16 +398,18 @@ export default function TasksPage() {
         String(t.category_id) !== categoryFilter
       )
         return false;
+      if (projectFilter !== "all" && String(t.project_id) !== projectFilter) return false;
       if (!q) return true;
       return (
         (t.name ?? "").toLowerCase().includes(q) ||
         (t.category_name ?? "").toLowerCase().includes(q) ||
+        (t.project_name ?? "").toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
         t.goal.toLowerCase().includes(q) ||
         t.id.toLowerCase().includes(q)
       );
     });
-  }, [tasks, query, statusFilter, categoryFilter]);
+  }, [tasks, query, statusFilter, categoryFilter, projectFilter]);
 
   const sortNowSec = sortField === "duration" ? nowSec : 0;
   const ordered = React.useMemo(() => {
@@ -390,7 +430,7 @@ export default function TasksPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: both filters intentionally reset pagination.
   React.useEffect(() => {
     dispatch({ type: "pagination/pageChanged", page: 1 });
-  }, [query, statusFilter, categoryFilter, sortField, sortDirection]);
+  }, [query, statusFilter, categoryFilter, projectFilter, sortField, sortDirection]);
 
   const paginated = React.useMemo(
     () => ordered.slice((page - 1) * pageSize, page * pageSize),
@@ -449,6 +489,16 @@ export default function TasksPage() {
       })
       .catch(() => {
         // Category management remains retryable without blocking the task list.
+      });
+    // Every project, whatever company the sidebar filters by: the filter only names them. Without the
+    // list it names nothing, so a failed read still settles the filter.
+    api
+      .projects()
+      .then((next) => {
+        dispatch({ type: "projectsLoaded", projects: next });
+      })
+      .catch(() => {
+        dispatch({ type: "projectsLoaded", projects: [] });
       });
   }, []);
 
@@ -855,6 +905,24 @@ export default function TasksPage() {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              <Select
+                value={projectFilter}
+                onValueChange={(project) => dispatch({ type: "filtersChanged", patch: { project } })}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue placeholder={t("Project")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">{t("All projects")}</SelectItem>
+                    {projects.map((project) => (
+                      <SelectItem key={project.id} value={String(project.id)}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
               <span className="text-muted-foreground text-xs tabular-nums">
                 {t("{shown}/{total} tasks", { shown: filtered.length, total: tasks.length })}
               </span>
@@ -927,6 +995,8 @@ export default function TasksPage() {
                 categories={categories}
                 onCreated={refreshCategoriesAndTasks}
                 onCategoriesChanged={refreshCategoriesAndTasks}
+                preset={preset}
+                onPresetDone={clearPreset}
               />
             </div>
 
@@ -1228,6 +1298,11 @@ const TaskRow = React.memo(function TaskRow({
           {task.active && <StarIcon className="size-4 shrink-0 fill-amber-400 text-amber-400" />}
           {taskIsPinned(task) && <PinIcon className="size-4 shrink-0 text-primary" aria-label={t("Pinned")} />}
         </div>
+        {task.project_name && (
+          <div className="mt-0.5 max-w-xs truncate text-muted-foreground text-xs" title={task.project_name}>
+            {task.project_name}
+          </div>
+        )}
       </TableCell>
       <TableCell className="max-w-40 text-muted-foreground">
         <Link
@@ -2571,7 +2646,7 @@ function CategoryPicker({
     }
     setCreating(true);
     try {
-      const created = await api.createTaskCategory(trimmed);
+      const created = await api.createTaskCategory({ name: trimmed });
       setLocalExtra((prev) => [...prev, created]);
       onValueChange(created.id);
       setInputValue("");
@@ -2893,12 +2968,12 @@ function CategoryManagementSheet({
     dispatch({ type: "request/started", key: "save" });
     try {
       if (selectedView === "new") {
-        const created = await api.createTaskCategory(name);
+        const created = await api.createTaskCategory({ name });
         newCategoryDraft.current = null;
         dispatch({ type: "viewSelected", view: created.id, draftName: created.name });
         toast.success(t("Category created"));
       } else {
-        const updated = await api.renameTaskCategory(selectedView, name);
+        const updated = await api.patchTaskCategory(selectedView, { name });
         dispatch({ type: "draftNameChanged", draftName: updated.name });
         toast.success(t("Category updated"));
       }
@@ -2991,9 +3066,12 @@ function CategoryManagementSheet({
             <SheetTitle>{t("Task category management")}</SheetTitle>
             <SheetDescription>
               {t(
-                "Categories are used for task filtering and archiving; edits never affect task execution, and deletion moves tasks to Uncategorized.",
+                "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.",
               )}
             </SheetDescription>
+            <Button variant="outline" size="sm" className="w-fit" asChild>
+              <Link href="/function/task-categories">{t("Manage categories and their initialization info")}</Link>
+            </Button>
           </SheetHeader>
           <DndContext
             sensors={sensors}
@@ -3179,11 +3257,16 @@ function CreateTaskSheet({
   categories,
   onCreated,
   onCategoriesChanged,
+  preset,
+  onPresetDone,
 }: {
   tasks: Task[];
   categories: TaskCategory[];
   onCreated: () => void;
   onCategoriesChanged: () => void;
+  /** A project a link from the projects page names, to choose once it loaded; open also opens the sheet. */
+  preset: { projectID: number; open: boolean } | null;
+  onPresetDone: () => void;
 }) {
   const [state, dispatch] = React.useReducer(createTaskSheetReducer, initialCreateTaskSheetState);
   const { open, form } = state;
@@ -3192,7 +3275,6 @@ function CreateTaskSheet({
     categoryID,
     description,
     goal,
-    selectedTemplateID,
     sourceTaskIDs,
     companyIDs,
     llmProfileIDs,
@@ -3209,17 +3291,64 @@ function CreateTaskSheet({
     credentials,
     codeSources,
     codeArchives,
+    projectID,
+    projectScope,
   } = form;
-  const { profiles, companies, gitCredentials } = state.options;
+  const { profiles, companies, gitCredentials, projects } = state.options;
   const { pending: creating } = state.requests.create;
+  // A category whose initialization info would replace what the form holds, until the operator answers.
+  const { pendingCategory } = state;
+  // Confirmation of "Save as category defaults": it replaces the defaults the category stores.
+  const [saveDefaultsOpen, setSaveDefaultsOpen] = React.useState(false);
+  const selectedCategory = categoryID === undefined ? undefined : categories.find((c) => c.id === categoryID);
+  const selectedProject = projectID === undefined ? undefined : projects.find((project) => project.id === projectID);
+  // Resources the category requires that the chosen project does not carry. The server refuses the same
+  // creation, so the button stays off until a project carries them.
+  const missingResources = missingProjectResources(selectedCategory, selectedProject);
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
   const { pending: uploading } = state.requests.upload;
   const { count: uploadCount } = state.upload;
   const draftIdRef = React.useRef<string>("");
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const sheetContentRef = React.useRef<HTMLDivElement>(null);
-  // Template controls unmount with the sheet content; keep their drafts here.
-  const templateDrafts = React.useRef<TaskTemplateDrafts>({ newDraft: null, seedDraft: null });
+
+  // Choosing a category copies its initialization info into the form. A form that already holds something is
+  // not replaced before the operator answers; a category that is only a label never asks.
+  const chooseCategory = (id?: number) => {
+    const category = id === undefined ? undefined : categories.find((c) => c.id === id);
+    if (category && categoryNeedsOverwriteConfirm(form, category)) {
+      dispatch({ type: "categoryOverwriteRequested", category });
+      return;
+    }
+    dispatch({ type: "categoryChosen", category: category ?? null });
+  };
+
+  async function saveCategoryDefaults() {
+    if (!selectedCategory) return;
+    setSaveDefaultsOpen(false);
+    try {
+      await api.patchTaskCategory(selectedCategory.id, categoryDefaultsPayload(form));
+      toast.success(t("Category defaults saved"));
+      onCategoriesChanged();
+    } catch (e) {
+      toast.error(t("Save failed: {error}", { error: (e as Error).message }));
+    }
+  }
+
+  // A link from the projects page (?project=<id>[&new=1]) names a project: it is chosen once the list has
+  // loaded, and the sheet opens at once when the link asks for it. It never replaces a chosen project.
+  React.useEffect(() => {
+    if (!preset) return;
+    if (preset.open) dispatch({ type: "openChanged", open: true });
+    if (form.projectID !== undefined) {
+      onPresetDone();
+      return;
+    }
+    const project = projects.find((candidate) => candidate.id === preset.projectID);
+    if (!project) return;
+    dispatch({ type: "projectChosen", project });
+    onPresetDone();
+  }, [form.projectID, onPresetDone, preset, projects]);
 
   // load LLM profiles once for the create-task profile picker.
   React.useEffect(() => {
@@ -3236,6 +3365,11 @@ function CreateTaskSheet({
       .gitCredentials()
       .then((next) => dispatch({ type: "gitCredentialsLoaded", gitCredentials: next }))
       .catch(() => dispatch({ type: "gitCredentialsLoaded", gitCredentials: [] }));
+    // Every project, whatever company the sidebar filters by: a project is chosen for the task itself.
+    api
+      .projects()
+      .then((next) => dispatch({ type: "projectsLoaded", projects: next }))
+      .catch(() => dispatch({ type: "projectsLoaded", projects: [] }));
   }, []);
 
   // pickFiles uploads the chosen files into this draft's staging dir and appends their
@@ -3271,9 +3405,17 @@ function CreateTaskSheet({
       toast.error(t("Link up to {count} source tasks", { count: MAX_SOURCE_TASKS }));
       return;
     }
+    if (missingResources.length > 0) {
+      toast.error(
+        t("The category needs a project carrying: {resources}", {
+          resources: missingResources.map((key) => t(PROJECT_RESOURCE_LABELS[key])).join(", "),
+        }),
+      );
+      return;
+    }
     dispatch({ type: "request/started", key: "create" });
     try {
-      const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
+      const timeoutSec = formTimeoutSeconds(timeoutMin);
       const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // minimum 10min, matching the backend's normalization
       await api.createTask(
         {
@@ -3305,6 +3447,8 @@ function CreateTaskSheet({
             }))
             .filter((c) => c.domain !== "" && c.username !== ""),
           sources: codeSourceInputs(codeSources, codeArchives),
+          projectId: projectID,
+          scope: scopeEntries(form),
         },
         codeArchives.map((archive) => archive.file),
       );
@@ -3342,29 +3486,74 @@ function CreateTaskSheet({
 
         <div className="flex-1 overflow-y-auto p-6">
           <div className="grid gap-5">
-            <TaskTemplateControls
-              drafts={templateDrafts}
-              description={description}
-              goal={goal}
-              categoryID={categoryID}
-              interceptRules={interceptRules}
-              selectedTemplateID={selectedTemplateID}
-              onSelectedTemplateIDChange={(id) =>
-                dispatch({ type: "formFieldChanged", patch: { selectedTemplateID: id } })
-              }
-              onApply={(template) => {
-                dispatch({
-                  type: "templateApplied",
-                  template: {
-                    description: template.description,
-                    goal: template.goal,
-                    categoryID: template.category_id ?? undefined,
-                    interceptRules: template.intercept_rules ?? [],
-                  },
-                });
-              }}
-              portalContainer={sheetContentRef}
-            />
+            {/* The project comes first: its resources are what the rest of the form starts from. */}
+            <Field>
+              <FieldLabel htmlFor="task-project">{t("Project (optional)")}</FieldLabel>
+              <ProjectPicker
+                projects={projects}
+                value={projectID}
+                onValueChange={(project) => dispatch({ type: "projectChosen", project })}
+                portalContainer={sheetContentRef}
+                inputId="task-project"
+              />
+              <FieldDescription>
+                {t(
+                  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.",
+                )}
+              </FieldDescription>
+              {selectedProject && (
+                <ProjectScopeCard
+                  project={selectedProject}
+                  proposals={projectScope}
+                  onToggle={(index, enabled) => dispatch({ type: "projectScopeToggled", index, enabled })}
+                />
+              )}
+            </Field>
+            <Field>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel htmlFor="task-category">{t("Task category")}</FieldLabel>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!canSaveCategoryDefaults(form)}
+                  title={
+                    canSaveCategoryDefaults(form)
+                      ? undefined
+                      : t("Choose a category, and fill in the description and the goal.")
+                  }
+                  onClick={() => setSaveDefaultsOpen(true)}
+                >
+                  <SaveIcon data-icon="inline-start" />
+                  {t("Save as category defaults")}
+                </Button>
+              </div>
+              <CategoryPicker
+                categories={categories}
+                value={categoryID}
+                onValueChange={chooseCategory}
+                onCategoryCreated={onCategoriesChanged}
+                portalContainer={sheetContentRef}
+              />
+              <FieldDescription>
+                {t(
+                  "Optional, single category. A category with initialization info fills the description, goal, task-level rules and settings of this form with it; the task keeps what the form holds when it is created, and a category that is only a label just groups the task.",
+                )}
+              </FieldDescription>
+              {missingResources.length > 0 && (
+                <p className="text-destructive text-sm">
+                  {t(
+                    "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.",
+                    {
+                      resources: missingResources.map((key) => t(PROJECT_RESOURCE_LABELS[key])).join(", "),
+                    },
+                  )}{" "}
+                  <Link href="/function/projects" className="underline underline-offset-4">
+                    {t("Projects")}
+                  </Link>
+                </p>
+              )}
+            </Field>
             <div className="grid gap-2">
               <Label htmlFor="name">{t("Name (optional)")}</Label>
               <Input
@@ -3374,21 +3563,6 @@ function CreateTaskSheet({
                 onChange={(e) => dispatch({ type: "formFieldChanged", patch: { name: e.target.value } })}
               />
             </div>
-            <Field>
-              <FieldLabel htmlFor="task-category">{t("Task category")}</FieldLabel>
-              <CategoryPicker
-                categories={categories}
-                value={categoryID}
-                onValueChange={(id) => dispatch({ type: "formFieldChanged", patch: { categoryID: id } })}
-                onCategoryCreated={onCategoriesChanged}
-                portalContainer={sheetContentRef}
-              />
-              <FieldDescription>
-                {t(
-                  "Optional, single category; used for task list filtering and archiving, never affecting agent execution.",
-                )}
-              </FieldDescription>
-            </Field>
             <div className="grid gap-2">
               <Label htmlFor="description">{t("Description")}</Label>
               <Textarea
@@ -3752,12 +3926,58 @@ function CreateTaskSheet({
           <SheetClose asChild>
             <Button variant="outline">{t("Cancel")}</Button>
           </SheetClose>
-          <Button onClick={createTask} disabled={creating || uploading}>
+          <Button onClick={createTask} disabled={creating || uploading || missingResources.length > 0}>
             {creating && <Spinner data-icon="inline-start" />}
             {creating ? t("Creating") : t("Create")}
           </Button>
         </SheetFooter>
       </SheetContent>
+
+      {/* The confirmations are children of the sheet's root, which renders nothing of its own. */}
+      <AlertDialog
+        open={pendingCategory != null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) dispatch({ type: "categoryOverwriteDismissed" });
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Use category "{name}"?', { name: pendingCategory?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "The description, goal, task-level rules and settings already filled in will be replaced by the defaults of this category.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => pendingCategory && dispatch({ type: "categoryChosen", category: pendingCategory })}
+            >
+              {t("Overwrite and use")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={saveDefaultsOpen} onOpenChange={setSaveDefaultsOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('Save as the defaults of category "{name}"?', { name: selectedCategory?.name ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void saveCategoryDefaults()}>{t("Save")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   );
 }

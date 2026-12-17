@@ -90,6 +90,8 @@ type DBFinding struct {
 	Report             string // detailed report (Markdown); only populated by GetFinding, not by list queries
 	CreatedAt          time.Time
 	TaskDescription    string // populated via LEFT JOIN on tasks
+	ProjectID          *int64 // the project of the task that recorded the finding; kept after the task is deleted
+	ProjectName        string // populated through the projects table
 
 	Counterevidence     string // what was tested and did not work; optional, "" = not given
 	ConfidenceRationale string // why the conclusion holds; optional, "" = not given
@@ -158,7 +160,8 @@ func ValidSeverity(s string) bool {
 
 // AddFinding inserts a finding into the standalone findings table. taskID and
 // nodeID may be 0 (stored as NULL). name may be "" (frontend falls back to
-// vulnclass). Returns the new finding id.
+// vulnclass). The finding takes the project of its task, when the task has one.
+// Returns the new finding id.
 func (d *DB) AddFinding(taskID, nodeID int64, vulnclass, name, severity, summary, evidence, worker string, assetIDs []int64) (int64, error) {
 	name = ResolveFindingName(name, summary, vulnclass)
 	aidsJSON, _ := json.Marshal(assetIDs)
@@ -174,21 +177,23 @@ func (d *DB) AddFinding(taskID, nodeID int64, vulnclass, name, severity, summary
 	}
 	var id int64
 	err := d.QueryRow(
-		`INSERT INTO findings (task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		`INSERT INTO findings (task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, project_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT project_id FROM tasks WHERE id = $1)) RETURNING id`,
 		tid, nid, vulnclass, name, severity, summary, evidence, worker, string(aidsJSON),
 	).Scan(&id)
 	return id, err
 }
 
 // findingSelectCols is the column list (with task_description join) every finding
-// list query selects, so scanFinding stays in sync across callers.
+// list query selects, so scanFinding stays in sync across callers. The project
+// columns come last: the two callers that also select the report append it after.
 const findingSelectCols = `f.id, f.task_id, f.node_id, f.vulnclass, COALESCE(f.name, ''), f.severity, f.summary,
 	       f.evidence, f.worker, f.asset_ids, COALESCE(f.status, 'pending'), COALESCE(f.report_state, 'none'), f.created_at,
 	       COALESCE(t.description, '') AS task_description, f.evidence_version, f.report_evidence_version,
 	       f.poe_level, COALESCE(f.verification_status, 'unverified'), COALESCE(f.verification_note, ''),
 	       f.counterevidence, f.confidence_rationale,
- (SELECT count(*) FROM finding_traffic_bindings b WHERE b.finding_id=f.id)`
+ (SELECT count(*) FROM finding_traffic_bindings b WHERE b.finding_id=f.id),
+ f.project_id, COALESCE((SELECT project.name FROM projects project WHERE project.id=f.project_id), '')`
 
 // scanFindings materializes rows selected via findingSelectCols.
 func scanFindings(rows interface {
@@ -201,7 +206,7 @@ func scanFindings(rows interface {
 		f := &DBFinding{}
 		var aidsJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
-			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt, &f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount); err != nil {
+			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt, &f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.ProjectID, &f.ProjectName); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &f.AssetIDs)
@@ -240,8 +245,13 @@ type FindingFilter struct {
 	VerificationStatus string // verified | unverified | blocked | not_assessed | false_positive
 	VulnClass          string
 	TaskID             string // task id (in string form; empty/invalid = do not filter by task)
-	Query              string // fuzzy search keyword over name/class/summary/evidence/report body
-	Sort               string // "severity" | "time"
+	// Project is a project id in string form, or FindingNoProject. Empty, "all"
+	// or invalid = do not filter by project. A finding has a project when the
+	// task that recorded it had one; it keeps it after that task is deleted, and
+	// loses it when the project is deleted.
+	Project string
+	Query   string // fuzzy search keyword over name/class/summary/evidence/report body
+	Sort    string // "severity" | "time"
 	// AssetScope is a node key of the asset tree (a:<id> / c:<id> / r:<domain> /
 	// __none__); selecting a node means selecting its whole subtree.
 	// Empty = do not filter by asset.
@@ -272,6 +282,11 @@ type FindingFilter struct {
 // originating task was deleted (the findings FK is ON DELETE SET NULL).
 const FindingUnassignedTask = "__unassigned__"
 
+// FindingNoProject is the project filter sentinel for findings that belong to no
+// project: recorded by a task without one, or by a task that is gone and left no
+// project behind, or after their project was deleted.
+const FindingNoProject = "__none__"
+
 // where builds the WHERE clause (shared by the page and count queries) plus its
 // positional args. All values are parameterized; Query also escapes ILIKE
 // wildcards so user input is always matched literally.
@@ -297,6 +312,14 @@ func (f FindingFilter) where() (string, []any) {
 	} else if tid, err := strconv.ParseInt(f.TaskID, 10, 64); err == nil && tid > 0 {
 		args = append(args, tid)
 		conds = append(conds, fmt.Sprintf("f.task_id = $%d", len(args)))
+	}
+	// The project is an integer column as well. "all" is the page's own
+	// "every project" choice and filters nothing.
+	if f.Project == FindingNoProject {
+		conds = append(conds, "f.project_id IS NULL")
+	} else if pid, err := strconv.ParseInt(f.Project, 10, 64); err == nil && pid > 0 {
+		args = append(args, pid)
+		conds = append(conds, fmt.Sprintf("f.project_id = $%d", len(args)))
 	}
 	// Asset filter: asset_ids is a jsonb array; @> ANY(...) can use
 	// idx_findings_asset_ids.
@@ -441,11 +464,15 @@ func (f FindingFilter) orderBy() string {
 // FindingGroup is one task-level bucket in the global findings view. TaskID is
 // nil for both findings that never had a task and findings retained after task
 // deletion; those records intentionally share one "unassigned/deleted" bucket.
+// ProjectID is nil when the group's findings belong to no project, or to more
+// than one (only the unassigned bucket can mix them).
 type FindingGroup struct {
 	TaskID          *int64    `json:"task_id"`
 	TaskName        string    `json:"task_name"` // optional task name; empty = unnamed
 	TaskDescription string    `json:"task_description"`
 	TaskStatus      string    `json:"task_status"`
+	ProjectID       *int64    `json:"project_id"`
+	ProjectName     string    `json:"project_name"`
 	Count           int       `json:"count"`
 	Critical        int       `json:"critical"`
 	High            int       `json:"high"`
@@ -453,6 +480,17 @@ type FindingGroup struct {
 	Low             int       `json:"low"`
 	LastFoundAt     time.Time `json:"last_found_at"`
 }
+
+// findingProjectCols names a project for rows grouped in other ways (by task,
+// for instance): the one project every finding of the group has, and none when
+// even one of them has none or two disagree (only the unassigned bucket, which
+// holds findings of deleted tasks, can mix them). Goes into the SELECT list of
+// a grouped query, right after its last aggregate.
+const findingProjectCols = `,
+	CASE WHEN COUNT(f.project_id) = COUNT(*) AND COUNT(DISTINCT f.project_id) = 1 THEN MAX(f.project_id) END,
+	COALESCE(CASE WHEN COUNT(f.project_id) = COUNT(*) AND COUNT(DISTINCT f.project_id) = 1 THEN
+		(SELECT project.name FROM projects project WHERE project.id = MAX(f.project_id))
+	END, '')`
 
 // ListFindingGroups returns a page of task groups matching the same filters as
 // ListFindingsPage. The group count and finding count are independent totals so
@@ -499,8 +537,8 @@ func (d *DB) ListFindingGroups(f FindingFilter, page, pageSize int) ([]FindingGr
 		COUNT(*) FILTER (WHERE f.severity='high'),
 		COUNT(*) FILTER (WHERE f.severity='medium'),
 		COUNT(*) FILTER (WHERE f.severity='low'),
-		MAX(f.created_at)%s
-		ORDER BY %s LIMIT $%d OFFSET $%d`, grouped, order, len(args)+1, len(args)+2)
+		MAX(f.created_at)%s%s
+		ORDER BY %s LIMIT $%d OFFSET $%d`, findingProjectCols, grouped, order, len(args)+1, len(args)+2)
 	rows, err := d.Query(query, pageArgs...)
 	if err != nil {
 		return nil, 0, 0, err
@@ -511,7 +549,7 @@ func (d *DB) ListFindingGroups(f FindingFilter, page, pageSize int) ([]FindingGr
 		var group FindingGroup
 		var taskID sql.NullInt64
 		if err := rows.Scan(&taskID, &group.TaskName, &group.TaskDescription, &group.TaskStatus, &group.Count,
-			&group.Critical, &group.High, &group.Medium, &group.Low, &group.LastFoundAt); err != nil {
+			&group.Critical, &group.High, &group.Medium, &group.Low, &group.LastFoundAt, &group.ProjectID, &group.ProjectName); err != nil {
 			return nil, 0, 0, err
 		}
 		if taskID.Valid {
@@ -674,7 +712,7 @@ func (d *DB) ListFindingsForExport(f FindingFilter, ids []int64) ([]*DBFinding, 
 		var aidsJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
 			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt,
-			&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.Report); err != nil {
+			&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.ProjectID, &f.ProjectName, &f.Report); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &f.AssetIDs)
@@ -703,11 +741,14 @@ type FindingStats struct {
 // FindingTaskOption is one entry in the findings page's task filter: a task that
 // has at least one finding, with its description and finding count. Description
 // is empty when the task has since been deleted (finding rows persist), so the
-// frontend falls back to the id.
+// frontend falls back to the id. ProjectID is nil when the task's findings
+// belong to no project.
 type FindingTaskOption struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"` // optional task name; empty = unnamed
 	Description string `json:"description"`
+	ProjectID   *int64 `json:"project_id"`
+	ProjectName string `json:"project_name"`
 	Count       int    `json:"count"`
 }
 
@@ -762,9 +803,9 @@ func (d *DB) FindingStatsForCompany(company string) (*FindingStats, error) {
 	}
 
 	// Task dropdown: tasks that have findings, with description (empty after the
-	// task is deleted; the frontend falls back to the id) and count, the most
-	// recently found first.
-	trows, err := d.Query(`SELECT f.task_id, COALESCE(t.name, ''), COALESCE(t.description, ''), COUNT(*)`+from+and+`f.task_id IS NOT NULL
+	// task is deleted; the frontend falls back to the id), count and project,
+	// the most recently found first.
+	trows, err := d.Query(`SELECT f.task_id, COALESCE(t.name, ''), COALESCE(t.description, ''), COUNT(*)`+findingProjectCols+from+and+`f.task_id IS NOT NULL
 		GROUP BY f.task_id, t.name, t.description
 		ORDER BY MAX(f.created_at) DESC`, args...)
 	if err != nil {
@@ -773,7 +814,7 @@ func (d *DB) FindingStatsForCompany(company string) (*FindingStats, error) {
 	defer trows.Close()
 	for trows.Next() {
 		var opt FindingTaskOption
-		if err := trows.Scan(&opt.ID, &opt.Name, &opt.Description, &opt.Count); err != nil {
+		if err := trows.Scan(&opt.ID, &opt.Name, &opt.Description, &opt.Count, &opt.ProjectID, &opt.ProjectName); err != nil {
 			return nil, err
 		}
 		st.Tasks = append(st.Tasks, opt)
@@ -828,7 +869,7 @@ func (d *DB) GetFinding(id int64) (*DBFinding, error) {
 		WHERE f.id = $1`, id).Scan(
 		&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
 		&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt,
-		&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.Report)
+		&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.ProjectID, &f.ProjectName, &f.Report)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

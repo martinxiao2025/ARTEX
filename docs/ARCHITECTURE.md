@@ -18,6 +18,15 @@ ARTEX 保留两个链接图，都在 PostgreSQL 中 (`db/schema.sql`)：
 快照单独存档并从调查结果中引用
 (`db/finding_traffic.go`, `db/finding_traffic_archive.go`, `traffic/archive.go`).
 
+**任务层与项目。** 任务（`tasks`，`db/tasks.go`）不属于两张图：它们驱动
+探索图的创建，通过 `task_scope` 行挂进资产图。`projects`
+(`db/projects.go`) 记录被测系统及其资源——仓库、部署与生产地址
+（见 [projects.md](projects.md)）；项目是上下文，不是授权，资源只有经操作者
+在建任务时勾选才作为已审批范围写入 `task_scope`（`source='manual'`）。任务与
+发现各带可空的 `project_id`（迁移 `0046`、`0047`，删除项目时置空、行保留），
+让任务列表、发现列表与导出能按项目筛选；两条发现的写入路径都从记录它的任务
+带出项目。
+
 `db.Open` 在每次启动时执行幂等 `schema.sql`，然后应用挂起的
 来自 `db/migrations/*.sql` 的编号迁移，记录名称 + SHA-256
 `schema_migrations`。已发布的迁移永远不会被编辑；用一个新的修复前进。
@@ -72,7 +81,8 @@ ARTEX 保留两个链接图，都在 PostgreSQL 中 (`db/schema.sql`)：
    代理）始终会转到它比较的地址，无论设置什么代理。
 7. **结果。** `addFinding` (`agent/tools.go`) 记录严重性、类别、置信度和
    资产参考； `db/findings.go` 进行重复数据删除并保持状态工作流程。证据是
-   链接到捕获的流量（`traffic/evidence.go`、`db/finding_traffic.go`）。
+   链接到捕获的流量（`traffic/evidence.go`、`db/finding_traffic.go`）。每条
+   发现带其任务的项目（`findings.project_id`）。
 8. **完成。** `prove_goal` 标志着目标已实现；最后达到的目标完成了任务。
    `goal_met` 默认情况下故意未绑定，因为它绕过了每个目标的证明。
 

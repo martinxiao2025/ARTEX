@@ -236,6 +236,8 @@ go build ./...                              # 编译全部
 | `ARTEX_PG_DSN=postgres://... go test -p 1 ./...` | 数据库测试；`-p 1` 是因为各包共享一个 PostgreSQL 服务，并使用带后缀的按包数据库 |
 | CI 的 race 运行分三个分片（`server`、`traffic`+`db`、其余包），每个分片在自己的 runner 和 PostgreSQL 上执行 `go test -race -p 1`；`go test ./traffic/hookvm` | `traffic/hookvm` 不带 `-race`、在 `go-checks` 里单独运行，因为其内存预算测试会统计 race 检测器自身的分配 |
 | `go test -run '^TestFoo$' ./agent -v` | 单个测试 |
+| `go test -run 'TestFoo|TestBar' ./db ./server` | 迭代时只跑覆盖本次改动的测试，通常是几秒；整包留到阶段收尾或推送前 |
+| `go test -json -count=1 -p 1 ./db ./server > tests.jsonl` | 每个测试带 `Elapsed`；整轮慢得不正常时先用它找出 outlier，不要迁就 |
 | `go test -count=20 -shuffle=101 -cpu=1,4 -timeout=90s ./chatbridge ./mcphttp ./llmpool` | 重复的传输与冷却测试（[docs/go-test-isolation.md](docs/go-test-isolation.md)） |
 | `scripts/verify.sh` | 等价于 CI 的本地检查 |
 | `scripts/verify.sh --go-only` / `--web-only` | 只运行其中一半 |
@@ -255,6 +257,18 @@ go build ./...                              # 编译全部
 
 - 未设置 `ARTEX_PG_DSN` 时，PostgreSQL 测试会自行跳过。这是预期行为，不是失败。测试角色
   需要 `CREATEDB`，因为每个包都有自己的后缀数据库（`db.SuffixTestDatabase`）。
+- `-p 1` 不要去掉。各包虽然各有数据库，但并行时各自的连接池加起来会超出服务器的
+  `max_connections`（`FATAL: sorry, too many clients already`）。
+- Docker Desktop / WSL2 上的测试库要关闭持久化，否则数据库测试会慢几十倍：在空库上建
+  schema 时每条语句都在等 fsync，一次 `db.Open` 约 21 秒，`go test ./db` 要 37 分钟而不是
+  约 1.5 分钟。一次性测试库用
+  `postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off` 启动；只对测试库
+  这样做，生产库绝不关闭持久化。
+- 验证粒度跟着改动走：改一处就跑覆盖它的 `-run` 测试（秒级）；一个阶段或一个 PR 收尾时
+  再跑受影响的整包；推送前才跑 `scripts/verify.sh`。不要每次编辑后都跑整包。整轮测试
+  耗时不正常时先测量（`go test -json` 找出耗时 outlier），不要把它当成常态去迁就。
+- 不带 `-count=1` 时，Go 会复用上一轮通过的结果（输出 `(cached)`），失败的包总会重跑。
+  数据库里的内容不计入缓存键，所以怀疑库的状态时才加 `-count=1`。
 - `-race` 需要 cgo 与 C 编译器。`traffic/hookvm` 不带 `-race` 运行，因为其内存预算测试会
   统计 race 检测器自身的分配。
 - 仅 root 可运行的测试（权限迁移、隔离自检、运行目录所有权等）在本地跳过，在 CI 中以
@@ -314,7 +328,8 @@ go build ./...                              # 编译全部
 ### SQL 与迁移
 
 - `db/schema.sql` 是幂等基础，每次启动都会运行。
-- 新 DDL 放在 `db/migrations/NNNN_slug.sql` 中。`db.Open` 按版本顺序应用待处理迁移一次，
+- 新 DDL 放在 `db/migrations/NNNN_slug.sql` 中；已有表的新列还要同时写进 `db/schema.sql`
+  （见「添加数据库列或表」）。`db.Open` 按版本顺序应用待处理迁移一次，
   并把文件名与 SHA-256 记录到 `schema_migrations`。
 - 已发布的迁移绝不编辑或删除。没有 down 迁移；较旧的二进制会拒绝包含它未随附的迁移的
   数据库。向前修复。
@@ -439,8 +454,11 @@ go build ./...                              # 编译全部
 
 ### 添加数据库列或表
 
-1. 编写 `db/migrations/00NN_slug.sql`，适当时保持幂等。`db.Open` 先运行 `schema.sql`，再
-   运行每个待处理迁移，所以全新安装也会得到它；不要把新 DDL 加到 `schema.sql`。
+1. 编写 `db/migrations/00NN_slug.sql`，适当时保持幂等。新表、索引等只放迁移；**已有表的新列**
+   还要同时写进 `db/schema.sql`（紧跟该表的 `ALTER TABLE … ADD COLUMN IF NOT EXISTS` 一段，注释
+   注明迁移号），外键指向的新表也一并写进去。原因：升级夹具测试（如
+   `TestDreamerMigrationUpgradeReplayAndReopen`）会用当前代码在只应用了旧迁移的库上读写，列不在
+   基础 schema 里就会失败；上游也是这样做的（如 `conversations.turbo`）。
 2. 添加 store 方法与使用 `db.SkipPGUnavailable` 的 PostgreSQL 测试。
 3. 绝不编辑已有迁移。
 
@@ -493,6 +511,7 @@ go build ./...                              # 编译全部
 | [docs/vulnerability-traffic-evidence.md](docs/vulnerability-traffic-evidence.md) | 发现如何保留其证据（回执） |
 | [docs/traffic-rewrite-rules.md](docs/traffic-rewrite-rules.md) | 重写引擎 |
 | [docs/code-sources.md](docs/code-sources.md) | 代码源：任务审计的 Git 仓库与上传的压缩包 |
+| [docs/projects.md](docs/projects.md) | 项目：被测系统及其资源（仓库、部署与生产地址） |
 | [docs/jepa.md](docs/jepa.md) | 世界模型边车 |
 | [docs/MCP_SERVER.md](docs/MCP_SERVER.md)、[docs/MCP-CONTAINERS.md](docs/MCP-CONTAINERS.md) | MCP 集成 |
 | [docs/go-test-isolation.md](docs/go-test-isolation.md) | 重复传输与冷却测试 |

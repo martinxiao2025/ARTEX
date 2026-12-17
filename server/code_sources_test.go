@@ -393,8 +393,11 @@ func TestCodeSourceFetchRecordsRevisions(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = pg.DeleteTask(idOf(task.ID))
-		_ = pg.DeleteGitCredential(ctx, cred.ID)
-		_ = pg.DeleteGitHostKey(ctx, "gitlab.example.com", 22)
+		// t.Context() is canceled before cleanups run; a leftover credential would
+		// make the next run against the same database fail on its name.
+		cleanup := context.Background()
+		_ = pg.DeleteGitCredential(cleanup, cred.ID)
+		_ = pg.DeleteGitHostKey(cleanup, "gitlab.example.com", 22)
 	})
 	if _, err := pg.InsertCodeSources(ctx, idOf(task.ID), []db.CodeSourceSpec{
 		codeSpec(t, db.CodeSourceInput{URL: "git@gitlab.example.com:group/shop.git", CredentialID: cred.ID}),

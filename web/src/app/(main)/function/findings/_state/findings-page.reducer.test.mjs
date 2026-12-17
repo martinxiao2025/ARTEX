@@ -164,3 +164,15 @@ test("picking another asset node returns to page 1", () => {
   assert.equal(s.asset.scope, "host:b");
   assert.equal(s.pagination.page, 1);
 });
+
+test("the project filter starts at all, resets the views like a result filter and is restored", () => {
+  assert.equal(createInitialFindingsPageState().filters.project, "all");
+  const s = reduce([...browsed({}), { type: "filterChanged", patch: { project: "5" } }]);
+  assert.equal(s.filters.project, "5");
+  assert.equal(s.pagination.page, 1);
+  assert.equal(s.flat, EMPTY_FLAT_STATE);
+  assert.equal(s.asset.tree, EMPTY_ASSET_TREE);
+  const restored = reduce([{ type: "preferencesRestored", filters: { project: "__none__" } }]);
+  assert.equal(restored.filters.project, "__none__");
+  assert.equal(restored.preferencesHydrated, true);
+});

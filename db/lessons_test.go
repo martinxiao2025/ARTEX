@@ -363,7 +363,7 @@ func TestTaskLessonsRanksCategoryBeforeGeneric(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	category, err := d.CreateTaskCategory(fmt.Sprintf("LessonCat %d", stamp))
+	category, err := d.CreateTaskCategory(TaskCategoryInput{Name: fmt.Sprintf("LessonCat %d", stamp)})
 	if err != nil {
 		t.Fatal(err)
 	}

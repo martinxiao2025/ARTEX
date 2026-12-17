@@ -94,6 +94,9 @@ func writeExportDetails(b *strings.Builder, f *db.DBFinding, generatedAt *time.T
 	if desc := strings.TrimSpace(f.TaskDescription); desc != "" {
 		fmt.Fprintf(b, "- **Task**: %s\n", desc)
 	}
+	if f.ProjectName != "" {
+		fmt.Fprintf(b, "- **Project**: %s\n", f.ProjectName)
+	}
 	fmt.Fprintf(b, "- **Found at**: %s\n", reportTime(f.CreatedAt))
 	if single {
 		fmt.Fprintf(b, "- **Generated at**: %s\n", reportTime(*generatedAt))
@@ -191,7 +194,7 @@ func FindingsCSV(fs []*db.DBFinding) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM
 	w := csv.NewWriter(&buf)
-	_ = w.Write([]string{"ID", "Name", "Class", "Severity", "Status", "Report Stage", "Task", "Found At", "Summary", "Traffic Evidence Count", "Traffic Evidence IDs"})
+	_ = w.Write([]string{"ID", "Name", "Class", "Severity", "Status", "Report Stage", "Task", "Project", "Found At", "Summary", "Traffic Evidence Count", "Traffic Evidence IDs"})
 	for _, f := range items {
 		_ = w.Write([]string{
 			fmt.Sprintf("%d", f.ID),
@@ -201,6 +204,7 @@ func FindingsCSV(fs []*db.DBFinding) []byte {
 			csvCell(nz(f.Status, "pending")),
 			csvCell(nz(f.ReportState, "none")),
 			csvCell(f.TaskDescription),
+			csvCell(f.ProjectName),
 			csvCell(f.CreatedAt.Format("2006-01-02 15:04:05")),
 			csvCell(strings.TrimSpace(f.Summary)),
 			fmt.Sprint(len(f.TrafficBindings)),

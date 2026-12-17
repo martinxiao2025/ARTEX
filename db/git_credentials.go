@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -202,7 +203,7 @@ func (d *DB) UpdateGitCredential(ctx context.Context, id int64, patch GitCredent
 			return GitCredential{}, err
 		}
 		if used > 0 {
-			return GitCredential{}, fmt.Errorf("%w: its host cannot change while %d code source(s) use it; register a new credential", ErrGitCredentialInUse, used)
+			return GitCredential{}, fmt.Errorf("%w: its host cannot change while %d code source(s) or project(s) use it; register a new credential", ErrGitCredentialInUse, used)
 		}
 	}
 	sealedKey, err := sealSecret(colGitKey, in.PrivateKey)
@@ -277,16 +278,24 @@ func (d *DB) OpenGitCredential(ctx context.Context, id int64, host string) (GitC
 	return s, err
 }
 
-// GitCredentialUseCount is how many code sources fetch with a credential.
+// GitCredentialUseCount is how many code sources and projects fetch with a
+// credential. A project names its key in resources.repo_credential_id; the id
+// is compared as text because the column is JSON.
 func (d *DB) GitCredentialUseCount(ctx context.Context, id int64) (int64, error) {
-	var n int64
-	err := d.QueryRowContext(ctx, `SELECT count(*) FROM task_code_sources WHERE credential_id=$1`, id).Scan(&n)
-	return n, err
+	var sources, projects int64
+	err := d.QueryRowContext(ctx, `SELECT
+	(SELECT count(*) FROM task_code_sources WHERE credential_id=$1),
+	(SELECT count(*) FROM projects WHERE resources->>'repo_credential_id' = $2::text)`,
+		id, strconv.FormatInt(id, 10)).Scan(&sources, &projects)
+	return sources + projects, err
 }
 
-// DeleteGitCredential removes a credential no code source uses.
+// DeleteGitCredential removes a credential no code source and no project uses.
 func (d *DB) DeleteGitCredential(ctx context.Context, id int64) error {
-	tag, err := d.ExecContext(ctx, `DELETE FROM git_credentials WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM task_code_sources WHERE credential_id=$1)`, id)
+	tag, err := d.ExecContext(ctx, `DELETE FROM git_credentials WHERE id=$1
+	  AND NOT EXISTS (SELECT 1 FROM task_code_sources WHERE credential_id=$1)
+	  AND NOT EXISTS (SELECT 1 FROM projects WHERE resources->>'repo_credential_id' = $2::text)`,
+		id, strconv.FormatInt(id, 10))
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,7 @@ import (
 type Input struct {
 	Title       string
 	Goal        string
+	Project     string // the project the task was created for; empty = none
 	GeneratedAt time.Time
 	AssetCounts map[string]int
 	Findings    []*db.Node
@@ -149,6 +150,9 @@ func Markdown(in Input) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Penetration Test Report — %s\n\n", nz(in.Title, "Unnamed task"))
 	fmt.Fprintf(&b, "- **Task goal**: %s\n", nz(in.Goal, "(unspecified)"))
+	if in.Project != "" {
+		fmt.Fprintf(&b, "- **Project**: %s\n", in.Project)
+	}
 	fmt.Fprintf(&b, "- **Generated at**: %s\n\n", reportTime(in.GeneratedAt))
 
 	// A finding triaged as false positive, duplicate or ignored is not a

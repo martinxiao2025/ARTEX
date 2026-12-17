@@ -11,6 +11,8 @@ export interface Task {
   name?: string; // optional task name; empty/absent = untitled, display falls back to the description
   category_id?: number;
   category_name?: string;
+  project_id?: number; // the project the task was created for; absent = none
+  project_name?: string;
   pinned?: boolean;
   pinned_at?: string | null;
   description: string;
@@ -58,24 +60,46 @@ export interface TaskPlanning {
   next_check_at: string | null; // RFC3339; null while waiting for new input or a Resume
 }
 
+// A grouping label for tasks that can also carry the initialization info of one kind of task. The info is copied
+// into the create-task form when the category is chosen; it reaches a task no other way, so editing a category
+// never changes an existing task.
 export interface TaskCategory {
   id: number;
   name: string;
   task_count: number;
+  // The text a new task of this kind starts from; both are empty for a category that only groups tasks.
+  description: string;
+  goal: string;
+  intercept_rules: AssetInterceptRuleInput[]; // preset task-level rules
+  task_defaults: TaskCategoryDefaults;
+  resource_fields: TaskCategoryResourceField[]; // the project resources a task of this kind expects
   created_at: string;
   updated_at: string;
 }
 
-export interface TaskTemplate {
-  id: number;
-  name: string;
-  description: string;
-  goal: string;
-  category_id?: number | null; // preset category; null/absent = none
-  intercept_rules?: AssetInterceptRuleInput[]; // preset task-level interception/allow rules
-  created_at: string;
-  updated_at: string;
-}
+// The task settings a category presets; one it leaves out keeps the task's own default. The approval switches
+// (turbo, target gate) are never presets: a task decides them itself.
+export type TaskCategoryDefaults = {
+  task_mode?: TaskMode;
+  coverage_profile?: CoverageProfile; // only with task_mode "coverage"
+  coverage_enabled?: boolean;
+  seed_first_intent?: boolean;
+  timeout_seconds?: number; // 0 = no limit
+};
+
+// One key of a project's resources (ProjectResources) that a task of the category expects its project to carry.
+export type TaskCategoryResourceField = { key: ProjectResourceKey; required: boolean };
+
+// One scope row declared when a task is created. The kinds are the ones that hold a host, an address or
+// a package name; a company is linked through company_ids.
+export type TaskScopeKind = "root_domain" | "subdomain" | "ip" | "cidr" | "app";
+export type TaskScopeEntryInput = { kind: TaskScopeKind; value: string };
+
+export type TaskCategoryInput = Pick<TaskCategory, "name"> &
+  Partial<Pick<TaskCategory, "description" | "goal" | "intercept_rules" | "task_defaults" | "resource_fields">>;
+
+// A change to a category: only the keys present are written, and an explicit empty value clears what it names.
+export type TaskCategoryPatch = Partial<TaskCategoryInput>;
 
 export interface DeleteTaskOptions {
   delete_assets: boolean;
@@ -595,6 +619,8 @@ export interface Finding {
   param_id?: string;
   task_id?: string;
   task_description?: string;
+  project_id?: number | null; // the project of the task that recorded the finding; absent/null = none
+  project_name?: string;
   source_task_id?: string;
   inherited?: boolean;
   assets?: FindingAsset[];
@@ -614,6 +640,8 @@ export interface FindingGroup {
   task_name?: string; // optional task name; empty/absent = untitled
   task_description: string;
   task_status: string;
+  project_id?: number | null; // the one project the group's findings share; absent/null = none or mixed
+  project_name?: string;
   count: number;
   critical: number;
   high: number;
@@ -657,6 +685,8 @@ export interface FindingTaskOption {
   id: string | number;
   name?: string; // optional task name; empty/absent = untitled
   description: string;
+  project_id?: number | null;
+  project_name?: string;
   count: number;
 }
 
@@ -670,6 +700,7 @@ export interface FindingQuery {
   verificationStatus?: "all" | VerificationStatus;
   vulnclass?: string;
   task?: string; // task id; "all"/empty = no task filter
+  project?: string; // project id, or "__none__" for findings of no project; "all"/empty = no project filter
   query?: string;
   sort?: "severity" | "time";
   // asset tree node key; selecting a node selects its whole subtree. Empty = no asset filter.
@@ -1580,7 +1611,7 @@ export type GitCredential = {
   fingerprint: string;
   note: string;
   created_by?: string;
-  // Tasks whose code sources fetch with this key; a key in use is not deleted.
+  // Code sources and projects that fetch with this key; a key in use is not deleted.
   in_use: number;
   created_at: string;
   updated_at: string;
@@ -1604,6 +1635,56 @@ export type GitHostKey = {
   keys: string;
   set_by: string;
   updated_at: string;
+};
+
+// ---- Projects: the systems an operator tests, and the resources their tasks need ----
+
+// What a project exposes to its tasks. The keys are the server's fixed catalog (db/projects.go);
+// a task category names the keys it expects a project to carry. Addresses are http(s) URLs or
+// host[:port][/path], stored normalized and never empty.
+export type ProjectResources = {
+  // A Git remote (git@host:group/repo, ssh://, https://, http://); "" when there is none.
+  repo_url: string;
+  // The branch or tag to audit; "" is the remote's default.
+  repo_ref: string;
+  // The deploy key of an SSH repository, registered for its host; 0 for none.
+  repo_credential_id: number;
+  // Test and deployment addresses.
+  deploy_urls: string[];
+  // Production addresses. They are recorded for the operator and never proposed as scope by default.
+  prod_urls: string[];
+  // The Android package name, for a mobile app.
+  package_name: string;
+  owner: string;
+  contact: string;
+};
+
+// The keys of ProjectResources; a task category names the ones it expects a project to carry.
+export type ProjectResourceKey = keyof ProjectResources;
+
+// A project is context, never a grant: nothing in its resources reaches a task's scope unless the
+// operator chooses it when the task is created. company_id is null for a standalone system.
+export type Project = {
+  id: number;
+  name: string;
+  company_id: number | null;
+  company_name?: string;
+  description: string;
+  resources: ProjectResources;
+  // Findings bucketed by severity: what the project's tasks recorded, kept after those tasks are deleted.
+  findings?: { total: number; critical: number; high: number; medium: number; low: number };
+  created_by?: string;
+  created_at: string;
+  updated_at: string;
+};
+
+// A create sends the whole object. An update sends only the keys it changes: company_id null
+// clears the company, and resources replaces the stored catalog whole when it is sent.
+export type ProjectInput = {
+  name?: string;
+  company_id?: number | null;
+  description?: string;
+  resources?: ProjectResources;
 };
 
 export type CodeSourceKind = "git" | "upload";

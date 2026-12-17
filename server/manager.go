@@ -42,6 +42,8 @@ type Task struct {
 	Name         string `json:"name"` // optional task name; empty = unnamed
 	CategoryID   *int64 `json:"category_id,omitempty"`
 	CategoryName string `json:"category_name,omitempty"`
+	ProjectID    *int64 `json:"project_id,omitempty"`
+	ProjectName  string `json:"project_name,omitempty"`
 	PinnedAt     int64  `json:"pinned_at,omitempty"`
 	Description  string `json:"description"`
 	Goal         string `json:"goal"`
@@ -130,6 +132,8 @@ type taskLifecycleState struct {
 	CompanyIDs     []int64
 	CategoryID     *int64
 	CategoryName   string
+	ProjectID      *int64
+	ProjectName    string
 }
 
 func (t *Task) lifecycleSnapshot() taskLifecycleState {
@@ -158,6 +162,8 @@ func (t *Task) lifecycleSnapshotLocked() taskLifecycleState {
 		CompanyIDs:     append([]int64(nil), t.CompanyIDs...),
 		CategoryID:     cloneInt64Ptr(t.CategoryID),
 		CategoryName:   t.CategoryName,
+		ProjectID:      cloneInt64Ptr(t.ProjectID),
+		ProjectName:    t.ProjectName,
 	}
 }
 
@@ -183,6 +189,8 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.CompanyIDs = append(t.CompanyIDs[:0], state.CompanyIDs...)
 	t.CategoryID = cloneInt64Ptr(state.CategoryID)
 	t.CategoryName = state.CategoryName
+	t.ProjectID = cloneInt64Ptr(state.ProjectID)
+	t.ProjectName = state.ProjectName
 	t.lifecycleMu.Unlock()
 }
 
@@ -1237,6 +1245,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 		ID: strconv.FormatInt(pt.ID, 10), ExpID: pt.ExplorationID,
 		Name:       pt.Name,
 		CategoryID: cloneInt64Ptr(pt.CategoryID), CategoryName: pt.CategoryName,
+		ProjectID: cloneInt64Ptr(pt.ProjectID), ProjectName: pt.ProjectName,
 		PinnedAt:    unixOrZero(pt.PinnedAt),
 		Description: pt.Description, Goal: pt.Goal, CreatedAt: pt.CreatedAt.Unix(), Paused: pt.Paused, Queued: pt.Queued,
 		QueuedAt: unixNanoOrZero(pt.QueuedAt), QueueMode: pt.QueueMode,
@@ -1384,12 +1393,13 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 	return t, nil
 }
 
-// RenameTaskCategory persists a category name and refreshes every live task DTO
-// that references it. taskStateMu keeps this ordered with task reassignment.
-func (m *Manager) RenameTaskCategory(id int64, name string) (*pgdb.TaskCategory, error) {
+// UpdateTaskCategory persists a change to one category and refreshes every live
+// task DTO that references it, so a renamed category reads the same everywhere.
+// taskStateMu keeps this ordered with task reassignment.
+func (m *Manager) UpdateTaskCategory(id int64, patch pgdb.TaskCategoryPatch) (*pgdb.TaskCategory, error) {
 	m.taskStateMu.Lock()
 	defer m.taskStateMu.Unlock()
-	category, err := m.pg.RenameTaskCategory(id, name)
+	category, err := m.pg.PatchTaskCategory(id, patch)
 	if err != nil {
 		return nil, err
 	}
@@ -1403,6 +1413,49 @@ func (m *Manager) RenameTaskCategory(id int64, name string) (*pgdb.TaskCategory,
 		})
 	}
 	return category, nil
+}
+
+// UpdateProject patches a project and refreshes the project name of every live
+// task DTO that references it, so a renamed project reads the same everywhere.
+func (m *Manager) UpdateProject(ctx context.Context, id int64, patch pgdb.ProjectPatch) (*pgdb.Project, error) {
+	m.taskStateMu.Lock()
+	defer m.taskStateMu.Unlock()
+	project, err := m.pg.PatchProject(ctx, id, patch)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, task := range m.tasks {
+		task.updateLifecycle(func(state *taskLifecycleState) {
+			if state.ProjectID != nil && *state.ProjectID == id {
+				state.ProjectName = project.Name
+			}
+		})
+	}
+	return project, nil
+}
+
+// DeleteProject removes a project. Its tasks stay and lose the link, in the
+// database (tasks.project_id ON DELETE SET NULL) and in the live task DTOs.
+func (m *Manager) DeleteProject(ctx context.Context, id int64) (bool, error) {
+	m.taskStateMu.Lock()
+	defer m.taskStateMu.Unlock()
+	deleted, err := m.pg.DeleteProject(ctx, id)
+	if err != nil || !deleted {
+		return deleted, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, task := range m.tasks {
+		task.updateLifecycle(func(state *taskLifecycleState) {
+			if state.ProjectID != nil && *state.ProjectID == id {
+				state.ProjectID = nil
+				state.ProjectName = ""
+			}
+		})
+	}
+	return true, nil
 }
 
 // DeleteTaskCategory moves all affected live tasks to the uncategorized bucket.

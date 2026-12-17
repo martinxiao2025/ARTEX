@@ -75,6 +75,30 @@ func TestFindingExportsPutAssessmentBeforeEvidenceAndFlagStaleBody(t *testing.T)
 	}
 }
 
+// Exports and the deliverable report name the finding's project, and stay
+// silent when there is none.
+func TestExportsAndReportNameTheProject(t *testing.T) {
+	f := &db.DBFinding{ID: 7, Name: "Example", Severity: "high", TaskDescription: "The task", ProjectName: "Demo", CreatedAt: time.Unix(1, 0)}
+	if md := FindingsMarkdown([]*db.DBFinding{f}, time.Unix(2, 0)); !strings.Contains(md, "- **Project**: Demo") {
+		t.Errorf("bulk export does not name the project:\n%s", md)
+	}
+	if csv := string(FindingsCSV([]*db.DBFinding{f})); !strings.Contains(csv, "The task,Demo,") {
+		t.Errorf("CSV does not carry the project column:\n%s", csv)
+	}
+	if md := Markdown(Input{Title: "T", Project: "Demo"}); !strings.Contains(md, "- **Project**: Demo") {
+		t.Errorf("report header does not name the project:\n%s", md)
+	}
+	silent := &db.DBFinding{ID: 8, Severity: "low"}
+	for label, md := range map[string]string{
+		"bulk":   FindingsMarkdown([]*db.DBFinding{silent}, time.Unix(2, 0)),
+		"report": Markdown(Input{Title: "T"}),
+	} {
+		if strings.Contains(md, "**Project**") {
+			t.Errorf("%s names a project where there is none:\n%s", label, md)
+		}
+	}
+}
+
 func TestReportBodyFoldsOnlyExactOpeningTitle(t *testing.T) {
 	for _, original := range []string{
 		"# Distinct title\n\nDetails", "## Example\n\nDetails",

@@ -95,6 +95,8 @@ export type FindingsFilters = {
   verificationStatus: "all" | VerificationStatus;
   vulnclass: string;
   task: string;
+  /** Project id, "__none__" for findings of no project, or "all". */
+  project: string;
   sort: FindingSort;
   /** Raw search box value, updated on every keystroke. */
   search: string;
@@ -242,6 +244,7 @@ export function createInitialFindingsPageState(): FindingsPageState {
       verificationStatus: "all",
       vulnclass: "all",
       task: "all",
+      project: "all",
       sort: "severity",
       search: "",
       query: "",
@@ -276,6 +279,7 @@ const RESULT_FILTERS: (keyof FindingsFilters)[] = [
   "verificationStatus",
   "vulnclass",
   "task",
+  "project",
   "sort",
   "query",
 ];

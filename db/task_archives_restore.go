@@ -274,6 +274,12 @@ WHERE archive.id=$1 FOR UPDATE OF archive,task`, archiveID).Scan(&taskID, &expID
 		taskRow["company_id"] = nil
 		warnings = append(warnings, fmt.Sprintf("task company %d has been deleted; company association skipped", companyID))
 	}
+	// An archive written before projects existed has no project_id; nil then.
+	projectID, _ := jsonInt64(taskRow["project_id"])
+	if projectID > 0 && !rowExists(tx, "projects", projectID) {
+		taskRow["project_id"] = nil
+		warnings = append(warnings, fmt.Sprintf("project %d has been deleted; task restored without a project", projectID))
+	}
 	for _, key := range []string{"llm_profile_id", "active_llm_profile_id"} {
 		profileID, _ := jsonInt64(taskRow[key])
 		if profileID > 0 && !rowExists(tx, "llm_profiles", profileID) {
@@ -328,6 +334,13 @@ FROM task_archives a WHERE a.id=$1 AND a.task_id=s.task_id AND a.aggregate_stats
 		return nil, err
 	}
 	remappedTables["findings"], err = normalizeArchivedFindingVersions(remappedTables["findings"])
+	if err != nil {
+		return nil, err
+	}
+	// A finding keeps the project of its task, which the check above already
+	// settled: an archive written before projects, or one whose project was
+	// deleted meanwhile, restores its findings with none rather than refusing.
+	remappedTables["findings"], err = withArchiveFindingProject(remappedTables["findings"], taskRow["project_id"])
 	if err != nil {
 		return nil, err
 	}
@@ -418,6 +431,7 @@ func restoreTaskStub(tx *sql.Tx, row map[string]any, taskID, remaining int64) er
  status=archived.status,paused=archived.paused,queued=false,queued_at=NULL,queue_mode='',
  llm_profile_id=archived.llm_profile_id,active_llm_profile_id=archived.active_llm_profile_id,
  llm_chain_revision=archived.llm_chain_revision,company_id=archived.company_id,parent_ref=archived.parent_ref,
+ project_id=archived.project_id,
  timeout_seconds=archived.timeout_seconds,plan_heartbeat_seconds=archived.plan_heartbeat_seconds,
  coverage_enabled=archived.coverage_enabled,pinned_at=archived.pinned_at,first_run_at=archived.first_run_at,
  deadline_at=CASE WHEN archived.paused AND $3>0 THEN now()+make_interval(secs=>$3::double precision)
@@ -451,7 +465,7 @@ func decodeArchiveRows(raw json.RawMessage) ([]map[string]any, error) {
 }
 
 func rowExists(tx *sql.Tx, table string, id int64) bool {
-	if table != "task_categories" && table != "llm_profiles" && table != "companies" && table != "tasks" && table != "assets" {
+	if table != "task_categories" && table != "llm_profiles" && table != "companies" && table != "tasks" && table != "assets" && table != "projects" {
 		return false
 	}
 	var exists bool

@@ -14,7 +14,7 @@ import {
 } from "@/lib/reducers/request";
 import { isSelectionAction, type SelectionAction, selectionReducer } from "@/lib/reducers/selection";
 import { mergePatch, setSlice } from "@/lib/reducers/slice";
-import type { Task, TaskCategory, TaskStatus } from "@/lib/types";
+import type { Project, Task, TaskCategory, TaskStatus } from "@/lib/types";
 
 export type TaskStatusFilter = TaskStatus | "all";
 
@@ -23,7 +23,9 @@ export type TasksFilters = {
   status: TaskStatusFilter;
   /** "all", the uncategorized sentinel, or a category ID as a string. */
   category: string;
-  /** Set once the saved status/category filters were read from localStorage. */
+  /** "all", or a project ID as a string. */
+  project: string;
+  /** Set once the saved status/category/project filters were read from localStorage. */
   hydrated: boolean;
 };
 
@@ -37,6 +39,10 @@ export type TasksBulkRequest = "pause" | "resume" | "moveCategory";
 export type TasksPageState = {
   tasks: Task[];
   categories: TasksCategories;
+  /** Every project, for the project filter's names. */
+  projects: Project[];
+  /** Set once the projects were read; until then a saved project filter waits for the list. */
+  projectsLoaded: boolean;
   filters: TasksFilters;
   /** One-based, client-side pager over the filtered list. */
   pagination: Pagination;
@@ -54,8 +60,9 @@ export type TasksPageAction =
   | { type: "tasksLoaded"; tasks: Task[] }
   | { type: "taskCategoryMoved"; taskID: string; category: TaskCategory | null }
   | { type: "categoriesLoaded"; categories: TaskCategory[] }
+  | { type: "projectsLoaded"; projects: Project[] }
   | { type: "filtersChanged"; patch: Partial<TasksFilters> }
-  | { type: "filtersHydrated"; status?: TaskStatusFilter; category?: string }
+  | { type: "filtersHydrated"; status?: TaskStatusFilter; category?: string; project?: string }
   | { type: "clockTicked"; nowSec: number }
   | { type: "taskSelectionToggled"; id: string; checked: boolean }
   | { type: "pageSelectionToggled"; ids: string[]; checked: boolean }
@@ -65,7 +72,9 @@ export function initTasksPageState(nowSec: number): TasksPageState {
   return {
     tasks: [],
     categories: { items: [], loaded: false },
-    filters: { query: "", status: "all", category: "all", hydrated: false },
+    projects: [],
+    projectsLoaded: false,
+    filters: { query: "", status: "all", category: "all", project: "all", hydrated: false },
     pagination: createPagination(20, 1),
     nowSec,
     selectedIds: new Set(),
@@ -93,6 +102,17 @@ function withTasks(state: TasksPageState, tasks: Task[]): TasksPageState {
   return withSelection({ ...state, tasks }, { type: "selection/pruned", keep: tasks.map((task) => task.id) });
 }
 
+/**
+ * settleProjectFilter returns the filter to every project when it names one the list does not hold: a
+ * project deleted elsewhere matches no task and leaves the filter's control blank.
+ */
+function settleProjectFilter(filters: TasksFilters, projects: Project[]): TasksFilters {
+  if (filters.project === "all" || projects.some((project) => String(project.id) === filters.project)) {
+    return filters;
+  }
+  return { ...filters, project: "all" };
+}
+
 export function tasksPageReducer(state: TasksPageState, action: TasksPageAction): TasksPageState {
   if (isPaginationAction(action)) return setSlice(state, "pagination", paginationReducer(state.pagination, action));
   if (isSelectionAction<string>(action)) return withSelection(state, action);
@@ -104,18 +124,26 @@ export function tasksPageReducer(state: TasksPageState, action: TasksPageAction)
       return withTasks(state, moveTaskCategory(state.tasks, action.taskID, action.category));
     case "categoriesLoaded":
       return { ...state, categories: { items: action.categories, loaded: true } };
-    case "filtersChanged":
-      return setSlice(state, "filters", mergePatch(state.filters, action.patch));
-    case "filtersHydrated":
+    case "projectsLoaded":
       return {
         ...state,
-        filters: {
-          ...state.filters,
-          status: action.status ?? state.filters.status,
-          category: action.category ?? state.filters.category,
-          hydrated: true,
-        },
+        projects: action.projects,
+        projectsLoaded: true,
+        filters: settleProjectFilter(state.filters, action.projects),
       };
+    case "filtersChanged":
+      return setSlice(state, "filters", mergePatch(state.filters, action.patch));
+    case "filtersHydrated": {
+      const filters: TasksFilters = {
+        ...state.filters,
+        status: action.status ?? state.filters.status,
+        category: action.category ?? state.filters.category,
+        project: action.project ?? state.filters.project,
+        hydrated: true,
+      };
+      // A saved project filter waits for the list when the list is still on its way.
+      return { ...state, filters: state.projectsLoaded ? settleProjectFilter(filters, state.projects) : filters };
+    }
     case "clockTicked":
       if (action.nowSec === state.nowSec) return state;
       return { ...state, nowSec: action.nowSec };
