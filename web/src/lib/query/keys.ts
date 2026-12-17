@@ -4,6 +4,7 @@ export const queryKeys = {
   noiseStatus: () => ["noiseStatus"] as const,
   gitCredentials: () => ["gitCredentials"] as const,
   gitHostKeys: () => ["gitHostKeys"] as const,
+  projects: (companyId?: number | null) => ["projects", companyId ?? null] as const,
   taskCodeSources: (taskId: string) => ["taskCodeSources", taskId] as const,
   mcpServers: () => ["mcpServers"] as const,
   mcpTools: (id: number) => ["mcpTools", id] as const,

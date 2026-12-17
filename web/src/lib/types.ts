@@ -1580,7 +1580,7 @@ export type GitCredential = {
   fingerprint: string;
   note: string;
   created_by?: string;
-  // Tasks whose code sources fetch with this key; a key in use is not deleted.
+  // Code sources and projects that fetch with this key; a key in use is not deleted.
   in_use: number;
   created_at: string;
   updated_at: string;
@@ -1604,6 +1604,51 @@ export type GitHostKey = {
   keys: string;
   set_by: string;
   updated_at: string;
+};
+
+// ---- Projects: the systems an operator tests, and the resources their tasks need ----
+
+// What a project exposes to its tasks. The keys are the server's fixed catalog (db/projects.go);
+// a task category names the keys it expects a project to carry. Addresses are http(s) URLs or
+// host[:port][/path], stored normalized and never empty.
+export type ProjectResources = {
+  // A Git remote (git@host:group/repo, ssh://, https://, http://); "" when there is none.
+  repo_url: string;
+  // The branch or tag to audit; "" is the remote's default.
+  repo_ref: string;
+  // The deploy key of an SSH repository, registered for its host; 0 for none.
+  repo_credential_id: number;
+  // Test and deployment addresses.
+  deploy_urls: string[];
+  // Production addresses. They are recorded for the operator and never proposed as scope by default.
+  prod_urls: string[];
+  // The Android package name, for a mobile app.
+  package_name: string;
+  owner: string;
+  contact: string;
+};
+
+// A project is context, never a grant: nothing in its resources reaches a task's scope unless the
+// operator chooses it when the task is created. company_id is null for a standalone system.
+export type Project = {
+  id: number;
+  name: string;
+  company_id: number | null;
+  company_name?: string;
+  description: string;
+  resources: ProjectResources;
+  created_by?: string;
+  created_at: string;
+  updated_at: string;
+};
+
+// A create sends the whole object. An update sends only the keys it changes: company_id null
+// clears the company, and resources replaces the stored catalog whole when it is sent.
+export type ProjectInput = {
+  name?: string;
+  company_id?: number | null;
+  description?: string;
+  resources?: ProjectResources;
 };
 
 export type CodeSourceKind = "git" | "upload";

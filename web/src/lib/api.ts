@@ -86,6 +86,8 @@ import type {
   NotificationDelivery,
   NotificationFilter,
   NotificationMeta,
+  Project,
+  ProjectInput,
   PromptVar,
   PromptVersion,
   SessionTokenUsage,
@@ -546,6 +548,14 @@ export const api = {
   setGitHostKey: (input: { host: string; port?: number; keys: string }) => put<GitHostKey>("/git-host-keys", input),
   deleteGitHostKey: (host: string, port = 22) =>
     del<{ deleted: boolean }>(`/git-host-keys?host=${encodeURIComponent(host)}&port=${port}`),
+
+  // ---- Projects: the systems an operator tests, and the resources their tasks need ----
+  // A company id narrows the list to its projects; null or undefined lists every project.
+  projects: (companyId?: number | null) =>
+    get<{ projects: Project[] }>(`/projects${companyId ? `?company_id=${companyId}` : ""}`).then((r) => r.projects),
+  createProject: (input: ProjectInput) => post<Project>("/projects", input),
+  updateProject: (id: number, input: ProjectInput) => patch<Project>(`/projects/${id}`, input),
+  deleteProject: (id: number) => del<{ deleted: number }>(`/projects/${id}`),
   renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>

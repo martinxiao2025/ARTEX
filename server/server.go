@@ -1008,6 +1008,13 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/companies/{id}/scope", perm.Authenticated, s.addCompanyScope)
 	s.handle(mux, "POST /api/companies/reattribute", perm.Authenticated, s.reattribute)
 
+	// projects: the systems of a company and the resources their tasks need
+	s.handle(mux, "GET /api/projects", perm.Authenticated, s.listProjects)
+	s.handle(mux, "POST /api/projects", perm.Authenticated, s.createProject)
+	s.handle(mux, "GET /api/projects/{id}", perm.Authenticated, s.getProject)
+	s.handle(mux, "PATCH /api/projects/{id}", perm.Authenticated, s.patchProject)
+	s.handle(mux, "DELETE /api/projects/{id}", perm.Authenticated, s.deleteProject)
+
 	s.handle(mux, "GET /api/exploration/frontier", perm.Authenticated, s.frontier)
 	s.handle(mux, "GET /api/exploration/findings", perm.Authenticated, s.findings)
 	s.handle(mux, "GET /api/exploration/findings/groups", perm.Authenticated, s.findingGroups)

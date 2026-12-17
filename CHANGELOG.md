@@ -6,6 +6,8 @@
 
 ### 已添加
 
+- **项目：记录被测系统及其资源。** 新增「项目」（侧边栏「项目」，`/function/projects`）：一个项目对应一个被测系统——站点、应用或服务——并维护它的资源：源码仓库（`git@host:group/repo.git`、`ssh://`、`https://`、`http://`）与分支或标签、私有仓库用的部署密钥、部署地址与生产地址（`http(s)` URL 或 `host[:port][/path]`）、Android 包名、负责人与联系方式。项目可以归属于一个企业（删除企业时保留项目），也可以是独立项目，并随侧边栏的企业切换器筛选；名称在大小写与空白归一后必须唯一。资源是上下文而不是授权：地址只是记录，不会进入任何任务的范围、出口策略或目标 pin。部署密钥只能选择与仓库同主机的（服务端同样校验）；被项目引用的密钥计入「使用方」，不能删除，也不能改到别的主机。迁移 `0043_projects.sql` 新增 `projects` 表。端点：`GET|POST /api/projects`、`GET|PATCH|DELETE /api/projects/{id}`（`GET` 支持 `?company_id=`；`PATCH` 只写入请求携带的键，`company_id: null` 清除企业，`resources` 整体替换）。见 [docs/projects.md](docs/projects.md)。
+
 - **Git SSH 密钥支持从私钥文件导入。** 在「管理 → Git SSH 密钥」的部署密钥对话框里，除了粘贴私钥，现在可以选择本地的私钥文件导入：文件在浏览器里读取并填入私钥输入框，旁边显示来源文件名，之后由服务端像对待粘贴的密钥一样校验、派生公钥与指纹并密封保存，私钥不经过别处。超过 16 KiB（与服务端接受的上限一致）的文件按大小直接拒绝、不予读取；空文件与含 NUL 字节的二进制文件（例如 PuTTY 的 `.ppk`）会被拒绝并说明原因；换行符与字节序标记由服务端规范化。手动改写输入框里的内容后，来源文件名的提示随之消失。
 
 - **Docker 镜像构建接受 `GOPROXY` 构建参数，worker 镜像接受 `ANDROID_REPOSITORY_BASE`。** 在无法到达 `proxy.golang.org` 的网络上，`docker compose build` 在 `go mod download` 处失败，无法重定向 Go 模块代理；同样的网络往往也到达不了 worker 镜像下载 platform-tools 的 `dl.google.com`。 `Dockerfile`、`Dockerfile.runner`、`Dockerfile.egress-proxy` 和 `Dockerfile.worker` 现在采用 `GOPROXY` 构建参数，`docker-compose.yml` 将 `GOPROXY` 从 `.env` 插入 `artex`、`artex-runner`、`artex-egress-proxy` 和 `artex-worker` 构建。 `Dockerfile.worker` 采用 `ANDROID_REPOSITORY_BASE`，即 Android SDK 仓库的基础地址（例如 `https://mirrors.cloud.tencent.com/AndroidSDK`）；压缩包仍按 `ANDROID_PLATFORM_TOOLS_SHA256` 校验，因此镜像必须提供完全相同的字节。 `.env.example` 用示例记录这两个变量。两者留空或未设置都保留默认值（Go 的默认代理、`dl.google.com`），因此未设置它们的安装与以前完全相同。

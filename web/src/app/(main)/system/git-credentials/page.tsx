@@ -105,9 +105,9 @@ function DeployKeysTable({
             <TableCell className="font-mono text-xs">{c.fingerprint}</TableCell>
             <TableCell>
               {c.in_use > 0 ? (
-                <Badge variant="secondary">{t("{count} task(s)", { count: c.in_use })}</Badge>
+                <Badge variant="secondary">{t("{count} code source(s) or project(s)", { count: c.in_use })}</Badge>
               ) : (
-                <span className="text-muted-foreground text-xs">{t("no task")}</span>
+                <span className="text-muted-foreground text-xs">{t("not in use")}</span>
               )}
             </TableCell>
             <TableCell className="text-xs">
@@ -138,7 +138,7 @@ function DeployKeysTable({
                     variant="ghost"
                     className="size-7"
                     disabled
-                    title={t("A key a task still uses cannot be deleted")}
+                    title={t("A key a code source or project still uses cannot be deleted")}
                   >
                     <TrashIcon />
                   </Button>
@@ -154,7 +154,7 @@ function DeployKeysTable({
                         <AlertDialogTitle>{t("Delete deploy key {name}?", { name: c.name })}</AlertDialogTitle>
                         <AlertDialogDescription>
                           {t(
-                            "Tasks that fetch with this key will no longer be able to fetch their code. This cannot be undone.",
+                            "Code sources and projects that name this key will no longer be able to fetch their code. This cannot be undone.",
                           )}
                         </AlertDialogDescription>
                       </AlertDialogHeader>

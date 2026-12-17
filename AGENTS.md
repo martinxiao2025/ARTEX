@@ -493,6 +493,7 @@ go build ./...                              # 编译全部
 | [docs/vulnerability-traffic-evidence.md](docs/vulnerability-traffic-evidence.md) | 发现如何保留其证据（回执） |
 | [docs/traffic-rewrite-rules.md](docs/traffic-rewrite-rules.md) | 重写引擎 |
 | [docs/code-sources.md](docs/code-sources.md) | 代码源：任务审计的 Git 仓库与上传的压缩包 |
+| [docs/projects.md](docs/projects.md) | 项目：被测系统及其资源（仓库、部署与生产地址） |
 | [docs/jepa.md](docs/jepa.md) | 世界模型边车 |
 | [docs/MCP_SERVER.md](docs/MCP_SERVER.md)、[docs/MCP-CONTAINERS.md](docs/MCP-CONTAINERS.md) | MCP 集成 |
 | [docs/go-test-isolation.md](docs/go-test-isolation.md) | 重复传输与冷却测试 |
