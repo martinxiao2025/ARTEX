@@ -935,6 +935,15 @@ export default function DashboardPage() {
                       {f.task_description && (
                         <span className="truncate text-[10px] text-muted-foreground">{f.task_description}</span>
                       )}
+                      {f.project_name && f.project_id != null && (
+                        <Link
+                          href={`/function/findings?project=${f.project_id}`}
+                          className="shrink-0 text-[10px] text-muted-foreground hover:text-primary"
+                          title={f.project_name}
+                        >
+                          {f.project_name}
+                        </Link>
+                      )}
                     </div>
                     <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-muted-foreground">
                       {f.summary}
