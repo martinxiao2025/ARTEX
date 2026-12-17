@@ -15,6 +15,8 @@ type CopyButtonProps = {
   // toast message shown after a successful copy, defaults to "Copied".
   successMessage?: string;
   label?: React.ReactNode;
+  // Accessible name for an icon-only button (label null).
+  ariaLabel?: string;
   size?: React.ComponentProps<typeof Button>["size"];
   variant?: React.ComponentProps<typeof Button>["variant"];
   className?: string;
@@ -26,6 +28,7 @@ export function CopyButton({
   text,
   successMessage = t("Copied"),
   label = t("Copy"),
+  ariaLabel,
   size = "sm",
   variant = "outline",
   className,
@@ -53,7 +56,15 @@ export function CopyButton({
   }
 
   return (
-    <Button type="button" size={size} variant={variant} className={cn(className)} disabled={!text} onClick={handleCopy}>
+    <Button
+      type="button"
+      size={size}
+      variant={variant}
+      className={cn(className)}
+      aria-label={ariaLabel}
+      disabled={!text}
+      onClick={handleCopy}
+    >
       {copied ? <CheckIcon /> : <CopyIcon />}
       {label}
     </Button>

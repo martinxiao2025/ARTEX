@@ -354,6 +354,20 @@ Workers还可以**搜索彼此的执行痕迹**（`search_all_worker_traces`，
   </details>
 - **任务类别、模板、关系和档案**可重复参与。
 
+### 代码源
+
+- **任务要审计的 Git 仓库与上传的压缩包**：在任务上声明一个仓库（SSH 配合托管的部署密钥，或 HTTP(S)），或者上传一个压缩包。平台在第一轮 agent 之前把它取到任务沙箱里，固定到某个提交，并把每次拉取记录为一个版本。修复之后，重新拉取或上传修复后的代码，即可针对新版本复测发现项，变更的文件会进入复测的上下文。私钥密封保存，只经一条命令的标准输入进入沙箱；每个 Git 服务器的 SSH 主机密钥在首次使用时记录并固定。
+
+  <details>
+  <summary>使用代码源</summary>
+
+  - 在 **管理 → Git SSH 密钥** 下添加部署密钥对的私钥，并把公钥以只读权限安装到 Git 服务器。
+  - 在*新建任务*的**代码源（可选）**下填写仓库 URL、分支或标签和部署密钥；或者上传 `.zip`、`.tar`、`.tar.gz` 或 `.tgz` 压缩包。
+  - 在任务的**代码源**标签页里重新拉取、上传修复后的压缩包，并查看每个版本及其变更的文件。复测对话框可以选择先重新拉取任务代码。
+  - 需要 `ARTEX_SANDBOX=required` 以及当前版本的 worker 和 runner 镜像。详情、限制与 API 见 [docs/code-sources.md](docs/code-sources.md)。
+
+  </details>
+
 ### 平台
 
 - **具有故障转移功能的 LLM 配置文件**：Anthropic、OpenAI、OpenAI 兼容继电器和无钥匙 Ollama；
@@ -512,7 +526,12 @@ Docker Desktop 在 Linux VM 内运行容器并为项目的 `./data`、`./keys` �
 
 将 `docker-compose.desktop.yml` 放在基础文件上以交换这三个主机绑定挂载
 Docker 管理的命名卷，位于虚拟机自己的文件系统内，服务器的文件系统位于其中
-权限强化生效，因此隔离保持**启用**（无 `-dev-insecure-no-isolation`）：
+权限强化生效，因此隔离保持**启用**（无 `-dev-insecure-no-isolation`）。
+覆盖文件还把面板的 `data` 卷交给了 runner：任务的 workspace 是面板的
+`/app/data/tasks/<id>`，runner 把它以 `/workspace` 绑定进任务的 worker，因此两者必须是同一个
+目录（上传的代码源压缩包和复测用的检出副本都经由它传递）。runner 会被告知该卷在虚拟机内的位置
+（`<docker root>/volumes/<project>_data/_data`）；如果 daemon 的数据根目录不是 `/var/lib/docker`，
+把 `ARTEX_DOCKER_ROOT` 设为它：
 
 如果您要迁移 Postgres 数据库已保存的**现有绑定安装部署**
 加密的秘密，在第一个 `up`** 之前为命名的 `keys` 和 `data` 卷播种（或设置

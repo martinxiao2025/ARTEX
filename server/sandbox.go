@@ -292,6 +292,20 @@ func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.Sandbox
 	} else {
 		errs = append(errs, fmt.Errorf("task_intercept_rules: %w", err))
 	}
+	// The hosts of the task's Git code sources are granted for egress alone:
+	// the fetch reaches them through the task proxy like any other connection.
+	// They are not scope: a code host is not a target, so it adds nothing to
+	// the asset graph, and the fetch itself runs no scan.
+	if domains, cidrs, err := pg.CodeSourceEgress(context.Background(), tid); err == nil {
+		for _, d := range domains {
+			addDom(d)
+		}
+		for _, c := range cidrs {
+			addCIDR(c)
+		}
+	} else {
+		errs = append(errs, fmt.Errorf("task_code_sources: %w", err))
+	}
 	// Global asset rules are blocks by definition. Task-level block rules must
 	// reach the same egress policy as the target gate; otherwise worker sockets
 	// can bypass an operator's deny rule (#802).

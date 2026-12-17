@@ -41,12 +41,15 @@ COPY cmd/artex-adb-relay/ ./cmd/artex-adb-relay/
 COPY cmd/artex-adb-broker/ ./cmd/artex-adb-broker/
 COPY cmd/artex-adb/ ./cmd/artex-adb/
 COPY cmd/artex-android-surface/ ./cmd/artex-android-surface/
+COPY codesource/ ./codesource/
+COPY cmd/artex-git-fetch/ ./cmd/artex-git-fetch/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-exec-wrap ./cmd/artex-exec-wrap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-nmap ./cmd/artex-nmap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-adb-relay ./cmd/artex-adb-relay \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-adb-broker ./cmd/artex-adb-broker \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/artex-adb \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-android-surface ./cmd/artex-android-surface
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-android-surface ./cmd/artex-android-surface \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-git-fetch ./cmd/artex-git-fetch
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
@@ -137,6 +140,13 @@ RUN chmod 0755 /usr/local/bin/artex-adb-broker
 # Offline APK static surface extraction (cmd/artex-android-surface).
 COPY --from=wrap-build /out/artex-android-surface /usr/local/bin/artex-android-surface
 RUN chmod 0755 /usr/local/bin/artex-android-surface
+
+# Code source fetch: a fresh Git checkout of a task's source under
+# /workspace/sources/<name> (cmd/artex-git-fetch). The deploy key reaches it
+# on standard input; its connect mode is git's ssh ProxyCommand through the
+# task egress proxy.
+COPY --from=wrap-build /out/artex-git-fetch /usr/local/bin/artex-git-fetch
+RUN chmod 0755 /usr/local/bin/artex-git-fetch
 
 # Bundled ffuf binary + wordlists: the agent runs in this image, not in the panel.
 COPY --from=wrap-build /out/ffuf /usr/local/bin/ffuf

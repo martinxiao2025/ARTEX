@@ -27,6 +27,8 @@ import type {
   ChatAttachment,
   ChatBridge,
   ChatBridgeIdentity,
+  CodeSource,
+  CodeSourceInput,
   CommandRecord,
   Company,
   CompanyScopeMutation,
@@ -57,6 +59,9 @@ import type {
   FindingTraffic,
   FindingTrafficDetail,
   FrontierKey,
+  GitCredential,
+  GitCredentialInput,
+  GitHostKey,
   IntentAsset,
   InterceptApprovalFilter,
   InterceptApprovalRow,
@@ -137,6 +142,23 @@ import type {
 
 // Combined file data per attachment upload; matches maxChatUpload in server/chatupload.go.
 const MAX_CHAT_UPLOAD_BYTES = 512 * 1024 * 1024;
+// One uploaded code source archive; matches codesource.MaxUploadBytes.
+const MAX_CODE_SOURCE_UPLOAD_BYTES = 256 * 1024 * 1024;
+
+// createTaskWithArchives posts a task creation. Without archives it is JSON; with them it is
+// multipart, the JSON in a "payload" part and each archive a file, as the backend's
+// readCreateTaskMultipart reads it. The posture banner is nudged like http() does, since this
+// path does not go through it.
+async function createTaskWithArchives(payload: unknown, archives: File[]): Promise<Task> {
+  if (archives.length === 0 || MOCK) return post<Task>("/tasks", payload);
+  const fd = new FormData();
+  fd.append("payload", JSON.stringify(payload));
+  for (const archive of archives) fd.append("code_source", archive, archive.name);
+  const r = await apiFetch("/tasks", { method: "POST", body: fd });
+  if (!r.ok) throw new ApiError(await errorMessage(r, `POST /tasks: ${r.status}`), r.status);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(TARGET_GATE_POSTURE_REFRESH_EVENT));
+  return r.json() as Promise<Task>;
+}
 
 export { ApiError, ForbiddenError } from "@/lib/api-fetch";
 
@@ -427,46 +449,57 @@ export const api = {
       active: r.active ?? "",
     })),
   task: (id: string) => get<Task>(`/tasks/${encodeURIComponent(id)}`),
-  createTask: (input: {
-    name?: string;
-    categoryId?: number;
-    description: string;
-    goal: string;
-    llmProfileIds?: number[];
-    llmRotate?: boolean;
-    sourceTaskIds?: string[];
-    companyIds?: number[];
-    timeoutSeconds?: number;
-    seedFirstIntent?: boolean;
-    planHeartbeatSeconds?: number;
-    coverageEnabled?: boolean;
-    taskMode?: "goal" | "coverage";
-    coverageProfile?: CoverageProfile;
-    interceptRules?: AssetInterceptRuleInput[];
-    credentials?: TaskCredentialInput[];
-    targetGate?: boolean; // omitted = backend default (on for scoped tasks); false = explicit opt-out
-    turbo?: boolean; // omitted = off
-  }) =>
-    post<Task>("/tasks", {
-      name: input.name ?? "",
-      category_id: input.categoryId ?? null,
-      description: input.description,
-      goal: input.goal,
-      llm_profile_ids: input.llmProfileIds ?? [],
-      llm_rotate: input.llmRotate ?? false,
-      source_task_ids: input.sourceTaskIds ?? [],
-      company_ids: input.companyIds ?? [],
-      timeout_seconds: input.timeoutSeconds ?? 0,
-      seed_first_intent: input.seedFirstIntent ?? false,
-      plan_heartbeat_seconds: input.planHeartbeatSeconds ?? 0, // 0 = the backend normalizes to the default 600 (10min)
-      coverage_enabled: input.coverageEnabled ?? true, // on by default; false disables the asset coverage feature
-      task_mode: input.taskMode, // undefined is dropped by JSON.stringify: backend defaults to "goal"
-      coverage_profile: input.taskMode === "coverage" ? input.coverageProfile : undefined,
-      intercept_rules: input.interceptRules ?? [], // task-level asset interception rules
-      credentials: input.credentials ?? [], // test accounts declared at creation; an empty password = the agent generates and records it (#3)
-      target_gate: input.targetGate, // undefined is dropped by JSON.stringify: the backend then defaults it on for scoped tasks
-      turbo: input.turbo, // undefined is dropped by JSON.stringify, so an untouched form sends the same payload as before
-    }),
+  createTask: (
+    input: {
+      name?: string;
+      categoryId?: number;
+      description: string;
+      goal: string;
+      llmProfileIds?: number[];
+      llmRotate?: boolean;
+      sourceTaskIds?: string[];
+      companyIds?: number[];
+      timeoutSeconds?: number;
+      seedFirstIntent?: boolean;
+      planHeartbeatSeconds?: number;
+      coverageEnabled?: boolean;
+      taskMode?: "goal" | "coverage";
+      coverageProfile?: CoverageProfile;
+      interceptRules?: AssetInterceptRuleInput[];
+      credentials?: TaskCredentialInput[];
+      // Code the task audits: repositories fetched into the task sandbox before the first agent round.
+      sources?: CodeSourceInput[];
+      targetGate?: boolean; // omitted = backend default (on for scoped tasks); false = explicit opt-out
+      turbo?: boolean; // omitted = off
+    },
+    // Archives the sources name by file name (upload). They travel with the creation itself, so the
+    // task starts with its uploaded code declared instead of being paused for an upload right after.
+    archives: File[] = [],
+  ) =>
+    createTaskWithArchives(
+      {
+        name: input.name ?? "",
+        category_id: input.categoryId ?? null,
+        description: input.description,
+        goal: input.goal,
+        llm_profile_ids: input.llmProfileIds ?? [],
+        llm_rotate: input.llmRotate ?? false,
+        source_task_ids: input.sourceTaskIds ?? [],
+        company_ids: input.companyIds ?? [],
+        timeout_seconds: input.timeoutSeconds ?? 0,
+        seed_first_intent: input.seedFirstIntent ?? false,
+        plan_heartbeat_seconds: input.planHeartbeatSeconds ?? 0, // 0 = the backend normalizes to the default 600 (10min)
+        coverage_enabled: input.coverageEnabled ?? true, // on by default; false disables the asset coverage feature
+        task_mode: input.taskMode, // undefined is dropped by JSON.stringify: backend defaults to "goal"
+        coverage_profile: input.taskMode === "coverage" ? input.coverageProfile : undefined,
+        intercept_rules: input.interceptRules ?? [], // task-level asset interception rules
+        credentials: input.credentials ?? [], // test accounts declared at creation; an empty password = the agent generates and records it (#3)
+        sources: input.sources, // undefined is dropped by JSON.stringify: the backend defaults to none
+        target_gate: input.targetGate, // undefined is dropped by JSON.stringify: the backend then defaults it on for scoped tasks
+        turbo: input.turbo, // undefined is dropped by JSON.stringify, so an untouched form sends the same payload as before
+      },
+      archives,
+    ),
   taskCategories: () => get<{ categories: TaskCategory[] }>("/task-categories").then((r) => arr(r.categories)),
   updateTask: (id: string, input: { name?: string; pinned?: boolean }) => patch<Task>(`/tasks/${id}`, input),
   setTaskTargetGate: (id: string, targetGate: boolean) => patch<Task>(`/tasks/${id}`, { target_gate: targetGate }),
@@ -478,6 +511,41 @@ export const api = {
   addTaskCredential: (id: string, input: TaskCredentialInput) =>
     post<TaskCredential>(`/tasks/${id}/credentials`, input),
   deleteTaskCredential: (id: string, cid: number) => del(`/tasks/${id}/credentials/${cid}`),
+
+  // ---- Code sources: the code a task audits, put into its sandbox by the platform ----
+  taskCodeSources: (id: string) => get<CodeSource[]>(`/tasks/${id}/code-sources`).then((r) => arr(r)),
+  // Fetches a repository again (or retries an archive that is not unpacked yet) and answers at
+  // once; a running task is paused for the fetch and resumed once the checkout is in place.
+  fetchTaskCodeSource: (id: string, sourceId: number) =>
+    post<{ id: number; status: CodeSource["status"]; resumes_task: boolean }>(
+      `/tasks/${id}/code-sources/${sourceId}/fetch`,
+      {},
+    ),
+  // Uploads an archive as a code source of the task, or, under the name of an upload that exists,
+  // as the fixed code that becomes its next revision.
+  uploadTaskCodeSource: async (id: string, file: File, name?: string) => {
+    if (file.size > MAX_CODE_SOURCE_UPLOAD_BYTES) throw new Error(t("The archive exceeds the 256 MiB upload limit."));
+    if (MOCK) return { id: 0, name: name ?? file.name, status: "fetching" as const, resumes_task: false };
+    const fd = new FormData();
+    fd.append("file", file);
+    if (name) fd.append("name", name);
+    const r = await apiFetch(`/tasks/${id}/code-sources/upload`, { method: "POST", body: fd });
+    if (!r.ok)
+      throw new ApiError(await errorMessage(r, `POST /tasks/${id}/code-sources/upload: ${r.status}`), r.status);
+    return r.json() as Promise<{ id: number; name: string; status: CodeSource["status"]; resumes_task: boolean }>;
+  },
+
+  // ---- Git SSH keys: deploy keys for private repositories, and the host keys pinned for their servers ----
+  gitCredentials: (host?: string) =>
+    get<GitCredential[]>(`/git-credentials${host ? `?host=${encodeURIComponent(host)}` : ""}`).then((r) => arr(r)),
+  // A key is written once: an update leaves a field out to keep the stored one, the private key included.
+  createGitCredential: (input: GitCredentialInput) => post<GitCredential>("/git-credentials", input),
+  updateGitCredential: (id: number, input: GitCredentialInput) => put<GitCredential>(`/git-credentials/${id}`, input),
+  deleteGitCredential: (id: number) => del<{ deleted: boolean }>(`/git-credentials/${id}`),
+  gitHostKeys: () => get<GitHostKey[]>("/git-host-keys").then((r) => arr(r)),
+  setGitHostKey: (input: { host: string; port?: number; keys: string }) => put<GitHostKey>("/git-host-keys", input),
+  deleteGitHostKey: (host: string, port = 22) =>
+    del<{ deleted: boolean }>(`/git-host-keys?host=${encodeURIComponent(host)}&port=${port}`),
   renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>
@@ -958,10 +1026,16 @@ export const api = {
     ),
   activeFindingRetests: () =>
     get<{ retests: ActiveFindingRetest[] }>("/exploration/findings/retests/active").then((r) => arr(r.retests)),
-  startFindingRetest: (id: string, notes: string) =>
-    post<{ retest: FindingRetest; created: boolean }>(`/exploration/findings/${encodeURIComponent(id)}/retests`, {
-      notes,
-    }),
+  // With refetchCodeSources, the task's code sources are fetched again first and the retest
+  // starts once they are in place; the answer then only says that it was queued.
+  startFindingRetest: (id: string, notes: string, refetchCodeSources = false) =>
+    post<{ retest: FindingRetest; created: boolean } | { queued: boolean; refetching_code_sources: number }>(
+      `/exploration/findings/${encodeURIComponent(id)}/retests`,
+      {
+        notes,
+        ...(refetchCodeSources ? { refetch_code_sources: true } : {}),
+      },
+    ),
   deepenFinding: (id: string, description: string) =>
     post<FindingDeepenResponse>(`/exploration/findings/${id}/deepen`, { description }),
   intents: (task?: string) => get<TaskNode[]>(`/exploration/intents${tq(task)}`).then(arr),

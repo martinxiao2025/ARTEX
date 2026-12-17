@@ -143,6 +143,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useActiveCompanyID } from "@/stores/company/company-store";
 
+import { CodeSourcesField } from "./_components/code-sources-editor";
 import {
   categoryManagementSheetReducer,
   initialCategoryManagementSheetState,
@@ -151,7 +152,11 @@ import {
   concurrencySettingsDialogReducer,
   initialConcurrencySettingsDialogState,
 } from "./_state/concurrency-settings-dialog.reducer";
-import { createTaskSheetReducer, initialCreateTaskSheetState } from "./_state/create-task-sheet.reducer";
+import {
+  codeSourceInputs,
+  createTaskSheetReducer,
+  initialCreateTaskSheetState,
+} from "./_state/create-task-sheet.reducer";
 import { initialTaskArchivesPanelState, taskArchivesPanelReducer } from "./_state/task-archives-panel.reducer";
 import { bulkControlling, initTasksPageState, moveTaskCategory, tasksPageReducer } from "./_state/tasks-page.reducer";
 
@@ -3202,8 +3207,10 @@ function CreateTaskSheet({
     targetGateMode,
     turbo,
     credentials,
+    codeSources,
+    codeArchives,
   } = form;
-  const { profiles, companies } = state.options;
+  const { profiles, companies, gitCredentials } = state.options;
   const { pending: creating } = state.requests.create;
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
   const { pending: uploading } = state.requests.upload;
@@ -3224,6 +3231,11 @@ function CreateTaskSheet({
       .companies()
       .then((next) => dispatch({ type: "companiesLoaded", companies: next }))
       .catch(() => dispatch({ type: "companiesLoaded", companies: [] }));
+    // Deploy keys for the code sources picker.
+    api
+      .gitCredentials()
+      .then((next) => dispatch({ type: "gitCredentialsLoaded", gitCredentials: next }))
+      .catch(() => dispatch({ type: "gitCredentialsLoaded", gitCredentials: [] }));
   }, []);
 
   // pickFiles uploads the chosen files into this draft's staging dir and appends their
@@ -3263,35 +3275,39 @@ function CreateTaskSheet({
     try {
       const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
       const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // minimum 10min, matching the backend's normalization
-      await api.createTask({
-        name: name.trim(),
-        categoryId: categoryID,
-        description: description.trim(),
-        goal: goal.trim(),
-        llmProfileIds: llmProfileIDs.map(Number),
-        llmRotate,
-        sourceTaskIds: sourceTaskIDs,
-        companyIds: companyIDs,
-        timeoutSeconds: timeoutSec,
-        seedFirstIntent,
-        planHeartbeatSeconds: heartbeatSec,
-        coverageEnabled,
-        taskMode: taskMode === "coverage" ? "coverage" : undefined,
-        coverageProfile: taskMode === "coverage" ? coverageProfile : undefined,
-        targetGate: targetGateMode === "auto" ? undefined : targetGateMode === "on",
-        turbo, // always sent explicitly because the server defaults omitted turbo to true
-        interceptRules: interceptRules
-          .map((r) => ({ ...r, pattern: r.pattern.trim() }))
-          .filter((r) => r.pattern !== ""),
-        credentials: credentials
-          .map((c) => ({
-            domain: c.domain.trim(),
-            username: c.username.trim(),
-            password: c.password,
-            note: c.note?.trim() ?? "",
-          }))
-          .filter((c) => c.domain !== "" && c.username !== ""),
-      });
+      await api.createTask(
+        {
+          name: name.trim(),
+          categoryId: categoryID,
+          description: description.trim(),
+          goal: goal.trim(),
+          llmProfileIds: llmProfileIDs.map(Number),
+          llmRotate,
+          sourceTaskIds: sourceTaskIDs,
+          companyIds: companyIDs,
+          timeoutSeconds: timeoutSec,
+          seedFirstIntent,
+          planHeartbeatSeconds: heartbeatSec,
+          coverageEnabled,
+          taskMode: taskMode === "coverage" ? "coverage" : undefined,
+          coverageProfile: taskMode === "coverage" ? coverageProfile : undefined,
+          targetGate: targetGateMode === "auto" ? undefined : targetGateMode === "on",
+          turbo, // always sent explicitly because the server defaults omitted turbo to true
+          interceptRules: interceptRules
+            .map((r) => ({ ...r, pattern: r.pattern.trim() }))
+            .filter((r) => r.pattern !== ""),
+          credentials: credentials
+            .map((c) => ({
+              domain: c.domain.trim(),
+              username: c.username.trim(),
+              password: c.password,
+              note: c.note?.trim() ?? "",
+            }))
+            .filter((c) => c.domain !== "" && c.username !== ""),
+          sources: codeSourceInputs(codeSources, codeArchives),
+        },
+        codeArchives.map((archive) => archive.file),
+      );
       toast.success(t("Task created"));
       dispatch({ type: "taskCreated" });
       draftIdRef.current = "";
@@ -3549,6 +3565,14 @@ function CreateTaskSheet({
                   "Test accounts reused by the agent for authenticated testing. Leave the password empty to have the agent register that account itself and record the password it chose. Use dedicated test accounts only — anything declared here is sent to the configured LLM provider during the task.",
                 )}
               </FieldDescription>
+            </Field>
+            <Field>
+              <CodeSourcesField
+                sources={codeSources}
+                archives={codeArchives}
+                credentials={gitCredentials}
+                dispatch={dispatch}
+              />
             </Field>
 
             {/* Advanced parameters are collapsed by default: timeout/heartbeat/first intent; they take space only when expanded, keeping the common path clean. */}

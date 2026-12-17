@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -254,6 +255,55 @@ func (b *DockerBackend) dockerDo(ctx context.Context, method, path string, body 
 		return nil, fmt.Errorf("%w: %v", ErrDockerUnavailable, err)
 	}
 	return resp, nil
+}
+
+// dockerExecStream starts the exec over a connection of its own and returns it
+// with the daemon's response head already consumed: the returned reader yields
+// the command's multiplexed output and conn still is the same socket, so the
+// caller can write the command's standard input on it. A request that carries
+// no stdin keeps using dockerDo; this is the path the daemon hijacks, which a
+// pooled client can only read. The caller closes conn and calls stop.
+func (b *DockerBackend) dockerExecStream(ctx context.Context, execID string, body any) (conn net.Conn, stream *bufio.Reader, stop func() bool, err error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var d net.Dialer
+	if conn, err = d.DialContext(ctx, "unix", b.cfg.SocketPath); err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %v", ErrDockerUnavailable, err)
+	}
+	stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
+	fail := func(err error) (net.Conn, *bufio.Reader, func() bool, error) {
+		stop()
+		_ = conn.Close()
+		return nil, nil, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://docker/exec/"+url.PathEscape(execID)+"/start", bytes.NewReader(raw))
+	if err != nil {
+		return fail(err)
+	}
+	req.Host = "docker"
+	req.Header.Set("Content-Type", "application/json")
+	// The command's standard input goes on this connection after the request,
+	// and the daemon turns the connection into the exec's streams only for a
+	// client that asks for the upgrade: without it the answer is 200 with the
+	// output alone, and whatever is written after it never reaches the command.
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Upgrade", "tcp")
+	if err := req.Write(conn); err != nil {
+		return fail(fmt.Errorf("%w: %v", ErrDockerUnavailable, err))
+	}
+	stream = bufio.NewReader(conn)
+	resp, err := http.ReadResponse(stream, req)
+	if err != nil {
+		return fail(fmt.Errorf("%w: %v", ErrDockerUnavailable, err))
+	}
+	// 101 from a daemon that took the connection over. 200 is kept for an
+	// engine that takes it over without saying so.
+	if resp.StatusCode != http.StatusSwitchingProtocols && resp.StatusCode != http.StatusOK {
+		return fail(fmt.Errorf("start exec: HTTP %d", resp.StatusCode))
+	}
+	return conn, stream, stop, nil
 }
 
 // Ping verifies the Docker daemon is reachable.
@@ -1711,6 +1761,7 @@ func (b *DockerBackend) execContainer(ctx context.Context, workerID string, req 
 	sort.Strings(envList)
 
 	createResp, err := b.dockerDo(ctx, http.MethodPost, "/containers/"+url.PathEscape(workerID)+"/exec", map[string]any{
+		"AttachStdin":  len(req.Stdin) > 0,
 		"AttachStdout": true,
 		"AttachStderr": true,
 		"Tty":          false,
@@ -1752,19 +1803,40 @@ func (b *DockerBackend) execContainer(ctx context.Context, workerID string, req 
 	}
 
 	execStart := time.Now()
-	startResp, err := b.dockerDo(execCtx, http.MethodPost, "/exec/"+url.PathEscape(created.ID)+"/start", map[string]any{
-		"Detach": false,
-		"Tty":    false,
-	})
-	if err != nil {
-		return interrupted(err, ExecResponse{})
-	}
-	defer startResp.Body.Close()
-	if startResp.StatusCode >= 300 {
-		return ExecResponse{}, errors.Join(fmt.Errorf("start exec: HTTP %d", startResp.StatusCode), cleanup(ctx))
+	startBody := map[string]any{"Detach": false, "Tty": false}
+	var output io.Reader
+	if len(req.Stdin) > 0 {
+		// A stdin is written on the hijacked connection itself: once, before
+		// any output is read, and then the write side is closed so the command
+		// sees the end of its input.
+		conn, stream, stop, err := b.dockerExecStream(execCtx, created.ID, startBody)
+		if err != nil {
+			return interrupted(err, ExecResponse{})
+		}
+		defer stop()
+		defer conn.Close()
+		if _, err := conn.Write(req.Stdin); err != nil {
+			return interrupted(fmt.Errorf("write exec stdin: %v", err), ExecResponse{})
+		}
+		if cw, ok := conn.(interface{ CloseWrite() error }); ok {
+			if err := cw.CloseWrite(); err != nil {
+				return interrupted(fmt.Errorf("close exec stdin: %v", err), ExecResponse{})
+			}
+		}
+		output = stream
+	} else {
+		startResp, err := b.dockerDo(execCtx, http.MethodPost, "/exec/"+url.PathEscape(created.ID)+"/start", startBody)
+		if err != nil {
+			return interrupted(err, ExecResponse{})
+		}
+		defer startResp.Body.Close()
+		if startResp.StatusCode >= 300 {
+			return ExecResponse{}, errors.Join(fmt.Errorf("start exec: HTTP %d", startResp.StatusCode), cleanup(ctx))
+		}
+		output = startResp.Body
 	}
 
-	stdout, stderr, truncated, streamErr := demuxDockerStream(startResp.Body, MaxOutputBytes)
+	stdout, stderr, truncated, streamErr := demuxDockerStream(output, MaxOutputBytes)
 	if err := errors.Join(streamErr, execCtx.Err()); err != nil {
 		return interrupted(err, ExecResponse{Stdout: stdout, Stderr: stderr, Truncated: truncated})
 	}

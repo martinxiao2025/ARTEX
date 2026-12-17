@@ -219,6 +219,9 @@ func ValidateExecRequest(req *ExecRequest) error {
 	if err := validateCapture(req.Capture); err != nil {
 		return err
 	}
+	if len(req.Stdin) > MaxStdinBytes {
+		return fmt.Errorf("%w: stdin longer than %d bytes", ErrBadRequest, MaxStdinBytes)
+	}
 	return ValidateEnv(req.Env)
 }
 

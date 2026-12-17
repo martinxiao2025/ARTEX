@@ -161,6 +161,7 @@ export function RetestsTab({ taskId }: { taskId: string }) {
               key={selected.id}
               findingId={selected.finding_id || selected.id}
               findingName={findingLabel(selected)}
+              taskId={taskId}
               onCompleted={refresh}
             />
           </div>

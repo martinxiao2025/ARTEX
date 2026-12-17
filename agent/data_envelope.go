@@ -154,6 +154,10 @@ func renderOverviewSections(data map[string]any, env dataEnvelope) string {
 			if len(own) > 0 {
 				rest[k] = own
 			}
+		case "code_sources":
+			// A checkout's commit and changed paths come from the repository,
+			// which the target controls: the block is data, like the hints.
+			derived[k] = v
 		default:
 			rest[k] = v
 		}
@@ -226,6 +230,9 @@ func renderOverviewSections(data map[string]any, env dataEnvelope) string {
 	}
 	if _, ok := derived["unlocked_chains"]; ok {
 		fields = append(fields, "unlocked_chains")
+	}
+	if _, ok := derived["code_sources"]; ok {
+		fields = append(fields, "code_sources")
 	}
 	if len(agentHints) > 0 {
 		derived["agent_hints"] = agentHints

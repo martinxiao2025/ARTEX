@@ -70,6 +70,9 @@ func (s *Server) startFindingRetest(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Notes string `json:"notes"`
+		// RefetchCodeSources fetches the task's code sources again before the
+		// retest starts, so the check runs against the fixed revision.
+		RefetchCodeSources bool `json:"refetch_code_sources"`
 	}
 	if !decodeConversationRequest(w, r, &req) {
 		return
@@ -116,7 +119,21 @@ func (s *Server) startFindingRetest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, "server is shutting down")
 		return
 	}
-	retest, conv, created, err := pg.CreateFindingRetest(r.Context(), id, req.Notes)
+	// The code is fetched again first; the retest starts once it is in place.
+	// A finding without code sources to fetch is retested at once.
+	if req.RefetchCodeSources {
+		if task, sources := s.retestCodeSourceTask(f); len(sources) > 0 {
+			if !s.engine.beginTaskOperation(task.ID) {
+				writeErr(w, 409, "task is being deleted")
+				return
+			}
+			s.engine.decInflight(task.ID)
+			go s.refetchThenRetest(task, sources, id, req.Notes)
+			writeJSON(w, http.StatusAccepted, map[string]any{"queued": true, "refetching_code_sources": len(sources)})
+			return
+		}
+	}
+	retest, created, err := s.launchFindingRetest(r.Context(), id, req.Notes)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeErr(w, 404, "finding not found")
 		return
@@ -125,18 +142,54 @@ func (s *Server) startFindingRetest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if created {
-		busyKey := s.convBusyKey(conv.ID)
-		s.chatMu.Lock()
-		s.chatBusy[busyKey] = true
-		s.chatMu.Unlock()
-		s.runConversation(conv, retest.InitialMessage(), busyKey)
-	}
 	code := http.StatusOK
 	if created {
 		code = http.StatusAccepted
 	}
 	writeJSON(w, code, map[string]any{"retest": retest, "created": created})
+}
+
+// launchFindingRetest opens the retest session of a finding and, when it is
+// new, runs it. An existing session is returned as it is (created false).
+func (s *Server) launchFindingRetest(ctx context.Context, findingID int64, notes string) (*db.FindingRetest, bool, error) {
+	retest, conv, created, err := s.m.pg.CreateFindingRetest(ctx, findingID, notes)
+	if err != nil || !created {
+		return retest, created, err
+	}
+	busyKey := s.convBusyKey(conv.ID)
+	s.chatMu.Lock()
+	s.chatBusy[busyKey] = true
+	s.chatMu.Unlock()
+	s.runConversation(conv, retest.InitialMessage(), busyKey)
+	return retest, created, nil
+}
+
+// retestCodeSourceTask is the task a finding's code comes from and the
+// sources of it a retest fetches again first, when it has any: the Git
+// sources, and an upload whose archive is still waiting to be unpacked. An
+// upload that is in place has no upstream, so nothing is fetched for it: the
+// operator uploads the fixed code instead. What is in place when the retest
+// starts is copied into its workspace (seedRetestCodeSources).
+func (s *Server) retestCodeSourceTask(f *db.DBFinding) (*Task, []db.CodeSource) {
+	if f == nil || f.TaskID == nil {
+		return nil, nil
+	}
+	task, ok := s.m.Task(strconv.FormatInt(*f.TaskID, 10))
+	if !ok {
+		return nil, nil
+	}
+	all, err := s.m.pg.ListCodeSources(context.Background(), *f.TaskID)
+	if err != nil {
+		return task, nil
+	}
+	var sources []db.CodeSource
+	for _, src := range all {
+		if src.Kind == "upload" && len(src.Revisions) > 0 {
+			continue
+		}
+		sources = append(sources, src)
+	}
+	return task, sources
 }
 
 // Both tools derive the finding from server-owned conversation context. Tool
@@ -165,7 +218,17 @@ func (s *Server) findingRetestTools() []actool.CoreTool {
 						}
 					}
 				}
-				return jsonResult(map[string]any{"retest": r, "current_constraints": constraints})
+				out := map[string]any{"retest": r, "current_constraints": constraints}
+				// The code the finding was found in, as it was copied into
+				// the retest's workspace when it started: a retest after a fix
+				// reads the revision a re-fetch brought and the files it changed.
+				if f != nil && f.TaskID != nil {
+					if sources, err := s.m.pg.ListCodeSources(ctx, *f.TaskID); err == nil && len(sources) > 0 {
+						out["code_sources"] = agent.CodeSourceEntries(sources)
+						out["code_sources_note"] = agent.CodeSourcesRetestNote
+					}
+				}
+				return jsonResult(out)
 			}),
 		wrTool("record_finding_retest_result", "Save the single conclusion for the current retest session; the original vulnerability evidence and report stay unchanged. When the session ends successfully with a fixed verdict, the system automatically sets the vulnerability status to Fixed; other verdicts keep the original status. Evidence from this actual check is required; when it cannot be confirmed, state the blocking reason. Include negative_control for reproduced and fixed verdicts to record the equivalent benign/baseline check.",
 			objSchema(map[string]any{

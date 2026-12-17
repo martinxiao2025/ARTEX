@@ -77,6 +77,9 @@ const (
 	MaxTimeoutMS     = 3600000
 	MaxOutputBytes   = 1 << 20 // 1 MiB per stream
 	MaxEnvValueBytes = 8192
+	// MaxStdinBytes bounds ExecRequest.Stdin, the one-shot standard input of
+	// an exec: a deploy key and its known_hosts travel this way.
+	MaxStdinBytes = 64 << 10
 	// MaxDenyRules bounds the block rules a panel run may hand the runner; the
 	// list is serialized into the proxy environment.
 	MaxDenyRules        = 4096
@@ -149,6 +152,12 @@ type ExecRequest struct {
 	// worker trusts the recording CA; otherwise it only drops the panel's CA
 	// variables, whose paths do not exist in the worker.
 	Capture *ExecCapture `json:"capture,omitempty"`
+	// Stdin is written to the command's standard input once, and the input is
+	// closed after it. It is the channel for a secret the command needs but
+	// that must not appear in argv (logged and visible to every process in the
+	// worker), in the environment or in an error: a Git deploy key. Bounded
+	// by MaxStdinBytes. It never reaches a log line or an error message.
+	Stdin []byte `json:"stdin,omitempty"`
 
 	// droppedScope holds the scope entries ValidateExecRequest dropped as
 	// invalid, for the runner's log.

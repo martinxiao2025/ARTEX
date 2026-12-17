@@ -1302,6 +1302,7 @@ export default function FindingsPage() {
           key={retestFinding.finding_id}
           findingId={retestFinding.finding_id}
           findingName={retestFinding.name || retestFinding.vulnclass || retestFinding.summary}
+          taskId={retestFinding.task_id != null ? String(retestFinding.task_id) : undefined}
           onStarted={(retest) => {
             const findingId = retestFinding.finding_id;
             if (!findingId || retest.conversation_id == null || !["pending", "running"].includes(retest.status)) return;

@@ -17,6 +17,8 @@ import (
 // retestSandboxContext gives a running retest its own runner identity and
 // workspace. Only the source task's operator-approved egress is inherited;
 // the finding snapshot, notes, and conversation approval pins grant no egress.
+// The task's code is copied into the retest's workspace, since its /workspace
+// is not the task's and a fix is verified in the code as the task holds it.
 func (s *Server) retestSandboxContext(ctx context.Context, r *db.FindingRetest) (context.Context, func(), error) {
 	cleanup := func() {}
 	if s.sandboxMode != sandbox.ModeRequired {
@@ -36,8 +38,10 @@ func (s *Server) retestSandboxContext(ctx context.Context, r *db.FindingRetest) 
 		return ctx, cleanup, errors.New("retest source finding no longer exists")
 	}
 	var info agent.SandboxRunInfo
+	srcTask := ""
 	if f.TaskID != nil {
-		srcTaskID := strconv.FormatInt(*f.TaskID, 10)
+		srcTask = strconv.FormatInt(*f.TaskID, 10)
+		srcTaskID := srcTask
 		info, err = taskSandboxRunInfoChecked(s.m.pg, s.m.dir, srcTaskID)
 		if err != nil {
 			return ctx, cleanup, fmt.Errorf("load retest egress scope: %w", err)
@@ -50,6 +54,9 @@ func (s *Server) retestSandboxContext(ctx context.Context, r *db.FindingRetest) 
 	}
 	info.TaskID = "retest-" + strconv.FormatInt(*r.ConversationID, 10)
 	info.TaskDir = filepath.Join(s.m.dir, "tasks", info.TaskID)
+	if srcTask != "" {
+		s.seedRetestCodeSources(ctx, srcTask, info.TaskDir)
+	}
 	client := s.sandboxClient
 	cleanup = func() {
 		// The run context may already be cancelled. Delete stops the worker and

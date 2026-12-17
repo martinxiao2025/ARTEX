@@ -41,6 +41,8 @@ var (
 		"The planner judged the task goals met and set the task to done, then cancelled the Workers still running; these intents are marked stopped, not failed")
 	AbortSettleDrainTimeout = cause("settle_drain_timeout", "Task timeout wrap-up wait expired",
 		"After the task hit timeout it waited for running Workers to wrap up gracefully, but the 90-second drain grace was still not enough, so a hard cancel was performed; intents are marked exhausted, and facts and assets already written during wrap-up are kept")
+	AbortCodeSourceRefetch = cause("code_source_refetch", "The operator fetched a new revision of the task's code",
+		"The operator re-fetched a code source of the task (POST /api/tasks/{id}/code-sources/{sid}/fetch). The task was paused for the fetch because no agent process may keep reading a checkout that is being replaced; running intents return to frontier(open) and are executed again once the fetch is over and the task resumes")
 
 	// Per-work context.
 	AbortKilledByPlanner = cause("killed_by_planner", "The planner terminated this intent",

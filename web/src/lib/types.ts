@@ -1566,6 +1566,103 @@ export type TaskCredential = TaskCredentialInput & {
   updated_at: string;
 };
 
+// A managed Git deploy key (SSH). The private key is written once and never read back:
+// the API carries the public half and the fingerprint, which is what a Git server's
+// administrator needs to register the key.
+export type GitCredential = {
+  id: number;
+  name: string;
+  host: string;
+  username: string;
+  public_key: string;
+  fingerprint: string;
+  note: string;
+  created_by?: string;
+  // Tasks whose code sources fetch with this key; a key in use is not deleted.
+  in_use: number;
+  created_at: string;
+  updated_at: string;
+  last_used_at?: string;
+};
+
+export type GitCredentialInput = {
+  name: string;
+  host: string;
+  username?: string;
+  private_key?: string;
+  passphrase?: string;
+  note?: string;
+};
+
+// The SSH host key pinned for a Git server, in known_hosts form. It is learned on the
+// first fetch and an operator replaces it when the server's key rotates.
+export type GitHostKey = {
+  host: string;
+  port: number;
+  keys: string;
+  set_by: string;
+  updated_at: string;
+};
+
+export type CodeSourceKind = "git" | "upload";
+export type CodeSourceStatus = "pending" | "fetching" | "ready" | "failed";
+
+// One checkout of a code source: revision 1 is put in place when the task starts, every
+// later one replaces it after a fetch or a new upload.
+export type CodeSourceRevision = {
+  id: number;
+  revision: number;
+  // Empty for an upload: its revisions have no commit and are told apart by number.
+  commit: string;
+  ref?: string;
+  commit_date?: string;
+  file_count: number;
+  size_bytes: number;
+  previous_commit?: string;
+  // How many paths differ from the previous revision; -1 when there was none to compare with.
+  changed_files: number;
+  changed_paths?: string[];
+  duration_ms: number;
+  fetched_at: string;
+};
+
+// Code the task audits. The platform puts it into the task sandbox before the first
+// agent round: a Git repository is fetched, an uploaded archive is unpacked.
+export type CodeSource = {
+  id: number;
+  name: string;
+  kind: CodeSourceKind;
+  // Git: the repository URL. Upload: the archive's original file name.
+  url?: string;
+  host?: string;
+  auth: "ssh" | "none";
+  ref?: string;
+  credential_id?: number;
+  credential_name?: string;
+  full_history: boolean;
+  status: CodeSourceStatus;
+  // Why the last fetch failed; absent after a successful one.
+  error?: string;
+  // A short machine-readable cause, for a hint the UI translates.
+  error_code?: string;
+  // The checkout in place; absent until one fetch has succeeded.
+  revision?: CodeSourceRevision;
+  revisions: CodeSourceRevision[];
+  created_at: string;
+  updated_at: string;
+};
+
+// A code source declared with a new task: a repository (url), or an archive uploaded
+// with the request (upload: its file name).
+export type CodeSourceInput = {
+  url?: string;
+  upload?: string;
+  ref?: string;
+  name?: string;
+  credential_id?: number;
+  full_history?: boolean;
+};
+
 export interface AssetInterceptRule {
   id: number;
   enabled: boolean;

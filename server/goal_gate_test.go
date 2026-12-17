@@ -25,13 +25,23 @@ func TestGoalGateCheck(t *testing.T) {
 		if name == "targetless short+:url" {
 			continue
 		}
-		if err := goalGateCheck(g); err != nil {
+		if err := goalGateCheck(g, false); err != nil {
 			t.Errorf("%s: unexpected error: %v", name, err)
 		}
 	}
 	for name, g := range bad {
-		if err := goalGateCheck(g); err == nil {
+		if err := goalGateCheck(g, false); err == nil {
 			t.Errorf("%s: expected error, got none", name)
+		}
+	}
+	// A task with code sources audits its checkouts: its goal names no target
+	// of its own, but still has to say what to do.
+	if err := goalGateCheck(bad["no target long"], true); err != nil {
+		t.Errorf("code sources, no target named: unexpected error: %v", err)
+	}
+	for _, name := range []string{"too short", "short and bare"} {
+		if err := goalGateCheck(bad[name], true); err == nil {
+			t.Errorf("code sources, %s: expected error, got none", name)
 		}
 	}
 }

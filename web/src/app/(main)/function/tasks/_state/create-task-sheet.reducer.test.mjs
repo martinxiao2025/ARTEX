@@ -1,4 +1,10 @@
-import { createTaskSheetReducer, initialCreateTaskSheetState } from "./create-task-sheet.reducer.ts";
+import {
+  archiveCheckoutName,
+  codeSourceInputs,
+  createTaskSheetReducer,
+  initialCreateTaskSheetState,
+  sshHost,
+} from "./create-task-sheet.reducer.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -47,4 +53,93 @@ test("android_apk coverage profile can be selected and resets on taskCreated", (
 
   const reset = reduce([{ type: "taskCreated" }], selected);
   assert.equal(reset.form.coverageProfile, "web_api");
+});
+
+test("code sources are edited in place; archives replace a picked file of the same name and go with a reset", () => {
+  const file = (name) => ({ name, size: 10 });
+  const s1 = reduce([
+    { type: "codeSourceAdded", id: "r1" },
+    {
+      type: "codeSourceChanged",
+      index: 0,
+      patch: { url: "git@gitlab.example.com:group/shop.git", credentialId: "3", fullHistory: true },
+    },
+    { type: "codeArchivesAdded", archives: [{ id: "a", name: "web", file: file("web.zip") }] },
+    {
+      type: "codeArchivesAdded",
+      archives: [
+        { id: "b", name: "web", file: file("web.zip") },
+        { id: "c", name: "api", file: file("api.tar.gz") },
+      ],
+    },
+    { type: "codeArchiveChanged", id: "b", patch: { name: "frontend" } },
+  ]);
+  assert.deepEqual(s1.form.codeSources, [
+    { id: "r1", url: "git@gitlab.example.com:group/shop.git", ref: "", name: "", credentialId: "3", fullHistory: true },
+  ]);
+  // "web.zip" was already picked: the new choice replaced it, and "api.tar.gz" joined the list.
+  assert.deepEqual(
+    s1.form.codeArchives.map((a) => [a.id, a.name]),
+    [
+      ["b", "frontend"],
+      ["c", "api"],
+    ],
+  );
+
+  const s2 = reduce(
+    [
+      { type: "codeSourceRemoved", index: 0 },
+      { type: "codeArchiveRemoved", id: "c" },
+    ],
+    s1,
+  );
+  assert.equal(s2.form.codeSources.length, 0);
+  assert.deepEqual(
+    s2.form.codeArchives.map((a) => a.id),
+    ["b"],
+  );
+
+  const s3 = reduce([{ type: "taskCreated" }], s2);
+  assert.deepEqual(s3.form.codeArchives, []);
+  assert.deepEqual(s3.form.codeSources, []);
+
+  const s4 = reduce([{ type: "gitCredentialsLoaded", gitCredentials: [{ id: 1 }] }]);
+  assert.deepEqual(s4.options.gitCredentials, [{ id: 1 }]);
+});
+
+test("a creation sends its repositories without default fields, and its archives by file name", () => {
+  const sources = [
+    {
+      id: "a",
+      url: " git@gitlab.example.com:group/shop.git ",
+      ref: "main",
+      name: "",
+      credentialId: "4",
+      fullHistory: false,
+    },
+    { id: "b", url: "https://github.com/org/web.git", ref: "", name: "frontend", credentialId: "", fullHistory: true },
+    { id: "c", url: "   ", ref: "", name: "", credentialId: "", fullHistory: false }, // an empty row is not sent
+  ];
+  const archives = [
+    { id: "a", name: "web", file: { name: "web.zip" } },
+    { id: "b", name: "  ", file: { name: "API.tar.gz" } },
+  ];
+  // Through JSON, as the request is written: a field left undefined is not sent.
+  assert.deepEqual(JSON.parse(JSON.stringify(codeSourceInputs(sources, archives))), [
+    { url: "git@gitlab.example.com:group/shop.git", ref: "main", credential_id: 4 },
+    { url: "https://github.com/org/web.git", name: "frontend", full_history: true },
+    { upload: "web.zip", name: "web" },
+    { upload: "API.tar.gz" },
+  ]);
+});
+
+test("an archive's checkout keeps its name's case without the extension; an SSH remote names its host", () => {
+  assert.equal(archiveCheckoutName("Shop.ZIP"), "Shop");
+  assert.equal(archiveCheckoutName("shop-backup.tar.gz"), "shop-backup");
+  assert.equal(archiveCheckoutName("api_v2-v1.0.0.tgz"), "api_v2-v1.0.0");
+  assert.equal(archiveCheckoutName("web.tgz"), "web");
+  assert.equal(sshHost("git@gitlab.example.com:group/shop.git"), "gitlab.example.com");
+  assert.equal(sshHost("ssh://git@gitlab.example.com:2222/group/shop.git"), "gitlab.example.com");
+  assert.equal(sshHost("https://github.com/org/shop.git"), "");
+  assert.equal(sshHost(""), "");
 });

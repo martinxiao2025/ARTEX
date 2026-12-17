@@ -1193,7 +1193,7 @@ esac; done; echo ` + kubeProbeBlocked
 		isDeny := strings.Contains(p.what, "deny")
 		for {
 			pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
-			out, serr, _, code, err := b.containerExec(pctx, p.pod, p.container, p.argv, 4096)
+			out, serr, _, code, err := b.containerExec(pctx, p.pod, p.container, p.argv, 4096, nil)
 			pcancel()
 			out = strings.TrimSpace(out)
 			if err == nil && code == 0 && (!isDeny || out == kubeProbeBlocked) {
@@ -1260,7 +1260,7 @@ func (b *KubernetesBackend) Exec(ctx context.Context, taskID string, req ExecReq
 	execCtx, cancel := context.WithTimeout(ctx, timeout+12*time.Second)
 	defer cancel()
 	execStart := time.Now()
-	stdout, stderr, truncated, code, err := b.podExec(execCtx, kt.workerPod, kubeExecArgv(req, kt.proxyIP), MaxOutputBytes)
+	stdout, stderr, truncated, code, err := b.podExec(execCtx, kt.workerPod, kubeExecArgv(req, kt.proxyIP), MaxOutputBytes, req.Stdin)
 	if err != nil {
 		// The command may still run (cancelled, stream broken, read limit hit).
 		return ExecResponse{}, errors.Join(err, b.killWorker(context.WithoutCancel(ctx), taskID, kt.workerUID))
@@ -1314,7 +1314,7 @@ func (b *KubernetesBackend) killWorker(ctx context.Context, taskID, uid string) 
 	}
 	kctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, _, _, code, err := b.podExec(kctx, kt.workerPod, []string{"/usr/local/bin/artex-exec-wrap", "--kill-uid", strconv.Itoa(WorkerUID)}, 4096)
+	_, _, _, code, err := b.podExec(kctx, kt.workerPod, []string{"/usr/local/bin/artex-exec-wrap", "--kill-uid", strconv.Itoa(WorkerUID)}, 4096, nil)
 	if err == nil && code == 0 {
 		return nil
 	}

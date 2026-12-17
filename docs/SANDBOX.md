@@ -191,6 +191,9 @@ name 目标，因此此类扫描的 `-oX` 输出没有地址，并且
 出口。没有源任务或批准范围的发现可以运行本地命令
 在工作人员中，但默认情况下其网络访问仍然被拒绝。对话的
 目标批准门仍然适用。
+源任务的 Git 代码源也属于这份继承来的出口范围；复测开始时，它们的检出会被复制到复测的
+workspace（`sources/<name>`），因此修复是在任务当前持有的代码中得到验证的
+（[code-sources.md](code-sources.md)）。
 
 当重新测试完成、失败或失败时，工作人员、代理和网络将被删除
 取消;工作区文件和对话记录将被保留。一个新的
@@ -262,6 +265,12 @@ ARTEX_SANDBOX_DOCKER_TEST=1 go test ./sandbox -run TestDockerTimeoutRemovesDetac
 - **流量捕获和面板工具**：打开流量捕获后，`WebFetch` 和带有 `use_recording_proxy` 的 http 工具将通过记录代理（默认为 `traffic.ProxyAddr()`、`127.0.0.1:8788`）。沙箱拨号程序将 `host:port` 打开为代理跃点，由面板在启动时注册 (`agent.SetSandboxRecordingProxy`)，并且仅针对其代理的呼叫；在请求代理之前，目标 URL 和每个重定向跃点都会根据任务的 `sandbox.EgressPolicy` 进行检查，就像在任何代理后面一样。记录代理没有目标检查，并且会再次解析名称，因此拨号器还将其打开的每个连接固定到代理 (`traffic.PinUpstream`)：代理将该客户端连接的每个上游连接发送到面板的环回部分，其中相同的策略（任务在每个连接上的当前策略）解析、检查和拨号目标。它批准的地址以记录代理离开面板的方式打开：设置时通过全局出口代理，否则直接打开。重新绑定到环回的名称或 URL 检查和拨号之间的元数据地址将被拒绝。如果没有注册的 PIN 码，就没有跳跃。环回不会添加到任务范围中，任何其他环回地址、端口或代理仍会作为目标进行检查。
 
 - **无范围漂移 (`approved_by_operator`)**：仅运营商批准的 `task_scope` 行（`approved_by_operator = true`，通过运营商 API/UI 或 `TaskCreateOptions.CompanyIDs` 专门设置）和运营商 `task_intercept_rules` 向 Bash、`WebFetch` 和共享浏览器授予沙箱出口。代理添加 (`add_task_scope`)、自动添加 (`insert_assets`) 和扩展行仅覆盖 (`approved_by_operator = false`)。没有批准范围的任务默认拒绝所有出口。
+
+- **代码源的主机只是一项出口授权，别无其他**：任务所审计的每个 Git 仓库的主机
+  （`task_code_sources.host`）都会加入任务的出口策略，域名按域名条目、地址按单地址 CIDR 添加，
+  平台自己的拉取经任务的出口代理到达它。该主机从不作为范围行，也从不进入资产图，因此不是目标；
+  与任何授权一样，此后 worker 的每条命令都能访问它。部署密钥不在 worker 可及的范围内：
+  它只交给那一条拉取命令，经其标准输入传入。见 [code-sources.md](code-sources.md)。
 
 ### 工作者内存限制
 

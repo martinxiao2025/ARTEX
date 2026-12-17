@@ -8,8 +8,10 @@ import {
 import { setSlice } from "@/lib/reducers/slice";
 import type {
   AssetInterceptRuleInput,
+  CodeSourceInput,
   Company,
   CoverageProfile,
+  GitCredential,
   LLMProfile,
   TaskCredentialInput,
   TaskMode,
@@ -31,6 +33,26 @@ export function appendUploads(desc: string, lines: string[]): string {
   const head = desc.trim() ? `${desc.replace(/\s*$/, "")}\n\n` : "";
   return `${head}${UPLOAD_MARKER} worker can open them by path with Read/Bash:\n${bullets}\n`;
 }
+
+/** A Git repository declared with a task; credentialId "" means a public repository. */
+export type CodeSourceDraft = {
+  /** Identifies the row to React while rows are added and removed around it. */
+  id: string;
+  url: string;
+  ref: string;
+  /** Checkout directory; empty takes the repository's name. */
+  name: string;
+  credentialId: string;
+  fullHistory: boolean;
+};
+
+/** An archive picked for the task; it is uploaded with the creation itself. */
+export type CodeSourceArchiveDraft = {
+  id: string;
+  /** Checkout directory the archive is unpacked into. */
+  name: string;
+  file: File;
+};
 
 export type CreateTaskForm = {
   name: string;
@@ -65,11 +87,16 @@ export type CreateTaskForm = {
   turbo: boolean;
   /** Test accounts declared at creation (#3); an empty password = the agent registers that account and records it. */
   credentials: TaskCredentialInput[];
+  /** Git repositories the task audits, fetched into the task sandbox before the first agent round. */
+  codeSources: CodeSourceDraft[];
+  /** Uploaded archives the task audits, unpacked into the sandbox the same way. */
+  codeArchives: CodeSourceArchiveDraft[];
 };
 
 export type CreateTaskOptions = {
   profiles: LLMProfile[];
   companies: Company[];
+  gitCredentials: GitCredential[];
 };
 
 /** File upload (method 1): files are staged under drafts/<draftId>/uploads/ before the task is created. */
@@ -97,8 +124,15 @@ export type CreateTaskSheetAction =
   | { type: "credentialAdded" }
   | { type: "credentialChanged"; index: number; patch: Partial<TaskCredentialInput> }
   | { type: "credentialRemoved"; index: number }
+  | { type: "codeSourceAdded"; id: string }
+  | { type: "codeSourceChanged"; index: number; patch: Partial<CodeSourceDraft> }
+  | { type: "codeSourceRemoved"; index: number }
+  | { type: "codeArchivesAdded"; archives: CodeSourceArchiveDraft[] }
+  | { type: "codeArchiveChanged"; id: string; patch: Partial<Pick<CodeSourceArchiveDraft, "name">> }
+  | { type: "codeArchiveRemoved"; id: string }
   | { type: "profilesLoaded"; profiles: LLMProfile[] }
   | { type: "companiesLoaded"; companies: Company[] }
+  | { type: "gitCredentialsLoaded"; gitCredentials: GitCredential[] }
   | { type: "filesUploaded"; manifestLines: string[] }
   | { type: "taskCreated" };
 
@@ -122,12 +156,14 @@ export const initialCreateTaskForm: CreateTaskForm = {
   targetGateMode: "auto",
   turbo: true,
   credentials: [],
+  codeSources: [],
+  codeArchives: [],
 };
 
 export const initialCreateTaskSheetState: CreateTaskSheetState = {
   open: false,
   form: initialCreateTaskForm,
-  options: { profiles: [], companies: [] },
+  options: { profiles: [], companies: [], gitCredentials: [] },
   upload: { count: 0 },
   requests: createRequests(["upload", "create"]),
 };
@@ -170,10 +206,41 @@ export function createTaskSheetReducer(
       });
     case "credentialRemoved":
       return withForm(state, { credentials: state.form.credentials.filter((_, i) => i !== action.index) });
+    case "codeSourceAdded":
+      return withForm(state, {
+        codeSources: [
+          ...state.form.codeSources,
+          { id: action.id, url: "", ref: "", name: "", credentialId: "", fullHistory: false },
+        ],
+      });
+    case "codeSourceChanged":
+      return withForm(state, {
+        codeSources: state.form.codeSources.map((source, i) =>
+          i === action.index ? { ...source, ...action.patch } : source,
+        ),
+      });
+    case "codeSourceRemoved":
+      return withForm(state, { codeSources: state.form.codeSources.filter((_, i) => i !== action.index) });
+    // An archive whose file name is already picked replaces it: one file name is one source.
+    case "codeArchivesAdded":
+      return withForm(state, {
+        codeArchives: [
+          ...state.form.codeArchives.filter((a) => !action.archives.some((next) => next.file.name === a.file.name)),
+          ...action.archives,
+        ],
+      });
+    case "codeArchiveChanged":
+      return withForm(state, {
+        codeArchives: state.form.codeArchives.map((a) => (a.id === action.id ? { ...a, ...action.patch } : a)),
+      });
+    case "codeArchiveRemoved":
+      return withForm(state, { codeArchives: state.form.codeArchives.filter((a) => a.id !== action.id) });
     case "profilesLoaded":
       return { ...state, options: { ...state.options, profiles: action.profiles } };
     case "companiesLoaded":
       return { ...state, options: { ...state.options, companies: action.companies } };
+    case "gitCredentialsLoaded":
+      return { ...state, options: { ...state.options, gitCredentials: action.gitCredentials } };
     case "filesUploaded":
       return {
         ...withForm(state, { description: appendUploads(state.form.description, action.manifestLines) }),
@@ -182,4 +249,39 @@ export function createTaskSheetReducer(
     case "taskCreated":
       return { ...state, open: false, form: initialCreateTaskForm, upload: { ...state.upload, count: 0 } };
   }
+}
+
+/** archiveCheckoutName is the directory an archive is unpacked into by default: its name without the extension. */
+export function archiveCheckoutName(fileName: string): string {
+  const lower = fileName.toLowerCase();
+  const ext = [".tar.gz", ".tgz", ".tar", ".zip"].find((candidate) => lower.endsWith(candidate));
+  return ext ? fileName.slice(0, fileName.length - ext.length) : fileName;
+}
+
+/** sshHost is the Git host of an SSH remote, "" for any other URL (which needs no deploy key). */
+export function sshHost(url: string): string {
+  const match = /^(?:ssh:\/\/)?[^@/\s]+@([^:/\s]+)/.exec(url.trim());
+  return match ? match[1].toLowerCase() : "";
+}
+
+/**
+ * codeSourceInputs is what a creation sends for its code: every repository whose URL is filled in, then each
+ * archive by its file name. A field left at its default is omitted, so the request reads as an untouched form.
+ */
+export function codeSourceInputs(
+  codeSources: CodeSourceDraft[],
+  codeArchives: CodeSourceArchiveDraft[],
+): CodeSourceInput[] {
+  return [
+    ...codeSources
+      .filter((source) => source.url.trim() !== "")
+      .map((source) => ({
+        url: source.url.trim(),
+        ref: source.ref.trim() || undefined,
+        name: source.name.trim() || undefined,
+        credential_id: source.credentialId ? Number(source.credentialId) : undefined,
+        full_history: source.fullHistory || undefined,
+      })),
+    ...codeArchives.map((archive) => ({ upload: archive.file.name, name: archive.name.trim() || undefined })),
+  ];
 }

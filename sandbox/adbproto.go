@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -121,70 +120,7 @@ func ADBSOCKS5ProxyAddr(raw string) (string, error) {
 // exact endpoint through proxyAddr. The egress proxy decides whether the
 // destination is allowed; a refusal closes the connection.
 func ADBDialSOCKS5(proxyAddr string, endpoint netip.AddrPort, timeout time.Duration) (net.Conn, error) {
-	c, err := net.DialTimeout("tcp", proxyAddr, timeout)
-	if err != nil {
-		return nil, err
-	}
-	deadline := time.Now().Add(timeout)
-	_ = c.SetDeadline(deadline)
-	fail := func(err error) (net.Conn, error) {
-		_ = c.Close()
-		return nil, err
-	}
-	if _, err := c.Write([]byte{0x05, 0x01, 0x00}); err != nil {
-		return fail(err)
-	}
-	buf := make([]byte, 4)
-	if _, err := io.ReadFull(c, buf[:2]); err != nil {
-		return fail(err)
-	}
-	if buf[0] != 0x05 || buf[1] != 0x00 {
-		return fail(errors.New("proxy refused SOCKS5 no-auth method"))
-	}
-	addr := endpoint.Addr().Unmap()
-	req := []byte{0x05, 0x01, 0x00}
-	if addr.Is4() {
-		b := addr.As4()
-		req = append(req, 0x01)
-		req = append(req, b[:]...)
-	} else {
-		b := addr.As16()
-		req = append(req, 0x04)
-		req = append(req, b[:]...)
-	}
-	req = binary.BigEndian.AppendUint16(req, endpoint.Port())
-	if _, err := c.Write(req); err != nil {
-		return fail(err)
-	}
-	if _, err := io.ReadFull(c, buf); err != nil {
-		return fail(err)
-	}
-	if buf[0] != 0x05 {
-		return fail(errors.New("invalid SOCKS5 reply"))
-	}
-	if buf[1] != 0x00 {
-		return fail(fmt.Errorf("SOCKS5 CONNECT refused (reply %d)", buf[1]))
-	}
-	var addrLen int
-	switch buf[3] {
-	case 0x01:
-		addrLen = 4
-	case 0x04:
-		addrLen = 16
-	case 0x03:
-		l, err := adbReadByte(c)
-		if err != nil {
-			return fail(err)
-		}
-		addrLen = int(l)
-	default:
-		return fail(errors.New("invalid SOCKS5 reply address type"))
-	}
-	if _, err := io.ReadFull(c, make([]byte, addrLen+2)); err != nil {
-		return fail(err)
-	}
-	_ = c.SetDeadline(time.Time{})
-	return c, nil
+	return DialSOCKS5(proxyAddr, endpoint.Addr().String(), endpoint.Port(), timeout)
 }
 
 func adbReadByte(r io.Reader) (byte, error) {

@@ -28,6 +28,10 @@ const statusLabels = {
 };
 const verdictLabels = { reproduced: t("Still reproducible"), fixed: t("Fixed"), inconclusive: t("Inconclusive") };
 
+// How long the panel keeps waiting for a retest that was queued behind a code fetch. The backend
+// bounds each fetch by an hour; past this the retest is not coming.
+const CODE_FETCH_WAIT_MS = 20 * 60 * 1000;
+
 function active(r: FindingRetest) {
   return r.status === "pending" || r.status === "running";
 }
@@ -35,17 +39,23 @@ function active(r: FindingRetest) {
 export function FindingRetestPanel({
   findingId,
   findingName,
+  taskId,
   readOnly = false,
   onCompleted,
 }: {
   findingId: string;
   findingName?: string;
+  /** The task the finding comes from; lets a retest wait for its code to be fetched again. */
+  taskId?: string;
   readOnly?: boolean;
   onCompleted?: () => void;
 }) {
   const [items, setItems] = React.useState<FindingRetest[] | null>(null);
   const [error, setError] = React.useState("");
   const [open, setOpen] = React.useState(false);
+  // A retest queued behind a code fetch opens by itself once the code is in place; the list is
+  // polled for it until it shows up, for as long as the fetches may take.
+  const [waitingForCode, setWaitingForCode] = React.useState(false);
   const requestSeq = React.useRef(0);
   const previousItems = React.useRef<FindingRetest[]>([]);
 
@@ -60,6 +70,7 @@ export function FindingRetestPanel({
       previousItems.current = rows;
       setItems(rows);
       setError("");
+      if (rows.some(active)) setWaitingForCode(false);
       if (completed) onCompleted?.();
     } catch (e) {
       if (seq === requestSeq.current) setError((e as Error).message);
@@ -78,6 +89,17 @@ export function FindingRetestPanel({
     const timer = setTimeout(() => void load(), 3000);
     return () => clearTimeout(timer);
   }, [error, items, load]);
+
+  React.useEffect(() => {
+    if (!waitingForCode || error || items?.some(active)) return;
+    const timer = setTimeout(() => void load(), 5000);
+    // A fetch is bounded; past this the retest is not coming and the operator can start one.
+    const giveUp = setTimeout(() => setWaitingForCode(false), CODE_FETCH_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(giveUp);
+    };
+  }, [error, items, load, waitingForCode]);
 
   const running = items?.find(active);
 
@@ -106,6 +128,12 @@ export function FindingRetestPanel({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {waitingForCode && !error ? (
+          <p className="flex items-center gap-2 text-muted-foreground text-sm">
+            <Spinner data-icon="inline-start" />
+            {t("Fetching the task's code again; the retest starts once it is in place.")}
+          </p>
+        ) : null}
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>
@@ -176,7 +204,12 @@ export function FindingRetestPanel({
         <FindingRetestDialog
           findingId={findingId}
           findingName={findingName}
+          taskId={taskId}
           onClose={() => setOpen(false)}
+          onQueued={() => {
+            setWaitingForCode(true);
+            void load();
+          }}
           onStarted={(retest) => {
             requestSeq.current++;
             const rows = [retest, ...previousItems.current.filter((item) => item.id !== retest.id)];
