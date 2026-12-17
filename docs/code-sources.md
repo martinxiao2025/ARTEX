@@ -1,211 +1,182 @@
-# Code Sources (Git repositories and uploaded archives a task audits)
+# 代码源（任务审计的 Git 仓库与上传的压缩包）
 
-A code source is code the **platform** puts into a task's sandbox for the agents to audit: a Git
-repository, fetched over SSH with a managed deploy key or over HTTP(S), or an archive the operator
-uploads. The agents read a checkout that is pinned to a commit instead of fetching code themselves,
-every fetch is recorded as a revision, and after a fix the same task fetches the source again and
-retests the finding against the new revision.
+代码源是由**平台**放进任务沙箱、供 agent 审计的代码：Git 仓库（用受管理的部署密钥经 SSH 拉取，或经
+HTTP(S) 拉取），或者操作者上传的压缩包。agent 读取的是固定到某个提交的检出，而不是自己去拉取代码；每次
+拉取都记为一个修订版本；修复之后，同一个任务重新拉取源，并基于新的修订版本复测发现。
 
-For code that has no Git host the platform can reach, an uploaded archive is the fallback: the fixed
-code is uploaded again under the same name and becomes the next revision the same way.
+对于没有平台可访问的 Git 主机的代码，上传的压缩包是替代方案：把修复后的代码以同名再次上传，它同样会
+成为下一个修订版本。
 
-This page covers declaring sources, deploy keys and host keys, what a fetch does, the retest flow,
-uploads, the failure codes, and the API.
+本页介绍：声明源、部署密钥与主机密钥、一次拉取做了什么、复测流程、上传、错误码和 API。
 
 ---
 
-## Requirements
+## 要求
 
-- `ARTEX_SANDBOX=required`. A source is only ever put in place inside the task sandbox; with the
-  sandbox off every source fails with code `sandbox` and the task runs without code.
-- A worker image and a runner built from this version or later. `Dockerfile.worker` installs the
-  helper `/usr/local/bin/artex-git-fetch`, and the runner's exec API carries the key on the command's
-  standard input. An older worker image fails with code `worker_image`; rebuild the worker and runner
-  images together (`./update.sh` does).
-- The panel and the workers must see the same task directory: the panel stores an archive and the
-  worker unpacks it, and a retest is given a copy of the task's checkouts. The default Compose file
-  and the Helm chart share it. On Docker Desktop layer `docker-compose.desktop.yml`, which gives the
-  runner the panel's data volume; without it every worker gets an empty workspace and an upload
-  fails with code `not_found`.
-- Migration `0042_code_sources.sql` adds `git_credentials`, `git_host_keys`, `task_code_sources` and
-  `task_code_source_revisions`. The private key and its passphrase are sealed at rest like the other
-  secrets (`db/secrets.go`).
+- `ARTEX_SANDBOX=required`。源只会被放进任务沙箱；沙箱关闭时每个源都以 `sandbox` 错误码失败，任务在没有
+  代码的情况下运行。
+- 由本版本或更新版本构建的 worker 镜像和 runner。`Dockerfile.worker` 安装辅助程序
+  `/usr/local/bin/artex-git-fetch`，runner 的 exec API 通过命令的标准输入传递密钥。过旧的 worker 镜像以
+  `worker_image` 错误码失败；请同时重新构建 worker 和 runner 镜像（`./update.sh` 会这样做）。
+- 面板和 worker 必须看到同一个任务目录：面板存放压缩包而 worker 解包，复测会拿到任务检出的一份副本。
+  默认的 Compose 文件和 Helm chart 共享该目录。在 Docker Desktop 上叠加 `docker-compose.desktop.yml`，它把
+  面板的 `data` 卷交给 runner；没有它，每个 worker 得到的都是空 workspace，上传会以 `not_found` 错误码失败。
+- 迁移 `0042_code_sources.sql` 新增 `git_credentials`、`git_host_keys`、`task_code_sources` 和
+  `task_code_source_revisions`。私钥及其口令像其他密钥一样静态密封保存（`db/secrets.go`）。
 
-## Declaring sources
+## 声明源
 
-**When the task is created**: under **Code sources (optional)** in the *New task* sheet, add each
-repository's URL, optionally a branch or tag (the remote's default branch when empty), a checkout
-name (the repository's name when empty) and, for a private repository, the deploy key to fetch with.
-*Upload archive* attaches a `.zip`, `.tar`, `.tar.gz` or `.tgz`; it travels with the creation itself,
-so the task starts with its uploaded code already declared.
+**创建任务时**：在 *新建任务* 表单的 **代码源（可选）** 下，添加每个仓库的 URL，可选填分支或标签（留空则为
+远端的默认分支）、检出目录名（留空则为仓库名），私有仓库还要选择用于拉取的部署密钥。*上传压缩包* 可附上
+`.zip`、`.tar`、`.tar.gz` 或 `.tgz`；它随创建请求一起提交，因此任务启动时其上传的代码已经声明好了。
 
-**For a task that exists**: the task's **Code sources** tab. A repository declared at creation is
-listed there; an archive can be added at any time with *Upload archive*. The API behind both is
-listed under [API](#api).
+**任务已存在时**：任务的 **代码源** 标签页。创建时声明的仓库会列在那里；压缩包可以随时通过 *上传压缩包*
+添加。两者背后的 API 见 [API](#api)。
 
-The sources are put in place before the first agent round: when a task starts, every source that is
-pending or failed last time is fetched, and only then does the goal decomposition run. A source that
-cannot be fetched does not stop the task: it is marked failed with the reason, the agents are told
-that its code is missing, and the operator can fetch it again once the cause is fixed.
+源在第一轮 agent 之前就位：任务启动时，每个处于 pending 状态或上次失败的源都会被拉取，之后才运行目标
+分解。无法拉取的源不会让任务停下：它被标记为 failed 并附上原因，agent 会被告知它的代码缺失，操作者在排除
+原因后可以再次拉取。
 
-### Rules
+### 规则
 
-| What | Rule |
+| 项目 | 规则 |
 | --- | --- |
-| URL | `git@host:group/repo.git`, `ssh://git@host:port/group/repo.git`, `https://…`, `http://…` (intranet servers only) |
-| Ref | A branch or a tag. A commit id is refused: the commit is what every revision records |
-| Checkout name | Letters, digits, dot, underscore and hyphen, starting with a letter or digit, at most 64 characters; `.git` is reserved. Two sources of a task may not share a name, not even up to case |
-| Sources per task | 16 |
-| One fetch | 10 minutes at most |
+| URL | `git@host:group/repo.git`、`ssh://git@host:port/group/repo.git`、`https://…`、`http://…`（仅限内网服务器） |
+| 引用 | 分支或标签。提交 ID 会被拒绝：提交正是每个修订版本所记录的内容 |
+| 检出目录名 | 字母、数字、点、下划线和连字符，以字母或数字开头，最多 64 个字符；`.git` 为保留名。同一任务的两个源不能同名，即使只差大小写 |
+| 每个任务的源数 | 16 |
+| 单次拉取 | 最长 10 分钟 |
 
-## Where the code is, in the sandbox
+## 代码在沙箱中的位置
 
-| Path in the worker | What |
+| worker 内的路径 | 内容 |
 | --- | --- |
-| `/workspace/sources/<name>` | The checkout in place |
-| `/workspace/sources/<name>.rev<N>` | The revision a re-fetch replaced, kept beside the current one for comparison (one is kept) |
-| `/workspace/uploads/code-sources/<name>.zip` | An archive waiting to be unpacked; removed once its revision is recorded |
+| `/workspace/sources/<name>` | 当前就位的检出 |
+| `/workspace/sources/<name>.rev<N>` | 被重新拉取替换下来的修订版本，保留在当前版本旁边供比较（只保留一个） |
+| `/workspace/uploads/code-sources/<name>.zip` | 等待解包的压缩包；其修订版本被记录后即移除 |
 
-`.git` is part of a Git checkout; the working tree is what the agents audit. The agents are told
-where each source is, which revision is in place, and to treat the checkout as read-only because a
-later fetch replaces it. An entry whose status is not ready has no checkout and is reported as
-missing, so the agents do not guess at the code.
+`.git` 是 Git 检出的一部分；agent 审计的是工作树。agent 会被告知每个源在哪里、就位的是哪个修订版本，以及
+应把检出视为只读，因为之后的拉取会替换它。状态不是 ready 的条目没有检出，并会被报告为缺失，这样 agent
+就不会去猜代码。
 
-## Deploy keys (Git SSH keys)
+## 部署密钥（Git SSH 密钥）
 
-**Administration → Git SSH keys** manages the keys private repositories are fetched with.
+**管理 → Git SSH 密钥** 管理用于拉取私有仓库的密钥。
 
-1. Generate a key pair for this purpose alone (`ssh-keygen -t ed25519 -C "artex-deploy"`), and add
-   the private key under **Deploy keys**, with the Git host it belongs to and, if the key is
-   encrypted, its passphrase.
-2. Copy the public key from the list (**Copy public key**) and install it on the Git server as the
-   repository's or the group's deploy key, read-only. The fingerprint shown is what the Git server
-   displays for the installed key.
-3. Declare the source with that key. The picker only offers the keys of the repository's host.
+1. 专门为此用途生成一个密钥对（`ssh-keygen -t ed25519 -C "artex-deploy"`），把私钥添加到 **部署密钥**
+   下，填上它所属的 Git 主机；如果密钥有加密，再填上口令。
+2. 从列表中复制公钥（**复制公钥**），在 Git 服务器上把它安装为该仓库或该组的部署密钥，只读。显示的
+   指纹就是 Git 服务器为已安装密钥显示的那个。
+3. 用该密钥声明源。选择器只会提供仓库所在主机的密钥。
 
-A key is bound to one host: a source on another host is refused before the task is created, so a key
-can never be sent to a server its owner did not choose. A key for another server is a new entry.
-Renaming a key or changing its note resends no secret: leave the private key empty to keep the stored
-one. A key a task still uses is not deleted.
+密钥绑定到一个主机：另一台主机上的源在任务创建之前就被拒绝，因此密钥绝不会被发往其所有者没有选择的
+服务器。用于其他服务器的密钥是一条新记录。重命名密钥或修改备注都不会重新发送任何秘密：私钥留空即可
+保留已存储的密钥。仍被任务使用的密钥不会被删除。
 
-### How a key travels
+### 密钥如何传递
 
-The private key is written once and never read back: the API returns the public half and the
-fingerprint only. For a fetch the panel puts the key, its passphrase and the pinned host key on the
-fetch command's **standard input** (`ExecRequest.Stdin`), never in an argument, an environment entry,
-a log line, an error message or a model's context. The worker-side helper reads exactly those bytes,
-stages them in a private directory for the one `git` process, and removes it when the fetch is over.
-The input is bounded at 64 KiB.
+私钥只写入一次，从不读回：API 只返回公钥部分和指纹。拉取时，面板把密钥、其口令和固定的主机密钥放到
+拉取命令的**标准输入**上（`ExecRequest.Stdin`），从不作为参数、环境变量、日志行、错误消息或模型上下文
+出现。worker 一侧的辅助程序只读取这些字节，把它们暂存在一个专供那一个 `git` 进程使用的私有目录里，拉取
+结束后即移除。输入上限为 64 KiB。
 
-## Host keys
+## 主机密钥
 
-The SSH host key of each Git server is learned on the first successful fetch (trust on first use) and
-pinned: a later fetch that is shown a different key fails with code `host_key` instead of connecting.
-When a server's key legitimately rotates, replace the pin under **Host keys** with the lines
-`ssh-keyscan` prints, or remove it and let the next fetch pin the key the server presents. Removing a
-pin is only for when the new key cannot be obtained.
+每个 Git 服务器的 SSH 主机密钥在首次成功拉取时学习得到（首次使用即信任）并固定：之后出示不同密钥的
+拉取以 `host_key` 错误码失败，而不会继续连接。当服务器的密钥合法轮换时，在 **主机密钥** 下用
+`ssh-keyscan` 输出的行替换固定值，或者移除它，让下次拉取固定服务器出示的密钥。只有在拿不到新密钥时才
+移除固定值。
 
-## What a fetch does
+## 一次拉取做了什么
 
-1. The panel runs `/usr/local/bin/artex-git-fetch run …` in the task's worker, with the key on its
-   standard input.
-2. The helper clones into a staging directory: every revision is a fresh clone, never a pull.
-3. It compares the new tree with the checkout in place and moves it into place only once it is
-   whole. The previous checkout is renamed to `<name>.rev<N>`; an identical tree is left as it is.
-4. The panel records a revision (commit, ref, commit date, file count, size, which paths changed) and
-   reports the outcome in the task's activity.
+1. 面板在任务的 worker 中运行 `/usr/local/bin/artex-git-fetch run …`，密钥经其标准输入传入。
+2. 辅助程序克隆到一个暂存目录：每个修订版本都是一次全新的克隆，从不做 pull。
+3. 它把新的树与就位的检出比较，只有在完整无误后才移到位。先前的检出被改名为 `<name>.rev<N>`；完全相同
+   的树则保持原样。
+4. 面板记录一个修订版本（提交、引用、提交日期、文件数、大小、变更了哪些路径），并在任务的活动记录中
+   报告结果。
 
-The Git host is reached through the task's egress proxy, as one SOCKS5 connection, and is granted to
-the task's sandbox **for egress only**: it is never a scope row, never enters the asset graph and is
-not a target of the task. As with any egress grant, the host is then reachable from the task's worker
-for every command, not only for the fetch; the key is not.
+Git 主机经任务的出口代理、以一条 SOCKS5 连接到达，并且**仅作为出口**授予任务的沙箱：它从不作为范围行，
+从不进入资产图，也不是任务的目标。与任何出口授权一样，此后该主机在任务的 worker 里对所有命令都可达，
+而不只是对拉取；密钥则不然。
 
-A re-fetch of a **running** task pauses it first (its runs are cancelled and its processes are killed
-in the worker, as *Pause* does), fetches, and resumes it. A paused, queued or finished task is
-fetched as it is. Fetches that overlap on one task hold that pause together: the task resumes once the
-last of them is over, not while another is still replacing a checkout.
+对**运行中**的任务重新拉取时，会先暂停它（它的运行被取消，其进程在 worker 中被杀死，与 *暂停* 的做法
+相同），拉取，然后恢复。已暂停、排队中或已结束的任务按原样拉取。在同一任务上重叠的拉取共同维持这次
+暂停：任务在最后一个拉取结束后才恢复，而不会在另一个拉取还在替换检出时恢复。
 
-## Retesting a finding against a fix
+## 基于修复复测发现
 
-1. Fix the code on the Git server, or upload the fixed archive on the task's **Code sources** tab
-   under the same name as the source it replaces.
-2. Start the retest from the finding. When the finding's task has a repository in place, the dialog
-   offers **Fetch the task's code again first** (on by default): every repository is fetched again,
-   and the retest starts once the new revisions are in place. Without it, the retest runs against
-   what is in place now. An archive in place has no upstream: upload the fixed code first.
-3. The retest runs in a sandbox of its own. When it starts, the task's checkouts are **copied** into
-   its workspace at the same paths (`/workspace/sources/<name>`, and the kept previous revision beside
-   them), as the task holds them at that moment. The copy is the retest's own: nothing it writes
-   reaches the task's checkout. It is a plain tree, without `.git`, and the retest's agents can read it
-   but, as with anything the panel writes into a workspace, may not be able to write into it: to build
-   or run tests they copy what they need elsewhere in the workspace first.
+1. 在 Git 服务器上修复代码，或者在任务的 **代码源** 标签页上传修复后的压缩包，名称与它要替换的源相同。
+2. 从发现发起复测。当发现所属的任务已有就位的仓库时，对话框会提供 **先重新拉取任务代码**（默认开启）：
+   每个仓库都会重新拉取，新的修订版本就位后复测才开始。不勾选时，复测针对当前就位的内容进行。已就位的
+   压缩包没有上游：请先上传修复后的代码。
+3. 复测运行在独立的沙箱里。开始时，任务的检出被**复制**到它的 workspace 中的相同路径
+   （`/workspace/sources/<name>`，旁边是保留的上一个修订版本），即任务此刻所持有的内容。这份副本归复测
+   所有：它写入的任何东西都不会到达任务的检出。它是一棵普通的树，不含 `.git`；复测的 agent 可以读取它，
+   但与面板写进 workspace 的任何内容一样，未必能写入其中：要构建或运行测试，它们先把需要的部分复制到
+   workspace 的其他位置。
 
-The retest's context lists every source with its path, the revision in place, and for a revision that
-replaced another, the files that changed; the retest agent is asked to verify the fix against the
-current checkout and to name the revision it examined.
+复测的上下文列出每个源及其路径、就位的修订版本；对于替换了另一个修订版本的修订版本，还列出变更的
+文件。复测 agent 被要求基于当前检出验证修复，并指明它审查的是哪个修订版本。
 
-## Uploaded archives
+## 上传的压缩包
 
-- `.zip`, `.tar`, `.tar.gz` and `.tgz`, at most 256 MiB each. A task creation carries at most
-  512 MiB of archives; add more on the task's **Code sources** tab.
-- The archive is unpacked **inside the sandbox** by the same helper, with the guarantees of a fetch:
-  the tree appears whole or not at all, the previous revision is kept beside the new one, and nothing
-  from the archive lands outside the checkout. An entry that would escape (`..`, an absolute path, a
-  backslash path), a device or other special file, a link that points outside the checkout, and
-  writing through a link are refused. At most 60,000 files and 2 GiB are unpacked.
-- An export that wraps everything in one directory (a GitHub or GitLab download) is unwrapped;
-  `__MACOSX` is skipped. A single top-level directory's content becomes the checkout.
-- The checkout name defaults to the archive's name without its extension, and can be changed. An
-  upload under the name of an existing upload replaces its code: the unpack becomes that source's
-  next revision and the earlier checkout is kept beside it.
-- The panel stores the archive in the task directory (`tasks/<id>/uploads/code-sources/`) and never
-  opens it. It removes the archive once the revision is recorded; an archive that could not be
-  unpacked stays in place, so the unpack can be tried again from the tab. An upload is claimed for
-  its unpack before its archive is stored: a second one under the same name is refused (409) while
-  an unpack runs, instead of replacing the archive under it.
+- `.zip`、`.tar`、`.tar.gz` 和 `.tgz`，单个最大 256 MiB。一次任务创建最多携带 512 MiB 的压缩包；更多的
+  在任务的 **代码源** 标签页添加。
+- 压缩包**在沙箱内**由同一个辅助程序解包，带有与拉取相同的保证：树要么完整出现要么全不出现，先前的
+  修订版本保留在新版本旁边，压缩包中的任何内容都不会落到检出之外。会越界的条目（`..`、绝对路径、反斜杠
+  路径）、设备文件或其他特殊文件、指向检出之外的链接，以及经由链接的写入，都会被拒绝。最多解包 60,000
+  个文件和 2 GiB。
+- 把所有内容包在一个目录里的导出包（GitHub 或 GitLab 的下载）会被拆开；`__MACOSX` 会被跳过。单个顶层
+  目录的内容成为检出。
+- 检出目录名默认为压缩包去掉扩展名后的名称，可以修改。以已有上传的名称上传会替换其代码：解包成为该源
+  的下一个修订版本，先前的检出保留在旁边。
+- 面板把压缩包存放在任务目录中（`tasks/<id>/uploads/code-sources/`），从不打开它。修订版本被记录后它就
+  移除压缩包；无法解包的压缩包会留在原地，因此可以在标签页里重试解包。上传在压缩包被存储之前就先认领
+  其解包：解包进行期间，同名的第二次上传会被拒绝（409），而不是替换掉正在解包的压缩包。
 
-## Failure codes
+## 错误码
 
-The source carries a short `error_code` next to the message; the UI turns it into a hint.
+源在消息之外还带有一个简短的 `error_code`；界面把它转成提示。
 
-| Code | Meaning |
+| 错误码 | 含义 |
 | --- | --- |
-| `sandbox` | The task sandbox is unavailable or off |
-| `worker_image` | The worker image predates code sources: rebuild it |
-| `credential` | The deploy key is missing or cannot be used |
-| `auth` | The Git server refused the credentials: the deploy key, or a private repository over HTTPS (only a public one can be read that way) |
-| `not_found` | The repository does not exist, or the key may not read it |
-| `ref` | The branch or tag does not exist |
-| `host_key` | The server presented another host key than the pinned one |
-| `egress`, `egress_private`, `egress_management` | The Git host is outside what the task's sandbox may reach |
-| `egress_dns` | The Git host could not be resolved from the sandbox |
-| `proxy` | The egress proxy refused the connection |
-| `unreachable` | The Git host could not be reached |
-| `timeout`, `cancelled` | The fetch did not finish in time or was cancelled |
-| `upload` | The archive could not be unpacked |
-| `args` | The request is not valid |
-| `fetch` | Anything else; the task's activity has what git reported |
+| `sandbox` | 任务沙箱不可用或已关闭 |
+| `worker_image` | worker 镜像早于代码源功能：请重新构建 |
+| `credential` | 部署密钥缺失或无法使用 |
+| `auth` | Git 服务器拒绝了凭据：部署密钥，或经 HTTPS 访问私有仓库（这种方式只能读取公开仓库） |
+| `not_found` | 仓库不存在，或密钥无权读取它 |
+| `ref` | 分支或标签不存在 |
+| `host_key` | 服务器出示的主机密钥与已固定的不同 |
+| `egress`、`egress_private`、`egress_management` | Git 主机超出任务沙箱可访问的范围 |
+| `egress_dns` | 无法从沙箱解析 Git 主机 |
+| `proxy` | 出口代理拒绝了连接 |
+| `unreachable` | 无法访问 Git 主机 |
+| `timeout`、`cancelled` | 拉取未及时完成或被取消 |
+| `upload` | 压缩包无法解包 |
+| `args` | 请求无效 |
+| `fetch` | 其他任何情况；git 报告了什么见任务的活动记录 |
 
 ## API
 
-| Method and path | What |
+| 方法与路径 | 作用 |
 | --- | --- |
-| `POST /api/tasks` | Creates a task. `sources` is a list: `{url, ref?, name?, credential_id?, full_history?}` for a repository, `{upload, name?}` for an archive. With archives the request is `multipart/form-data`: the JSON in a `payload` part, each archive a file named by `upload`. Everything is checked before a task is created |
-| `GET /api/tasks/{id}/code-sources` | The task's sources with their revisions |
-| `POST /api/tasks/{id}/code-sources/{sid}/fetch` | Fetch again (202). Refuses a second fetch while one runs (409) and an archive that is already in place (409) |
-| `POST /api/tasks/{id}/code-sources/upload` | Multipart `file` and optional `name` (202): a new source, or the next revision of the upload of that name |
-| `POST /api/exploration/findings/{id}/retests` | With `refetch_code_sources: true`, fetches the task's sources first and answers `{queued: true, refetching_code_sources: n}` |
-| `GET /api/git-credentials`, `POST /api/git-credentials` | List (`?host=` narrows) and add deploy keys |
-| `PUT /api/git-credentials/{id}`, `DELETE /api/git-credentials/{id}` | Update (the name and the host are sent again; a field left out keeps its stored value, the private key included) and delete (409 while a task uses it) |
-| `GET /api/git-host-keys`, `PUT /api/git-host-keys`, `DELETE /api/git-host-keys?host=&port=` | List, pin and remove host keys |
+| `POST /api/tasks` | 创建任务。`sources` 是一个列表：仓库为 `{url, ref?, name?, credential_id?, full_history?}`，压缩包为 `{upload, name?}`。带压缩包时请求为 `multipart/form-data`：JSON 放在 `payload` 部分，每个压缩包是一个以 `upload` 命名的文件。一切都先检查，然后才创建任务 |
+| `GET /api/tasks/{id}/code-sources` | 任务的源及其修订版本 |
+| `POST /api/tasks/{id}/code-sources/{sid}/fetch` | 重新拉取（202）。已有拉取在进行时拒绝第二次拉取（409），对已就位的压缩包也拒绝（409） |
+| `POST /api/tasks/{id}/code-sources/upload` | multipart 的 `file` 与可选的 `name`（202）：一个新源，或该名称上传的下一个修订版本 |
+| `POST /api/exploration/findings/{id}/retests` | 带 `refetch_code_sources: true` 时先拉取任务的源，并返回 `{queued: true, refetching_code_sources: n}` |
+| `GET /api/git-credentials`、`POST /api/git-credentials` | 列出（`?host=` 可缩小范围）和添加部署密钥 |
+| `PUT /api/git-credentials/{id}`、`DELETE /api/git-credentials/{id}` | 更新（名称和主机会再次发送；省略的字段保留已存储的值，私钥亦然）和删除（有任务在使用时返回 409） |
+| `GET /api/git-host-keys`、`PUT /api/git-host-keys`、`DELETE /api/git-host-keys?host=&port=` | 列出、固定和移除主机密钥 |
 
-## Code
+## 代码
 
-| Where | What |
+| 位置 | 内容 |
 | --- | --- |
-| `codesource/` | URL, ref and name validation; the framed stdin input; `Run` (a fetch), `Extract` (an upload), `CopyTree` (a copy for a retest); the result line and the failure codes |
-| `cmd/artex-git-fetch/` | The worker-side helper: `run`, `extract`, and `connect`, the `ProxyCommand` git's ssh reaches the Git host through |
-| `sandbox/` | `ExecRequest.Stdin`; `DialSOCKS5` with a domain name |
-| `server/code_sources.go`, `server/code_source_upload.go` | The orchestration: fetches at start, re-fetch, pause and resume, revisions, uploads |
-| `server/git_credentials.go` | Deploy keys and host keys |
-| `agent/tools_code_sources.go` | What the agents see: the `code_sources` block of the overview, the goal decomposition, and a retest's context |
+| `codesource/` | URL、引用和名称的校验；带框的 stdin 输入；`Run`（一次拉取）、`Extract`（一次上传）、`CopyTree`（复测用的副本）；结果行和错误码 |
+| `cmd/artex-git-fetch/` | worker 一侧的辅助程序：`run`、`extract` 和 `connect`——git 的 ssh 经其访问 Git 主机的 `ProxyCommand` |
+| `sandbox/` | `ExecRequest.Stdin`；支持域名的 `DialSOCKS5` |
+| `server/code_sources.go`、`server/code_source_upload.go` | 编排：启动时拉取、重新拉取、暂停与恢复、修订版本、上传 |
+| `server/git_credentials.go` | 部署密钥和主机密钥 |
+| `agent/tools_code_sources.go` | agent 看到的内容：总览的 `code_sources` 块、目标分解和复测的上下文 |

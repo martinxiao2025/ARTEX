@@ -22,14 +22,15 @@ ARTEX 保留两个链接图，都在 PostgreSQL 中 (`db/schema.sql`)：
 来自 `db/migrations/*.sql` 的编号迁移，记录名称 + SHA-256
 `schema_migrations`。已发布的迁移永远不会被编辑；用一个新的修复前进。
 
-## 2. 套餐图
+## 2. 包地图
 
-|套餐 |责任|笔记|
+| 包 | 职责 | 备注 |
 | --- | --- | --- |
 | `cmd/artex` |进程入口点|标志（`-addr`、`-data`、`-proxy`）、启动配置快照、信号处理、优雅耗尽 |
 | `config` |解析配置文件+env | `Path`、`Load`、`PostgresDSN`、`SkillDir`、`KeyDir`、`Redact`。环境胜过文件 |
 | `db` |所有的坚持| `DB`、`Manager`独立存储； AES-256-GCM `secrets.go` 中的秘密列 |
 | `agent` | LLM 角色和工具 | `goals`、`planner`、`worker`、`mainagent`、`retester`； `tools.go` 中的 `ToolSet`； `toolcatalog.go` 中的工具目录 |
+| `android` | Android 应用包静态分析 | manifest 组件与深链、存储与传输标志、内嵌端点与密钥、原生库、DEX 代码锚点、签名；从不执行包内代码，也不发起网络连接 |
 | `server` | HTTP API + 编排 | `net/http` 多路复用器（约 270 条路由）、`Manager`、`Engine`、JWT 身份验证、SSE 广播 |
 | `traffic` |录音代理| MITM 代理构建于 `go-mitmproxy`、重放、重写规则、正文存档 |
 | `evidence` |证据存储|持久化调查结果使用的 request/response 快照 |
@@ -41,6 +42,7 @@ ARTEX 保留两个链接图，都在 PostgreSQL 中 (`db/schema.sql`)：
 | `notify` |出站通知 |电子邮件、webhook、Telegram、Slack、Microsoft Teams、飞书、钉钉、WeCom 带屏蔽和 SSRF 防护 |
 | `report` |可交付成果 | Markdown、CSV 和 JSON 渲染结果 |
 | `sidequestion` |运营商问答 |在运行中询问人类并暂停意图直至得到答复 |
+| `codesource` | 代码源 | 把操作者声明的 Git 仓库或上传的压缩包变成任务沙箱中的检出；`Run`（一次拉取）、`Extract`（一次上传）、`CopyTree`（复测用的副本）；见 [code-sources.md](code-sources.md) |
 | `skills/` |技能定义 |每个子目录一个 `SKILL.md`，从 `SkillDir()` | 加载
 
 前端位于 `web/` (Next.js 16, React 19) 中并嵌入到 Go 中

@@ -86,8 +86,9 @@ Windows 上在 Git Bash 中运行 `.sh` 脚本；优先使用仓库已有脚本�
 | --- | --- |
 | `cmd/artex` | 主二进制：HTTP API、引擎、内嵌 UI、启动配置快照 |
 | `cmd/artex-runner` | 沙箱 runner：为每个任务创建一个 worker 和一个出口代理 |
-| `cmd/artex-*` | 辅助二进制：`artex-adb*`、`artex-android-surface`、`artex-archive-check`、`artex-egress-proxy`、`artex-evidence-verify`、`artex-exec-wrap`、`artex-mcp-bridge`、`artex-mcp-server`、`artex-nmap` |
+| `cmd/artex-*` | 辅助二进制：`artex-adb*`、`artex-android-surface`、`artex-archive-check`、`artex-egress-proxy`、`artex-evidence-verify`、`artex-exec-wrap`、`artex-git-fetch`、`artex-mcp-bridge`、`artex-mcp-server`、`artex-nmap` |
 | `agent/` | LLM 角色与工具：goals、planner、worker、mainagent、retester；工具目录与提示词组装 |
+| `android/` | Android 应用包的静态分析：manifest 组件与深链、存储与传输标志、内嵌端点、DEX 代码锚点、签名；从不执行包内代码，也不联网 |
 | `server/` | HTTP API、JWT 认证、SSE、`Manager`/`Engine`、任务生命周期、拦截 API、约 330 条路由 |
 | `db/` | PostgreSQL 存储、`schema.sql`、编号迁移、AES-256-GCM 密钥列 |
 | `traffic/` | 录制式 MITM 代理、重放、重写规则、HAR、证据、hook VM |
@@ -105,17 +106,18 @@ Windows 上在 Git Bash 中运行 `.sh` 脚本；优先使用仓库已有脚本�
 | `evidence/` | 发现引用的持久化请求/响应快照 |
 | `sidequestion/` | 操作者问答，挂起意图直到回答 |
 | `chatbridge/` | 聊天应用桥接与审批 |
+| `codesource/` | 代码源：把任务审计的 Git 仓库或上传的压缩包变成沙箱内的检出，每次拉取记为一个修订版本 |
 | `jepa/`、`jepa_service/` | 可选的世界模型边车（Go 客户端 + Python 服务） |
 | `knowledge/` | ATTACK、CWE 与 WSTG 数据集及其许可证 |
 | `skills/` | 每个技能目录一个 `SKILL.md` |
-| `web/` | Next.js 16 + React 19 UI（TypeScript、Tailwind、shadcn/ui、Zusstand、TanStack Query） |
+| `web/` | Next.js 16 + React 19 UI（TypeScript、Tailwind、shadcn/ui、Zustand、TanStack Query） |
 | `deploy/helm/` | Helm chart 与 chartcheck 测试 |
 | `scripts/` | `verify.sh`、备份、密钥轮换、姿态检查、基准、SQL 辅助 |
 | `docs/` | 设计与运维文档 |
 | `extension/` | 用于流量捕获的浏览器扩展 |
 | `wordlists/` | 固定版本的字典拉取脚本 |
 | `screenshots/` | README 截图 |
-| `internal/` | 共享内部辅助：`testnet`、`managementnet`、`vedascatalog` |
+| `internal/` | 共享内部辅助：`testnet`、`managementnet`、`vedascatalog`、`clihelp`（按 `ARTEX_CLI_LOCALE` 选择 CLI 帮助文本的语言） |
 
 ## 架构要点
 
@@ -166,6 +168,7 @@ Windows 上在 Git Bash 中运行 `.sh` 脚本；优先使用仓库已有脚本�
 | sealed column（封存列） | 用 AES-256-GCM 加密、按表列绑定 AAD 的数据库列 |
 | skill（技能） | `skills/<name>/SKILL.md` 定义的专项能力与边界 |
 | hook（钩子） | Norma 在工具调用前后执行的拦截点，如 `PreToolUse` |
+| code source（代码源） | 平台放进任务沙箱供 agent 审计的 Git 仓库检出或上传的压缩包；每次拉取记为一个修订版本 |
 
 ## 开发环境
 
@@ -231,7 +234,7 @@ go build ./...                              # 编译全部
 | --- | --- |
 | `go test ./...` | 所有 Go 包；没有 DSN 时 PostgreSQL 测试自动跳过 |
 | `ARTEX_PG_DSN=postgres://... go test -p 1 ./...` | 数据库测试；`-p 1` 是因为各包共享一个 PostgreSQL 服务，并使用带后缀的按包数据库 |
-| `go test -race -p 1 $(go list ./... \| grep -v '/traffic/hookvm$')`，然后 `go test ./traffic/hookvm` | CI 的 race 运行；`traffic/hookvm` 单独运行，因为其内存预算测试会统计 race 检测器自身的分配 |
+| CI 的 race 运行分三个分片（`server`、`traffic`+`db`、其余包），每个分片在自己的 runner 和 PostgreSQL 上执行 `go test -race -p 1`；`go test ./traffic/hookvm` | `traffic/hookvm` 不带 `-race`、在 `go-checks` 里单独运行，因为其内存预算测试会统计 race 检测器自身的分配 |
 | `go test -run '^TestFoo$' ./agent -v` | 单个测试 |
 | `go test -count=20 -shuffle=101 -cpu=1,4 -timeout=90s ./chatbridge ./mcphttp ./llmpool` | 重复的传输与冷却测试（[docs/go-test-isolation.md](docs/go-test-isolation.md)） |
 | `scripts/verify.sh` | 等价于 CI 的本地检查 |
@@ -489,6 +492,7 @@ go build ./...                              # 编译全部
 | [docs/LANDLOCK.md](docs/LANDLOCK.md) | worker 的 Linux 文件系统策略 |
 | [docs/vulnerability-traffic-evidence.md](docs/vulnerability-traffic-evidence.md) | 发现如何保留其证据（回执） |
 | [docs/traffic-rewrite-rules.md](docs/traffic-rewrite-rules.md) | 重写引擎 |
+| [docs/code-sources.md](docs/code-sources.md) | 代码源：任务审计的 Git 仓库与上传的压缩包 |
 | [docs/jepa.md](docs/jepa.md) | 世界模型边车 |
 | [docs/MCP_SERVER.md](docs/MCP_SERVER.md)、[docs/MCP-CONTAINERS.md](docs/MCP-CONTAINERS.md) | MCP 集成 |
 | [docs/go-test-isolation.md](docs/go-test-isolation.md) | 重复传输与冷却测试 |
