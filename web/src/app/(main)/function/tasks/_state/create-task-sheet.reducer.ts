@@ -1,4 +1,5 @@
 import { categoryHasInit, cleanInterceptRules, timeoutMinutes } from "@/components/_state/category-init";
+import { projectScopeProposals, type ScopeProposal } from "@/lib/project-resources";
 import {
   createRequests,
   isRequestAction,
@@ -14,10 +15,12 @@ import type {
   CoverageProfile,
   GitCredential,
   LLMProfile,
+  Project,
   TaskCategory,
   TaskCategoryPatch,
   TaskCredentialInput,
   TaskMode,
+  TaskScopeEntryInput,
 } from "@/lib/types";
 
 // UPLOAD_MARKER labels the auto-appended block of uploaded-file paths inside the task
@@ -47,6 +50,8 @@ export type CodeSourceDraft = {
   name: string;
   credentialId: string;
   fullHistory: boolean;
+  /** Set on the repository a project brought in: it leaves again when another project is chosen, unless it was edited. */
+  fromProject?: boolean;
 };
 
 /** An archive picked for the task; it is uploaded with the creation itself. */
@@ -93,12 +98,19 @@ export type CreateTaskForm = {
   codeSources: CodeSourceDraft[];
   /** Uploaded archives the task audits, unpacked into the sandbox the same way. */
   codeArchives: CodeSourceArchiveDraft[];
+  /** The project the task is created for; undefined = none. */
+  projectID: number | undefined;
+  /** The project's addresses as scope entries; enabled is what the operator ticked. */
+  projectScope: ScopeProposal[];
+  /** The company the project brought into companyIDs, to take back out when the project changes. */
+  companyFromProject: number | null;
 };
 
 export type CreateTaskOptions = {
   profiles: LLMProfile[];
   companies: Company[];
   gitCredentials: GitCredential[];
+  projects: Project[];
 };
 
 /** File upload (method 1): files are staged under drafts/<draftId>/uploads/ before the task is created. */
@@ -126,6 +138,10 @@ export type CreateTaskSheetAction =
   | { type: "categoryChosen"; category: TaskCategory | null }
   | { type: "categoryOverwriteRequested"; category: TaskCategory }
   | { type: "categoryOverwriteDismissed" }
+  // Choosing a project: its addresses are proposed as scope, its repository becomes a code source and its
+  // company is linked. None of it is a grant until the operator creates the task with it.
+  | { type: "projectChosen"; project: Project | null }
+  | { type: "projectScopeToggled"; index: number; enabled: boolean }
   | { type: "credentialAdded" }
   | { type: "credentialChanged"; index: number; patch: Partial<TaskCredentialInput> }
   | { type: "credentialRemoved"; index: number }
@@ -138,6 +154,7 @@ export type CreateTaskSheetAction =
   | { type: "profilesLoaded"; profiles: LLMProfile[] }
   | { type: "companiesLoaded"; companies: Company[] }
   | { type: "gitCredentialsLoaded"; gitCredentials: GitCredential[] }
+  | { type: "projectsLoaded"; projects: Project[] }
   | { type: "filesUploaded"; manifestLines: string[] }
   | { type: "taskCreated" };
 
@@ -162,12 +179,15 @@ export const initialCreateTaskForm: CreateTaskForm = {
   credentials: [],
   codeSources: [],
   codeArchives: [],
+  projectID: undefined,
+  projectScope: [],
+  companyFromProject: null,
 };
 
 export const initialCreateTaskSheetState: CreateTaskSheetState = {
   open: false,
   form: initialCreateTaskForm,
-  options: { profiles: [], companies: [], gitCredentials: [] },
+  options: { profiles: [], companies: [], gitCredentials: [], projects: [] },
   upload: { count: 0 },
   requests: createRequests(["upload", "create"]),
   pendingCategory: null,
@@ -248,6 +268,43 @@ export function canSaveCategoryDefaults(form: CreateTaskForm): boolean {
   return form.categoryID !== undefined && form.description.trim() !== "" && form.goal.trim() !== "";
 }
 
+/**
+ * projectFormPatch is what choosing a project writes into the create-task form: its addresses as scope
+ * proposals, its repository as a code source and its company among the linked companies. What the previous
+ * project brought in leaves again; code sources and companies the operator added stay.
+ */
+export function projectFormPatch(project: Project | null, form: CreateTaskForm): Partial<CreateTaskForm> {
+  const companyFromProject = project?.company_id ?? null;
+  let companyIDs = form.companyIDs.filter((id) => id !== form.companyFromProject || id === companyFromProject);
+  if (companyFromProject !== null && !companyIDs.includes(companyFromProject))
+    companyIDs = [...companyIDs, companyFromProject];
+  const codeSources = form.codeSources.filter((source) => !source.fromProject);
+  if (project?.resources.repo_url) {
+    const { repo_url, repo_ref, repo_credential_id } = project.resources;
+    codeSources.push({
+      id: `project-${project.id}`,
+      url: repo_url,
+      ref: repo_ref,
+      name: "",
+      credentialId: repo_credential_id ? String(repo_credential_id) : "",
+      fullHistory: false,
+      fromProject: true,
+    });
+  }
+  return {
+    projectID: project?.id,
+    projectScope: projectScopeProposals(project),
+    companyIDs,
+    companyFromProject,
+    codeSources,
+  };
+}
+
+/** scopeEntries is the scope a creation sends: the project's addresses the operator left ticked. */
+export function scopeEntries(form: CreateTaskForm): TaskScopeEntryInput[] {
+  return form.projectScope.filter((proposal) => proposal.enabled).map(({ kind, value }) => ({ kind, value }));
+}
+
 export function createTaskSheetReducer(
   state: CreateTaskSheetState,
   action: CreateTaskSheetAction,
@@ -265,8 +322,24 @@ export function createTaskSheetReducer(
       } else if (action.patch.coverageEnabled === false) {
         next.taskMode = "goal";
       }
+      // A company the operator took out is no longer the project's to take back out.
+      if (
+        action.patch.companyIDs &&
+        next.companyFromProject !== null &&
+        !next.companyIDs.includes(next.companyFromProject)
+      ) {
+        next.companyFromProject = null;
+      }
       return { ...state, form: next };
     }
+    case "projectChosen":
+      return withForm(state, projectFormPatch(action.project, state.form));
+    case "projectScopeToggled":
+      return withForm(state, {
+        projectScope: state.form.projectScope.map((proposal, i) =>
+          i === action.index ? { ...proposal, enabled: action.enabled } : proposal,
+        ),
+      });
     case "categoryChosen":
       // The category's info replaces what the form held, so the uploaded-files note no longer applies.
       if (action.category && categoryHasInit(action.category)) {
@@ -302,9 +375,14 @@ export function createTaskSheetReducer(
       });
     case "codeSourceChanged":
       return withForm(state, {
-        codeSources: state.form.codeSources.map((source, i) =>
-          i === action.index ? { ...source, ...action.patch } : source,
-        ),
+        codeSources: state.form.codeSources.map((source, i) => {
+          if (i !== action.index) return source;
+          const next = { ...source, ...action.patch };
+          // An edited repository that a project brought in is the operator's from now on:
+          // a later project change keeps it.
+          if (next.fromProject) next.fromProject = false;
+          return next;
+        }),
       });
     case "codeSourceRemoved":
       return withForm(state, { codeSources: state.form.codeSources.filter((_, i) => i !== action.index) });
@@ -328,6 +406,8 @@ export function createTaskSheetReducer(
       return { ...state, options: { ...state.options, companies: action.companies } };
     case "gitCredentialsLoaded":
       return { ...state, options: { ...state.options, gitCredentials: action.gitCredentials } };
+    case "projectsLoaded":
+      return { ...state, options: { ...state.options, projects: action.projects } };
     case "filesUploaded":
       return {
         ...withForm(state, { description: appendUploads(state.form.description, action.manifestLines) }),

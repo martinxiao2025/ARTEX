@@ -72,6 +72,42 @@ var ProjectResourceKeys = []string{
 	"repo_url", "repo_ref", "repo_credential_id", "deploy_urls", "prod_urls", "package_name", "owner", "contact",
 }
 
+// Has reports whether the project carries a resource of the catalog. An unknown
+// key counts as missing: a requirement that names nothing can never be met.
+func (r ProjectResources) Has(key string) bool {
+	switch key {
+	case "repo_url":
+		return r.RepoURL != ""
+	case "repo_ref":
+		return r.RepoRef != ""
+	case "repo_credential_id":
+		return r.RepoCredentialID != 0
+	case "deploy_urls":
+		return len(r.DeployURLs) > 0
+	case "prod_urls":
+		return len(r.ProdURLs) > 0
+	case "package_name":
+		return r.PackageName != ""
+	case "owner":
+		return r.Owner != ""
+	case "contact":
+		return r.Contact != ""
+	}
+	return false
+}
+
+// Missing returns, in the order they were listed, the catalog keys of a list of
+// required resources that this project does not carry.
+func (r ProjectResources) Missing(keys []string) []string {
+	var missing []string
+	for _, key := range keys {
+		if !r.Has(key) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
+
 // Project is a row of the projects table.
 type Project struct {
 	ID          int64            `json:"id"`

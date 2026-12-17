@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Los valores predeterminados que guarda esta categoría se sustituyen por lo que el formulario contiene ahora. Las nuevas tareas de la categoría empiezan con estos valores; las tareas existentes no cambian.",
   "Category defaults saved": "Valores predeterminados de la categoría guardados",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "Las categorías agrupan tareas para filtrarlas y archivarlas, y pueden contener la información de inicialización de un tipo de tarea; renombrar y mover tareas aquí nunca afecta a cómo se ejecuta una tarea, y eliminar una categoría mueve sus tareas a Sin categoría.",
-  "Manage categories and their initialization info": "Gestionar las categorías y su información de inicialización"
+  "Manage categories and their initialization info": "Gestionar las categorías y su información de inicialización",
+  "Project": "Proyecto",
+  "Project (optional)": "Proyecto (opcional)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "El sistema bajo prueba. Sus direcciones se proponen como alcance, su repositorio pasa a ser una fuente de código y su empresa queda vinculada; nada de esto cuenta hasta que se crea la tarea.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Esta categoría espera que su proyecto incluya: {resources}. Elige un proyecto que los tenga o completa el proyecto en la página de proyectos.",
+  "The category needs a project carrying: {resources}": "La categoría necesita un proyecto que incluya: {resources}",
+  "Proposed scope": "Alcance propuesto",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Marca las direcciones que esta tarea puede probar. Pasan a ser alcance aprobado por el operador cuando se crea la tarea; las direcciones de producción quedan sin marcar a menos que las marques tú.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "El proyecto no registra direcciones ni nombre de paquete, así que no se propone nada como alcance.",
+  "Production address": "Dirección de producción",
+  "No tasks yet": "Aún no hay tareas",
+  "New task for this project": "Nueva tarea para este proyecto"
 }

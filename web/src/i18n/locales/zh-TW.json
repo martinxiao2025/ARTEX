@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "該分類目前儲存的預設值將被表單現有內容取代。該分類的新任務從這些值起步；既有任務不變。",
   "Category defaults saved": "分類預設值已儲存",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "分類用於任務的篩選與歸檔，並可承載某一類任務的初始化資訊；在這裡重新命名或移動任務不影響任務的執行，刪除分類會將其任務移入「未分類」。",
-  "Manage categories and their initialization info": "管理分類及其初始化資訊"
+  "Manage categories and their initialization info": "管理分類及其初始化資訊",
+  "Project": "專案",
+  "Project (optional)": "專案（可選）",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "受測系統。它的位址會被提議為範圍，它的儲存庫會成為程式碼來源，它的企業會被關聯；在任務建立之前，這些都不生效。",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "該任務分類要求其專案具備：{resources}。請選擇具備這些內容的專案，或在專案頁面補全該專案。",
+  "The category needs a project carrying: {resources}": "該任務分類需要一個具備以下內容的專案：{resources}",
+  "Proposed scope": "建議的範圍",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "勾選本任務可以測試的位址。任務建立時，它們會成為操作員已審批的範圍；正式環境位址預設不勾選，除非你自行勾選。",
+  "The project records no address and no package name, so nothing is proposed as scope.": "該專案沒有記錄位址和套件名稱，因此沒有可提議的範圍。",
+  "Production address": "正式環境位址",
+  "No tasks yet": "尚無任務",
+  "New task for this project": "為該專案新建任務"
 }

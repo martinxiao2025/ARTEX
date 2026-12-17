@@ -122,6 +122,7 @@ import type {
   TaskGoal,
   TaskLLMResolutions,
   TaskNode,
+  TaskScopeEntryInput,
   TaskScopeRow,
   TokenTotal,
   TokenUsage,
@@ -472,6 +473,10 @@ export const api = {
       credentials?: TaskCredentialInput[];
       // Code the task audits: repositories fetched into the task sandbox before the first agent round.
       sources?: CodeSourceInput[];
+      // The project the task is created for, and the scope rows the operator declared (usually addresses
+      // of that project). The link is a record; only the scope rows reach the task's scope.
+      projectId?: number;
+      scope?: TaskScopeEntryInput[];
       targetGate?: boolean; // omitted = backend default (on for scoped tasks); false = explicit opt-out
       turbo?: boolean; // omitted = off
     },
@@ -498,6 +503,8 @@ export const api = {
         intercept_rules: input.interceptRules ?? [], // task-level asset interception rules
         credentials: input.credentials ?? [], // test accounts declared at creation; an empty password = the agent generates and records it (#3)
         sources: input.sources, // undefined is dropped by JSON.stringify: the backend defaults to none
+        project_id: input.projectId ?? null,
+        scope: input.scope ?? [],
         target_gate: input.targetGate, // undefined is dropped by JSON.stringify: the backend then defaults it on for scoped tasks
         turbo: input.turbo, // undefined is dropped by JSON.stringify, so an untouched form sends the same payload as before
       },

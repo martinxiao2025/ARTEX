@@ -1,3 +1,5 @@
+import { missingProjectResources, projectScopeProposals, scopeProposalFor } from "@/lib/project-resources";
+
 import {
   archiveCheckoutName,
   canSaveCategoryDefaults,
@@ -9,6 +11,7 @@ import {
   createTaskSheetReducer,
   formTimeoutSeconds,
   initialCreateTaskSheetState,
+  scopeEntries,
   sshHost,
 } from "./create-task-sheet.reducer.ts";
 import assert from "node:assert/strict";
@@ -330,4 +333,152 @@ test("an archive's checkout keeps its name's case without the extension; an SSH 
   assert.equal(sshHost("ssh://git@gitlab.example.com:2222/group/shop.git"), "gitlab.example.com");
   assert.equal(sshHost("https://github.com/org/shop.git"), "");
   assert.equal(sshHost(""), "");
+});
+
+const billing = {
+  id: 7,
+  name: "Billing",
+  company_id: 3,
+  description: "",
+  resources: {
+    repo_url: "git@gitlab.example.com:acme/billing",
+    repo_ref: "main",
+    repo_credential_id: 12,
+    deploy_urls: ["https://203.0.113.10:8443/", "Billing.Example.invalid/app"],
+    prod_urls: ["billing.example.com", "203.0.113.10:8443"],
+    package_name: "com.example.billing",
+    owner: "",
+    contact: "",
+  },
+};
+
+test("a project address becomes one scope entry: the IP itself, or the host alone", () => {
+  assert.deepEqual(scopeProposalFor("https://203.0.113.10:8443/"), { kind: "ip", value: "203.0.113.10" });
+  assert.deepEqual(scopeProposalFor("Billing.Example.invalid/app"), {
+    kind: "subdomain",
+    value: "billing.example.invalid",
+  });
+  assert.deepEqual(scopeProposalFor("billing.example.com:8080"), { kind: "subdomain", value: "billing.example.com" });
+  assert.deepEqual(scopeProposalFor("http://[2001:db8::1]:8080/"), { kind: "ip", value: "2001:db8::1" });
+  assert.equal(scopeProposalFor("  "), null);
+  assert.equal(scopeProposalFor("http://"), null);
+});
+
+test("a project's addresses are proposed as scope: deployment ticked, production unticked", () => {
+  assert.deepEqual(projectScopeProposals(billing), [
+    { kind: "subdomain", value: "billing.example.com", enabled: false, source: "prod" },
+    // Listed as both deployment and production: proposed once, unticked.
+    { kind: "ip", value: "203.0.113.10", enabled: false, source: "prod" },
+    { kind: "subdomain", value: "billing.example.invalid", enabled: true, source: "deploy" },
+    { kind: "app", value: "com.example.billing", enabled: true, source: "package" },
+  ]);
+  assert.deepEqual(projectScopeProposals(null), []);
+  assert.deepEqual(projectScopeProposals(undefined), []);
+});
+
+test("choosing a project proposes its scope, brings in its repository and links its company", () => {
+  const s = reduce([{ type: "projectChosen", project: billing }]);
+  assert.equal(s.form.projectID, 7);
+  assert.deepEqual(
+    s.form.projectScope.map((proposal) => proposal.enabled),
+    [false, false, true, true],
+  );
+  assert.deepEqual(s.form.codeSources, [
+    {
+      id: "project-7",
+      url: "git@gitlab.example.com:acme/billing",
+      ref: "main",
+      name: "",
+      credentialId: "12",
+      fullHistory: false,
+      fromProject: true,
+    },
+  ]);
+  assert.deepEqual(s.form.companyIDs, [3]);
+  assert.equal(s.form.companyFromProject, 3);
+  // A project presets no text, so the form still counts as untouched for a category.
+  assert.equal(createTaskFormIsPristine(s.form), true);
+
+  // Only the ticked addresses are sent.
+  const ticked = reduce([{ type: "projectScopeToggled", index: 0, enabled: true }], s);
+  assert.deepEqual(scopeEntries(ticked.form), [
+    { kind: "subdomain", value: "billing.example.com" },
+    { kind: "subdomain", value: "billing.example.invalid" },
+    { kind: "app", value: "com.example.billing" },
+  ]);
+});
+
+test("changing the project takes back out what the previous one brought and keeps what the operator added", () => {
+  const own = reduce([
+    { type: "codeSourceAdded", id: "own" },
+    { type: "codeSourceChanged", index: 0, patch: { url: "https://github.com/org/web.git" } },
+    { type: "formFieldChanged", patch: { companyIDs: [4] } },
+  ]);
+  const first = reduce([{ type: "projectChosen", project: billing }], own);
+  assert.deepEqual(first.form.companyIDs, [4, 3]);
+  // The repository the project brought in is edited: it is the operator's from now on.
+  const edited = reduce([{ type: "codeSourceChanged", index: 1, patch: { ref: "release" } }], first);
+
+  const shop = {
+    ...billing,
+    id: 8,
+    name: "Shop",
+    company_id: 5,
+    resources: {
+      ...billing.resources,
+      repo_url: "",
+      repo_ref: "",
+      repo_credential_id: 0,
+      deploy_urls: ["shop.example.invalid"],
+      prod_urls: [],
+      package_name: "",
+    },
+  };
+  const next = reduce([{ type: "projectChosen", project: shop }], edited);
+  assert.equal(next.form.projectID, 8);
+  assert.deepEqual(next.form.companyIDs, [4, 5]);
+  assert.deepEqual(
+    next.form.codeSources.map((source) => [source.url, source.ref]),
+    [
+      ["https://github.com/org/web.git", ""],
+      ["git@gitlab.example.com:acme/billing", "release"],
+    ],
+  );
+  assert.deepEqual(next.form.projectScope, [
+    { kind: "subdomain", value: "shop.example.invalid", enabled: true, source: "deploy" },
+  ]);
+
+  const none = reduce([{ type: "projectChosen", project: null }], next);
+  assert.equal(none.form.projectID, undefined);
+  assert.deepEqual(none.form.projectScope, []);
+  assert.deepEqual(none.form.companyIDs, [4]);
+});
+
+test("a company the operator took out is no longer the project's to take back out", () => {
+  const removed = reduce([
+    { type: "projectChosen", project: billing },
+    { type: "formFieldChanged", patch: { companyIDs: [] } },
+  ]);
+  assert.equal(removed.form.companyFromProject, null);
+  // Re-added by hand: it stays when the project changes.
+  const readded = reduce([{ type: "formFieldChanged", patch: { companyIDs: [3] } }], removed);
+  const standalone = { ...billing, id: 9, company_id: null };
+  assert.deepEqual(reduce([{ type: "projectChosen", project: standalone }], readded).form.companyIDs, [3]);
+});
+
+test("a category's required resources are read against the chosen project", () => {
+  assert.deepEqual(missingProjectResources(dast, undefined), ["deploy_urls"]);
+  assert.deepEqual(missingProjectResources(dast, billing), []);
+  assert.deepEqual(missingProjectResources(label, undefined), []);
+  const bare = { ...billing, resources: { ...billing.resources, deploy_urls: [], prod_urls: [] } };
+  const picky = {
+    ...dast,
+    resource_fields: [
+      { key: "deploy_urls", required: true },
+      { key: "repo_url", required: true },
+      { key: "owner", required: false },
+    ],
+  };
+  assert.deepEqual(missingProjectResources(picky, bare), ["deploy_urls"]);
+  assert.deepEqual(missingProjectResources(undefined, bare), []);
 });

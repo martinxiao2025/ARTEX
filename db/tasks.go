@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -72,6 +73,72 @@ type Task struct {
 	TaskMode            string   `json:"task_mode"`
 	CoverageProfile     string   `json:"coverage_profile,omitempty"`
 	CoverageRiskClasses []string `json:"coverage_risk_classes,omitempty"`
+	// ProjectID is the project the task was created for; nil = none. ProjectName is
+	// read back with the task and is "" without a project.
+	ProjectID   *int64 `json:"project_id,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+}
+
+// TaskScopeEntry is one task-scope row an operator declares when creating a task.
+type TaskScopeEntry struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// MaxTaskScopeEntries bounds the scope rows one task can be created with.
+const MaxTaskScopeEntries = 64
+
+// maxTaskScopeEntryBytes bounds one declared scope value. The kinds accepted at
+// creation hold a host, an address or a package name, all far below this.
+const maxTaskScopeEntryBytes = 512
+
+// taskScopeEntryKinds are the scope kinds a task can be created with. A company
+// is attached through company_ids (it snapshots egress), and icp/keyword rules
+// are company scope, not task scope.
+var taskScopeEntryKinds = map[string]bool{
+	"root_domain": true, "subdomain": true, "ip": true, "cidr": true, "app": true,
+}
+
+var (
+	ErrTaskScopeInvalid = errors.New("invalid task scope entry")
+
+	// ErrTaskCategoryResourcesMissing reports a category whose required project
+	// resources the task's project does not carry (or no project at all).
+	ErrTaskCategoryResourcesMissing = errors.New("the category requires project resources that are missing")
+)
+
+// NormalizeTaskScopeEntries checks the scope entries of a task creation before
+// anything is written. The value itself is normalized by the scope path that
+// writes the row, inside the task's transaction, so a bad value rolls the task
+// back instead of leaving it half-created.
+func NormalizeTaskScopeEntries(entries []TaskScopeEntry) ([]TaskScopeEntry, error) {
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	if len(entries) > MaxTaskScopeEntries {
+		return nil, fmt.Errorf("%w: got more than %d entries", ErrTaskScopeInvalid, MaxTaskScopeEntries)
+	}
+	seen := make(map[string]struct{}, len(entries))
+	out := make([]TaskScopeEntry, 0, len(entries))
+	for i, entry := range entries {
+		value := strings.TrimSpace(entry.Value)
+		if !taskScopeEntryKinds[entry.Kind] {
+			return nil, fmt.Errorf("%w: entry %d has unsupported kind %q (root_domain/subdomain/ip/cidr/app)", ErrTaskScopeInvalid, i+1, entry.Kind)
+		}
+		if value == "" {
+			return nil, fmt.Errorf("%w: entry %d has an empty value", ErrTaskScopeInvalid, i+1)
+		}
+		if len(value) > maxTaskScopeEntryBytes {
+			return nil, fmt.Errorf("%w: entry %d is longer than %d bytes", ErrTaskScopeInvalid, i+1, maxTaskScopeEntryBytes)
+		}
+		key := entry.Kind + "\x00" + value
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, TaskScopeEntry{Kind: entry.Kind, Value: value})
+	}
+	return out, nil
 }
 
 // TaskDeleteResult reports optional related-data cleanup performed in the same
@@ -217,6 +284,17 @@ type TaskCreateOptions struct {
 	// caller task itself holds operator-approved links to; with no task caller
 	// nothing is auto-approved (#841, review 6154399166).
 	CompanyScopeCallerID int64
+	// ProjectID is the project the task is created for; 0 = no project. It must
+	// exist. The link is a record of where the task came from: nothing of the
+	// project reaches the task's scope unless it is declared in ScopeEntries.
+	ProjectID int64
+	// ScopeEntries are task-scope rows the operator declared when creating the
+	// task, typically addresses chosen from the project's resources. They are
+	// written in the task's transaction as operator-approved rows, through the
+	// same path as a scope row added from the task page. Only the operator's
+	// create-task path sets them: spawn_task leaves them empty, so an agent
+	// cannot grant itself scope this way.
+	ScopeEntries []TaskScopeEntry
 }
 
 // CreateTaskWithOptions creates an exploration, task, direct source relations,
@@ -230,6 +308,10 @@ func (d *DB) CreateTaskWithOptions(description, goal string, opts TaskCreateOpti
 		return nil, err
 	}
 	opts.CompanyIDs = companyIDs
+	scopeEntries, err := NormalizeTaskScopeEntries(opts.ScopeEntries)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := d.Begin()
 	if err != nil {
 		return nil, err
@@ -271,16 +353,49 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 		riskClassesJSON = []byte("[]")
 	}
 	var categoryName string
+	var requiredResources []string
 	if opts.CategoryID != nil {
 		if *opts.CategoryID <= 0 {
 			return nil, fmt.Errorf("%w: category id must be positive", ErrTaskCategoryInvalid)
 		}
-		if err := tx.QueryRow(`SELECT name FROM task_categories WHERE id=$1`, *opts.CategoryID).Scan(&categoryName); err != nil {
+		var rawFields []byte
+		if err := tx.QueryRow(`SELECT name, COALESCE(resource_fields,'[]'::jsonb) FROM task_categories WHERE id=$1`, *opts.CategoryID).Scan(&categoryName, &rawFields); err != nil {
 			if err == sql.ErrNoRows {
 				return nil, ErrTaskCategoryNotFound
 			}
 			return nil, err
 		}
+		var fields []TaskCategoryResourceField
+		if err := json.Unmarshal(rawFields, &fields); err != nil {
+			return nil, fmt.Errorf("category %d resource fields: %w", *opts.CategoryID, err)
+		}
+		for _, field := range fields {
+			if field.Required {
+				requiredResources = append(requiredResources, field.Key)
+			}
+		}
+	}
+	var projectID *int64
+	var projectName string
+	var projectResources ProjectResources
+	if opts.ProjectID != 0 {
+		var rawResources []byte
+		if err := tx.QueryRow(`SELECT name, resources FROM projects WHERE id=$1`, opts.ProjectID).Scan(&projectName, &rawResources); err != nil {
+			if err == sql.ErrNoRows {
+				return nil, ErrProjectNotFound
+			}
+			return nil, err
+		}
+		if err := json.Unmarshal(rawResources, &projectResources); err != nil {
+			return nil, fmt.Errorf("project %d resources: %w", opts.ProjectID, err)
+		}
+		id := opts.ProjectID
+		projectID = &id
+	}
+	// A category's required resources are what a task of that kind needs from its
+	// project. Without a project nothing can cover them, so the list is all missing.
+	if missing := projectResources.Missing(requiredResources); len(missing) > 0 {
+		return nil, fmt.Errorf("%w: category %q requires %s", ErrTaskCategoryResourcesMissing, categoryName, strings.Join(missing, ", "))
 	}
 	var active *int64
 	if len(opts.LLMProfileIDs) > 0 {
@@ -293,6 +408,7 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 	}
 	t := &Task{
 		Name: opts.Name, CategoryID: opts.CategoryID, CategoryName: categoryName,
+		ProjectID: projectID, ProjectName: projectName,
 		Description: description, Goal: goal, ExplorationID: expID,
 		LLMProfileID: active, ActiveLLMProfileID: active,
 		LLMProfileIDs:  append([]int64(nil), opts.LLMProfileIDs...),
@@ -310,7 +426,7 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 		rotate = *opts.LLMRotate
 	}
 	t.LLMRotate = rotate
-	hasScope := len(opts.CompanyIDs) > 0 || len(opts.InterceptRules) > 0
+	hasScope := len(opts.CompanyIDs) > 0 || len(opts.InterceptRules) > 0 || len(scopeEntries) > 0
 	targetGateOptOut := false
 	if opts.TargetGate != nil {
 		t.TargetGate = *opts.TargetGate
@@ -319,9 +435,9 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 		t.TargetGate = hasScope
 	}
 	if err := tx.QueryRow(`
-INSERT INTO tasks(name, category_id, description, goal, exploration_id, llm_profile_id, active_llm_profile_id, timeout_seconds, plan_heartbeat_seconds, plan_quiet_mode, coverage_enabled, llm_rotate, target_gate, target_gate_opt_out, task_mode, coverage_profile, coverage_risk_classes, turbo)
-VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-RETURNING id, status, paused, created_at`, opts.Name, opts.CategoryID, description, goal, expID, active, opts.TimeoutSeconds, opts.PlanHeartbeatSeconds, quietMode, coverageEnabled, rotate, t.TargetGate, targetGateOptOut, taskMode, coverageProfile, string(riskClassesJSON), opts.Turbo).Scan(&t.ID, &t.Status, &t.Paused, &t.CreatedAt); err != nil {
+INSERT INTO tasks(name, category_id, description, goal, exploration_id, llm_profile_id, active_llm_profile_id, timeout_seconds, plan_heartbeat_seconds, plan_quiet_mode, coverage_enabled, llm_rotate, target_gate, target_gate_opt_out, task_mode, coverage_profile, coverage_risk_classes, turbo, project_id)
+VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+RETURNING id, status, paused, created_at`, opts.Name, opts.CategoryID, description, goal, expID, active, opts.TimeoutSeconds, opts.PlanHeartbeatSeconds, quietMode, coverageEnabled, rotate, t.TargetGate, targetGateOptOut, taskMode, coverageProfile, string(riskClassesJSON), opts.Turbo, projectID).Scan(&t.ID, &t.Status, &t.Paused, &t.CreatedAt); err != nil {
 		return nil, err
 	}
 	t.Turbo = opts.Turbo
@@ -343,6 +459,20 @@ RETURNING id, status, paused, created_at`, opts.Name, opts.CategoryID, descripti
 	}
 	if err := insertTaskInterceptRules(tx, t.ID, opts.InterceptRules); err != nil {
 		return nil, err
+	}
+	if len(scopeEntries) > 0 {
+		// The declared scope goes through the same path as a scope row an operator
+		// adds from the task page: approved, source manual, in this transaction.
+		scoped := &AssetStore{db: d, company: d.Companies(), tx: tx}
+		reason := "task creation"
+		if projectID != nil {
+			reason = "project: " + projectName
+		}
+		for i, entry := range scopeEntries {
+			if _, err := scoped.addScopeInternal(t.ID, entry.Kind, entry.Value, reason, "manual", true, false); err != nil {
+				return nil, fmt.Errorf("%w: entry %d (%s): %v", ErrTaskScopeInvalid, i+1, entry.Kind, err)
+			}
+		}
 	}
 	if t.Turbo {
 		if err := promoteTaskScopeForTurboTx(tx, t.ID); err != nil {
@@ -539,12 +669,13 @@ func insertTaskLLMProfiles(tx *sql.Tx, taskID int64, profileIDs []int64) error {
 
 const taskCols = `id, COALESCE(name,''), category_id,
 COALESCE((SELECT category.name FROM task_categories category WHERE category.id=tasks.category_id),''),
-description, goal, exploration_id, status, paused, queued, queued_at, COALESCE(queue_mode,''), llm_profile_id, active_llm_profile_id, COALESCE(parent_ref,''), pinned_at, created_at, completed_at, COALESCE(timeout_seconds,0), COALESCE(plan_heartbeat_seconds,300), COALESCE(plan_quiet_mode,true), COALESCE(coverage_enabled,true), COALESCE(llm_rotate,false), first_run_at, deadline_at, target_gate, COALESCE(task_mode,'goal'), COALESCE(coverage_profile,''), COALESCE(coverage_risk_classes,'[]'::jsonb), turbo`
+description, goal, exploration_id, status, paused, queued, queued_at, COALESCE(queue_mode,''), llm_profile_id, active_llm_profile_id, COALESCE(parent_ref,''), pinned_at, created_at, completed_at, COALESCE(timeout_seconds,0), COALESCE(plan_heartbeat_seconds,300), COALESCE(plan_quiet_mode,true), COALESCE(coverage_enabled,true), COALESCE(llm_rotate,false), first_run_at, deadline_at, target_gate, COALESCE(task_mode,'goal'), COALESCE(coverage_profile,''), COALESCE(coverage_risk_classes,'[]'::jsonb), turbo, project_id,
+COALESCE((SELECT project.name FROM projects project WHERE project.id=tasks.project_id),'')`
 
 func scanTask(sc interface{ Scan(...any) error }) (*Task, error) {
 	var t Task
 	var rawRiskClasses []byte
-	if err := sc.Scan(&t.ID, &t.Name, &t.CategoryID, &t.CategoryName, &t.Description, &t.Goal, &t.ExplorationID, &t.Status, &t.Paused, &t.Queued, &t.QueuedAt, &t.QueueMode, &t.LLMProfileID, &t.ActiveLLMProfileID, &t.ParentRef, &t.PinnedAt, &t.CreatedAt, &t.CompletedAt, &t.TimeoutSeconds, &t.PlanHeartbeatSeconds, &t.PlanQuietMode, &t.CoverageEnabled, &t.LLMRotate, &t.FirstRunAt, &t.DeadlineAt, &t.TargetGate, &t.TaskMode, &t.CoverageProfile, &rawRiskClasses, &t.Turbo); err != nil {
+	if err := sc.Scan(&t.ID, &t.Name, &t.CategoryID, &t.CategoryName, &t.Description, &t.Goal, &t.ExplorationID, &t.Status, &t.Paused, &t.Queued, &t.QueuedAt, &t.QueueMode, &t.LLMProfileID, &t.ActiveLLMProfileID, &t.ParentRef, &t.PinnedAt, &t.CreatedAt, &t.CompletedAt, &t.TimeoutSeconds, &t.PlanHeartbeatSeconds, &t.PlanQuietMode, &t.CoverageEnabled, &t.LLMRotate, &t.FirstRunAt, &t.DeadlineAt, &t.TargetGate, &t.TaskMode, &t.CoverageProfile, &rawRiskClasses, &t.Turbo, &t.ProjectID, &t.ProjectName); err != nil {
 		return nil, err
 	}
 	if len(rawRiskClasses) > 0 {

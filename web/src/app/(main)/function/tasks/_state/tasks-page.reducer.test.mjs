@@ -8,9 +8,9 @@ const task = (id, extra = {}) => ({ id, status: "done", description: "", goal: "
 
 test("hydration applies only the saved filters it is given and marks hydrated", () => {
   const s = reduce([{ type: "filtersHydrated", status: "running" }]);
-  assert.deepEqual(s.filters, { query: "", status: "running", category: "all", hydrated: true });
+  assert.deepEqual(s.filters, { query: "", status: "running", category: "all", project: "all", hydrated: true });
   const none = reduce([{ type: "filtersHydrated" }]);
-  assert.deepEqual(none.filters, { query: "", status: "all", category: "all", hydrated: true });
+  assert.deepEqual(none.filters, { query: "", status: "all", category: "all", project: "all", hydrated: true });
 });
 
 test("loading tasks prunes selections whose task disappeared", () => {
@@ -34,4 +34,40 @@ test("category move updates only the moved task, from the latest list", () => {
   const un = tasksPageReducer(s, { type: "taskCategoryMoved", taskID: "1", category: null });
   assert.equal(un.tasks[0].category_id, undefined);
   assert.equal(un.tasks[0].category_name, undefined);
+});
+
+test("the project filter comes back to every project when its project is not in the list", () => {
+  const projects = [
+    { id: 7, name: "Billing" },
+    { id: 8, name: "Shop" },
+  ];
+  // The list arrives after the saved filter.
+  const after = reduce([
+    { type: "filtersHydrated", project: "7" },
+    { type: "projectsLoaded", projects },
+  ]);
+  assert.equal(after.filters.project, "7");
+  const gone = reduce([
+    { type: "filtersHydrated", project: "9" },
+    { type: "projectsLoaded", projects },
+  ]);
+  assert.equal(gone.filters.project, "all");
+  assert.equal(gone.projectsLoaded, true);
+  // The list arrives before the saved filter, or a project goes away while the page is open.
+  const before = reduce([
+    { type: "projectsLoaded", projects },
+    { type: "filtersHydrated", project: "8" },
+  ]);
+  assert.equal(before.filters.project, "8");
+  const removed = tasksPageReducer(
+    reduce([
+      { type: "projectsLoaded", projects },
+      { type: "filtersHydrated", project: "8" },
+    ]),
+    { type: "projectsLoaded", projects: [projects[0]] },
+  );
+  assert.equal(removed.filters.project, "all");
+  // A project chosen by the operator stays until the list says otherwise.
+  const pending = reduce([{ type: "filtersChanged", patch: { project: "8" } }]);
+  assert.equal(pending.filters.project, "8");
 });

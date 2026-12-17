@@ -9,6 +9,7 @@ import {
   isCompanyScopeKind,
   normalizeCompanyScopeValue,
 } from "../company-scope";
+import { projectHasResource } from "../project-resources";
 import type {
   Activity,
   ArchiveBatchItem,
@@ -22,6 +23,7 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  Project,
   ScopeRow,
   Task,
   TaskArchive,
@@ -231,6 +233,7 @@ function stopMockRetest(conversationID: number) {
 }
 const mockIntents = structuredClone(D.intents);
 const mockCompanies = structuredClone(D.companies);
+const mockProjects = structuredClone(D.projects);
 const mockAssets = structuredClone(D.assets);
 const mockActivity = structuredClone(D.activity);
 type MockTaskArchiveSnapshot = {
@@ -244,6 +247,21 @@ const mockTaskArchives: MockTaskArchive[] = [];
 let nextMockTaskArchiveID = 1;
 const mockTaskAssetIDs = new Map(D.tasks.map((task, index) => [task.id, index + 1]));
 const mockTaskScopes = new Map<string, TaskScopeRow[]>();
+
+/** An operator-approved scope row as the server stores it: the kind decides which column carries the value. */
+function mockScopeRow(taskID: string, kind: TaskScopeRow["kind"], value: string): TaskScopeRow {
+  const row: TaskScopeRow = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    task_id: mockTaskAssetID(taskID) ?? Number(taskID),
+    kind,
+    source: "manual",
+    approved_by_operator: true,
+  };
+  if (kind === "root_domain" || kind === "subdomain") row.domain = value;
+  else if (kind === "ip" || kind === "cidr") row.net = value;
+  else row.value = value;
+  return row;
+}
 const mockDreamerSettings = new Map<string, { enabled: boolean; revision: string }>();
 type MockTaskAssetSource = Pick<Asset, "task_source" | "task_source_summary" | "task_source_node_id">;
 const mockTaskAssetSources = new Map<string, MockTaskAssetSource>();
@@ -1217,6 +1235,78 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return publicMockTaskArchive(mockArchiveTask(seg[1]));
   }
 
+  // ── projects ──
+  if (path === "/projects" && m === "GET") {
+    const companyID = q.get("company_id");
+    return {
+      projects: companyID ? mockProjects.filter((project) => project.company_id === Number(companyID)) : mockProjects,
+    };
+  }
+  if (path === "/projects" && m === "POST") {
+    const name = normalizedName(b.name);
+    if (!name) throw new Error("invalid project: name is required");
+    if (mockProjects.some((project) => project.name.toLowerCase() === name.toLowerCase())) {
+      throw new Error("project name already exists");
+    }
+    const companyID = typeof b.company_id === "number" ? b.company_id : null;
+    const company = companyID === null ? undefined : mockCompanies.find((item) => item.id === companyID);
+    if (companyID !== null && !company) throw new Error("invalid project: the linked company does not exist");
+    const now = new Date().toISOString();
+    const project: Project = {
+      id: mockProjects.reduce((maximum, item) => Math.max(maximum, item.id), 0) + 1,
+      name,
+      company_id: companyID,
+      company_name: company?.name,
+      description: String(b.description ?? "").trim(),
+      resources: (b.resources ?? {}) as Project["resources"],
+      created_by: "demo",
+      created_at: now,
+      updated_at: now,
+    };
+    mockProjects.push(project);
+    return project;
+  }
+  if (seg[0] === "projects" && seg.length === 2 && m === "PATCH") {
+    const project = mockProjects.find((item) => item.id === Number(seg[1]));
+    if (!project) throw new Error("project not found");
+    // Only the keys present are written; company_id null makes the project standalone.
+    if (b.name !== undefined) {
+      const name = normalizedName(b.name);
+      if (!name) throw new Error("invalid project: name is required");
+      if (mockProjects.some((item) => item.id !== project.id && item.name.toLowerCase() === name.toLowerCase())) {
+        throw new Error("project name already exists");
+      }
+      project.name = name;
+      for (const task of mockTasks) {
+        if (task.project_id === project.id) task.project_name = name;
+      }
+    }
+    if (b.company_id !== undefined) {
+      const companyID = typeof b.company_id === "number" ? b.company_id : null;
+      const company = companyID === null ? undefined : mockCompanies.find((item) => item.id === companyID);
+      if (companyID !== null && !company) throw new Error("invalid project: the linked company does not exist");
+      project.company_id = companyID;
+      project.company_name = company?.name;
+    }
+    if (b.description !== undefined) project.description = String(b.description).trim();
+    if (b.resources !== undefined) project.resources = b.resources as Project["resources"];
+    project.updated_at = new Date().toISOString();
+    return project;
+  }
+  if (seg[0] === "projects" && seg.length === 2 && m === "DELETE") {
+    const projectID = Number(seg[1]);
+    const index = mockProjects.findIndex((item) => item.id === projectID);
+    if (index < 0) throw new Error("project not found");
+    mockProjects.splice(index, 1);
+    // As on the server: the tasks stay, only without their project.
+    for (const task of mockTasks) {
+      if (task.project_id !== projectID) continue;
+      task.project_id = undefined;
+      task.project_name = undefined;
+    }
+    return { deleted: projectID };
+  }
+
   // ── tasks ──
   if (path === "/tasks" && m === "GET") {
     sortMockTasks();
@@ -1236,13 +1326,29 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const categoryID = typeof b.category_id === "number" ? b.category_id : undefined;
     const category = categoryID === undefined ? undefined : mockTaskCategories.find((item) => item.id === categoryID);
     if (categoryID !== undefined && !category) throw new Error("task category not found");
+    // The project is context for the task; only the scope the operator ticked is a grant.
+    const projectID = typeof b.project_id === "number" ? b.project_id : undefined;
+    const project = projectID === undefined ? undefined : mockProjects.find((item) => item.id === projectID);
+    if (projectID !== undefined && !project) throw new Error("project not found or invalid");
+    const scopeEntries = (Array.isArray(b.scope) ? b.scope : []) as { kind?: unknown; value?: unknown }[];
+    if (category && project) {
+      const missing = (category.resource_fields ?? []).filter(
+        (field) => field.required && !projectHasResource(project, field.key),
+      );
+      if (missing.length > 0) throw new Error(`category ${category.name} requires ${missing.join(", ")}`);
+    }
     const requestedTargetGate = typeof b.target_gate === "boolean" ? b.target_gate : undefined;
-    const hasScope = companyIDs.length > 0 || (Array.isArray(b.intercept_rules) && b.intercept_rules.length > 0);
+    const hasScope =
+      companyIDs.length > 0 ||
+      scopeEntries.length > 0 ||
+      (Array.isArray(b.intercept_rules) && b.intercept_rules.length > 0);
     const created: Task & { target_gate_opt_out?: boolean } = {
       id,
       name: String(b.name ?? ""),
       category_id: category?.id,
       category_name: category?.name,
+      project_id: project?.id,
+      project_name: project?.name,
       description: String(b.description ?? "New task"),
       goal: String(b.goal ?? ""),
       status: "created",
@@ -1270,6 +1376,15 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
     const numericTaskID = nextMockTaskAssetID++;
     mockTaskAssetIDs.set(id, numericTaskID);
+    // The ticked addresses of the project become the task's operator-approved scope.
+    if (scopeEntries.length > 0) {
+      mockTaskScopes.set(
+        id,
+        scopeEntries.map((entry) =>
+          mockScopeRow(id, String(entry.kind ?? "") as TaskScopeRow["kind"], String(entry.value ?? "").trim()),
+        ),
+      );
+    }
     const selectedCompanies = new Set(companyIDs);
     for (const asset of mockAssets) {
       if (asset.company_id === undefined || !selectedCompanies.has(asset.company_id)) continue;
@@ -1596,17 +1711,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "tasks" && seg[2] === "scope" && seg.length === 3 && m === "POST") {
     const current = mockTaskScopes.get(seg[1]) ?? [];
     const kind = String(b.kind ?? "") as TaskScopeRow["kind"];
-    const value = String(b.value ?? "").trim();
-    const row: TaskScopeRow = {
-      id: Date.now(),
-      task_id: mockTaskAssetID(seg[1]) ?? Number(seg[1]),
-      kind,
-      source: "manual",
-      approved_by_operator: true,
-    };
-    if (kind === "root_domain" || kind === "subdomain") row.domain = value;
-    else if (kind === "ip" || kind === "cidr") row.net = value;
-    else row.value = value;
+    const row = mockScopeRow(seg[1], kind, String(b.value ?? "").trim());
     mockTaskScopes.set(seg[1], [...current, row]);
     return row;
   }

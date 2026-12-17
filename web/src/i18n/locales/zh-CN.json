@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "该分类当前存储的默认值将被表单现有内容替换。该分类的新任务从这些值起步；已有任务不变。",
   "Category defaults saved": "分类默认值已保存",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "分类用于任务的筛选与归档，并可承载某一类任务的初始化信息；在这里改名或移动任务不影响任务的运行，删除分类会将其任务移入「未分类」。",
-  "Manage categories and their initialization info": "管理分类及其初始化信息"
+  "Manage categories and their initialization info": "管理分类及其初始化信息",
+  "Project": "项目",
+  "Project (optional)": "项目（可选）",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "被测系统。它的地址会被提议为范围，它的仓库会成为代码源，它的企业会被关联；在任务创建之前，这些都不生效。",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "该任务分类要求其项目具备：{resources}。请选择具备这些内容的项目，或在项目页面补全该项目。",
+  "The category needs a project carrying: {resources}": "该任务分类需要一个具备以下内容的项目：{resources}",
+  "Proposed scope": "建议的范围",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "勾选本任务可以测试的地址。任务创建时，它们会成为操作员已审批的范围；生产地址默认不勾选，除非你自行勾选。",
+  "The project records no address and no package name, so nothing is proposed as scope.": "该项目没有记录地址和包名，因此没有可提议的范围。",
+  "Production address": "生产地址",
+  "No tasks yet": "还没有任务",
+  "New task for this project": "为该项目新建任务"
 }

@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Nilai bawaan yang tersimpan di kategori ini diganti dengan isi formulir saat ini. Tugas baru dalam kategori ini dimulai dari nilai tersebut; tugas yang sudah ada tidak berubah.",
   "Category defaults saved": "Nilai bawaan kategori disimpan",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "Kategori mengelompokkan tugas untuk penyaringan dan pengarsipan, dan dapat menyimpan informasi inisialisasi suatu jenis tugas; mengganti nama dan memindahkan tugas di sini tidak pernah memengaruhi cara tugas berjalan, dan menghapus kategori memindahkan tugasnya ke Tidak Berkategori.",
-  "Manage categories and their initialization info": "Kelola kategori dan informasi inisialisasinya"
+  "Manage categories and their initialization info": "Kelola kategori dan informasi inisialisasinya",
+  "Project": "Proyek",
+  "Project (optional)": "Proyek (opsional)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "Sistem yang diuji. Alamatnya diusulkan sebagai cakupan, repositorinya menjadi sumber kode, dan perusahaannya ditautkan; semuanya belum berlaku sampai tugas dibuat.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Kategori ini mengharapkan proyeknya memiliki: {resources}. Pilih proyek yang memilikinya, atau lengkapi proyeknya di halaman proyek.",
+  "The category needs a project carrying: {resources}": "Kategori ini memerlukan proyek yang memiliki: {resources}",
+  "Proposed scope": "Cakupan yang diusulkan",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Centang alamat yang boleh diuji oleh tugas ini. Alamat tersebut menjadi cakupan yang disetujui operator saat tugas dibuat; alamat produksi tetap tidak dicentang kecuali Anda mencentangnya sendiri.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "Proyek ini tidak mencatat alamat maupun nama paket, jadi tidak ada yang diusulkan sebagai cakupan.",
+  "Production address": "Alamat produksi",
+  "No tasks yet": "Belum ada tugas",
+  "New task for this project": "Tugas baru untuk proyek ini"
 }

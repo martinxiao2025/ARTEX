@@ -538,6 +538,33 @@ DROP TRIGGER IF EXISTS trg_task_categories_upd ON task_categories;
 CREATE TRIGGER trg_task_categories_upd BEFORE UPDATE ON task_categories
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- Projects are the systems an operator tests, with where their code is, where they are
+-- deployed for testing and where they run in production (docs/projects.md). A project is
+-- context, never a grant: its resources reach a task only through what the operator chooses
+-- when creating that task. Also added by migration 0043.
+CREATE TABLE IF NOT EXISTS projects (
+    id          BIGSERIAL PRIMARY KEY,
+    name        TEXT NOT NULL
+                CONSTRAINT projects_name_nonblank CHECK (btrim(name) <> '')
+                CONSTRAINT projects_name_limits CHECK (length(name) <= 120 AND name !~ '[[:cntrl:]]'),
+    -- The lower-cased, whitespace-collapsed name: the case-insensitive identity.
+    nkey        TEXT NOT NULL
+                CONSTRAINT projects_nkey_nonblank CHECK (nkey <> ''),
+    -- The company whose system this is. Deleting the company keeps the project.
+    company_id  BIGINT REFERENCES companies(id) ON DELETE SET NULL,
+    description TEXT NOT NULL DEFAULT '',
+    -- The fixed resource catalog the API validates (db/projects.go).
+    resources   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by  TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_projects_nkey ON projects (nkey);
+CREATE INDEX IF NOT EXISTS idx_projects_company ON projects (company_id) WHERE company_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_projects_upd ON projects;
+CREATE TRIGGER trg_projects_upd BEFORE UPDATE ON projects
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 CREATE TABLE IF NOT EXISTS tasks (
     id             BIGSERIAL PRIMARY KEY,
     name           TEXT NOT NULL DEFAULT '',
@@ -614,6 +641,13 @@ CREATE INDEX IF NOT EXISTS idx_tasks_pinned ON tasks(pinned_at DESC)
     WHERE deleted_at IS NULL AND pinned_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived_at DESC)
     WHERE archived_at IS NOT NULL;
+-- The project a task was created for: the system under test whose resources it started
+-- from. A record, never a grant; which of the project's addresses became the task's scope
+-- lives in task_scope. Deleting a project keeps its tasks and only drops the link.
+-- Also added by migration 0046.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id BIGINT REFERENCES projects(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id, created_at DESC)
+    WHERE project_id IS NOT NULL;
 
 -- Cold task archives retain only compact metadata in PostgreSQL. The complete
 -- task payload lives in a versioned .tar.zst package under data/archives/tasks.

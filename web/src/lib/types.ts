@@ -11,6 +11,8 @@ export interface Task {
   name?: string; // optional task name; empty/absent = untitled, display falls back to the description
   category_id?: number;
   category_name?: string;
+  project_id?: number; // the project the task was created for; absent = none
+  project_name?: string;
   pinned?: boolean;
   pinned_at?: string | null;
   description: string;
@@ -87,6 +89,11 @@ export type TaskCategoryDefaults = {
 
 // One key of a project's resources (ProjectResources) that a task of the category expects its project to carry.
 export type TaskCategoryResourceField = { key: ProjectResourceKey; required: boolean };
+
+// One scope row declared when a task is created. The kinds are the ones that hold a host, an address or
+// a package name; a company is linked through company_ids.
+export type TaskScopeKind = "root_domain" | "subdomain" | "ip" | "cidr" | "app";
+export type TaskScopeEntryInput = { kind: TaskScopeKind; value: string };
 
 export type TaskCategoryInput = Pick<TaskCategory, "name"> &
   Partial<Pick<TaskCategory, "description" | "goal" | "intercept_rules" | "task_defaults" | "resource_fields">>;

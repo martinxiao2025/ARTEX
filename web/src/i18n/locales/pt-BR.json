@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Os padrões que esta categoria armazena são substituídos pelo que o formulário contém agora. As novas tarefas da categoria começam com esses valores; as tarefas existentes não são alteradas.",
   "Category defaults saved": "Padrões da categoria salvos",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "As categorias agrupam tarefas para filtragem e arquivamento e podem carregar as informações de inicialização de um tipo de tarefa; renomear e mover tarefas aqui nunca afeta como uma tarefa é executada, e excluir uma categoria move suas tarefas para Sem categoria.",
-  "Manage categories and their initialization info": "Gerenciar as categorias e suas informações de inicialização"
+  "Manage categories and their initialization info": "Gerenciar as categorias e suas informações de inicialização",
+  "Project": "Projeto",
+  "Project (optional)": "Projeto (opcional)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "O sistema em teste. Seus endereços são propostos como escopo, seu repositório vira uma fonte de código e sua empresa é vinculada; nada disso conta até a tarefa ser criada.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Esta categoria espera que seu projeto tenha: {resources}. Escolha um projeto que os tenha ou complete o projeto na página de projetos.",
+  "The category needs a project carrying: {resources}": "A categoria precisa de um projeto que tenha: {resources}",
+  "Proposed scope": "Escopo proposto",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Marque os endereços que esta tarefa pode testar. Eles passam a ser escopo aprovado pelo operador quando a tarefa é criada; os endereços de produção ficam desmarcados, a menos que você mesmo os marque.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "O projeto não registra endereço nem nome de pacote, então nada é proposto como escopo.",
+  "Production address": "Endereço de produção",
+  "No tasks yet": "Ainda não há tarefas",
+  "New task for this project": "Nova tarefa para este projeto"
 }

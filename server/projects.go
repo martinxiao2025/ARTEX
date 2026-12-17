@@ -206,7 +206,9 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 	if request.Resources != nil {
 		patch.Resources = *request.Resources
 	}
-	project, err := pg.PatchProject(r.Context(), id, patch)
+	// Through the manager, so the live task DTOs that reference the project
+	// pick up its new name.
+	project, err := s.m.UpdateProject(r.Context(), id, patch)
 	if err != nil {
 		writeProjectError(w, err)
 		return
@@ -215,7 +217,7 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteProject serves DELETE /api/projects/{id}. A project takes its recorded
-// resources with it and nothing else.
+// resources with it and nothing else: its tasks stay, unlinked.
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
@@ -225,7 +227,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	deleted, err := pg.DeleteProject(r.Context(), id)
+	deleted, err := s.m.DeleteProject(r.Context(), id)
 	if err != nil {
 		writeProjectError(w, err)
 		return

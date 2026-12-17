@@ -11,6 +11,7 @@ import {
   BrainIcon,
   CheckIcon,
   CircleAlertIcon,
+  FolderKanbanIcon,
   FolderOpenIcon,
   PauseIcon,
   PlayIcon,
@@ -537,7 +538,20 @@ function TaskDetailInner() {
             {controlLabel}
           </Button>
         </div>
-        <p className="truncate text-xs text-muted-foreground">{task.goal}</p>
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {/* The project leads to the task list filtered to it. */}
+          {task.project_id !== undefined && task.project_name ? (
+            <Link
+              href={`/function/tasks?project=${task.project_id}`}
+              className="flex min-w-0 shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 underline-offset-4 hover:underline"
+              title={t("Project")}
+            >
+              <FolderKanbanIcon className="size-3.5 shrink-0" />
+              <span className="max-w-64 truncate">{task.project_name}</span>
+            </Link>
+          ) : null}
+          <span className="truncate">{task.goal}</span>
+        </div>
         <ScopeApprovalBanner key={id} taskId={id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">

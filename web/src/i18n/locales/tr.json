@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Bu kategorinin sakladığı varsayılanlar, formun şu anki içeriğiyle değiştirilir. Kategorinin yeni görevleri bu değerlerle başlar; mevcut görevler değiştirilmez.",
   "Category defaults saved": "Kategori varsayılanları kaydedildi",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "Kategoriler görevleri filtreleme ve arşivleme için gruplar ve bir görev türünün başlangıç bilgilerini taşıyabilir; burada yeniden adlandırma ve görev taşıma, bir görevin çalışma biçimini hiçbir zaman etkilemez; bir kategoriyi silmek, görevlerini Kategorisiz bölümüne taşır.",
-  "Manage categories and their initialization info": "Kategorileri ve başlangıç bilgilerini yönet"
+  "Manage categories and their initialization info": "Kategorileri ve başlangıç bilgilerini yönet",
+  "Project": "Proje",
+  "Project (optional)": "Proje (isteğe bağlı)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "Test edilen sistem. Adresleri kapsam olarak önerilir, deposu bir kod kaynağı olur ve şirketi bağlanır; görev oluşturulana kadar hiçbiri geçerli değildir.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Bu kategori, projesinde şunların bulunmasını bekler: {resources}. Bunlara sahip bir proje seçin ya da projeyi projeler sayfasında tamamlayın.",
+  "The category needs a project carrying: {resources}": "Kategori, şu unsurları barındıran bir proje gerektirir: {resources}",
+  "Proposed scope": "Önerilen kapsam",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Bu görevin test edebileceği adresleri işaretleyin. Görev oluşturulduğunda operatör onaylı kapsam olurlar; üretim adresleri, siz işaretlemedikçe işaretsiz kalır.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "Proje hiçbir adres ve paket adı kaydetmiyor, bu yüzden kapsam olarak önerilen bir şey yok.",
+  "Production address": "Üretim adresi",
+  "No tasks yet": "Henüz görev yok",
+  "New task for this project": "Bu proje için yeni görev"
 }

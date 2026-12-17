@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import Link from "next/link";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRoundIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -82,12 +84,24 @@ function AddressesCell({ addresses }: { addresses?: string[] }) {
   );
 }
 
+/** TasksCell counts the tasks of one project; the count leads to the task list filtered to the project. */
+function TasksCell({ count }: { count: number | undefined }) {
+  return (
+    <span className="text-xs">
+      {count === undefined ? "…" : count === 0 ? t("No tasks yet") : t("{count} tasks", { count })}
+    </span>
+  );
+}
+
 function ProjectsTable({
   projects,
+  taskCounts,
   onEdit,
   onDelete,
 }: {
   projects: Project[];
+  /** Tasks per project ID; undefined while the tasks are still being read. */
+  taskCounts: ReadonlyMap<number, number> | undefined;
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
 }) {
@@ -100,6 +114,7 @@ function ProjectsTable({
           <TableHead>{t("Deployment addresses")}</TableHead>
           <TableHead>{t("Production addresses")}</TableHead>
           <TableHead>{t("Owner")}</TableHead>
+          <TableHead>{t("Tasks")}</TableHead>
           <TableHead>{t("Updated")}</TableHead>
           {/* Sticky, as on the tasks page: the row actions stay reachable when the table scrolls. */}
           <TableHead className="sticky right-0 z-10 bg-card text-right shadow-[-1px_0_0_0_hsl(var(--border))]" />
@@ -159,9 +174,23 @@ function ProjectsTable({
                 </div>
               ) : null}
             </TableCell>
+            <TableCell>
+              <Link href={`/function/tasks?project=${project.id}`} className="underline-offset-4 hover:underline">
+                <TasksCell count={taskCounts && (taskCounts.get(project.id) ?? 0)} />
+              </Link>
+            </TableCell>
             <TableCell className="text-xs">{formatShortDateTime(project.updated_at, { year: true })}</TableCell>
             <TableCell className="sticky right-0 z-10 bg-card text-right shadow-[-1px_0_0_0_hsl(var(--border))] group-hover:bg-muted/50">
               <div className="flex items-center justify-end gap-1">
+                {/* Starts a task with the project chosen and its addresses proposed as scope. */}
+                <Button size="icon-sm" variant="ghost" className="size-7" asChild>
+                  <Link
+                    href={`/function/tasks?project=${project.id}&new=1`}
+                    aria-label={t("New task for this project")}
+                  >
+                    <PlusIcon />
+                  </Link>
+                </Button>
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -212,6 +241,18 @@ export default function ProjectsPage() {
     queryFn: () => api.projects(companyId),
   });
   const companies = useQuery({ queryKey: ["companies"], queryFn: () => api.companies() });
+  // The tasks column counts what its link leads to. One read of every task when the page opens is
+  // enough: the task list is where tasks change.
+  const tasks = useQuery({ queryKey: ["tasks"], queryFn: () => api.tasks(null) });
+  const taskCounts = React.useMemo(() => {
+    if (tasks.data === undefined) return undefined;
+    const counts = new Map<number, number>();
+    for (const task of tasks.data.tasks) {
+      if (task.project_id === undefined) continue;
+      counts.set(task.project_id, (counts.get(task.project_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [tasks.data]);
   // The deploy keys are only needed to pick one for a repository, so they are read with the dialog.
   const deployKeys = useQuery({
     queryKey: queryKeys.gitCredentials(),
@@ -274,6 +315,7 @@ export default function ProjectsPage() {
       body = (
         <ProjectsTable
           projects={visible}
+          taskCounts={taskCounts}
           onEdit={(project) => dispatch({ type: "dialogOpened", project })}
           onDelete={(project) => remove.mutate(project)}
         />

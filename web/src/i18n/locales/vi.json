@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Giá trị mặc định mà danh mục này lưu trữ sẽ được thay bằng nội dung hiện tại của biểu mẫu. Các tác vụ mới của danh mục bắt đầu từ các giá trị này; tác vụ đã tồn tại không bị thay đổi.",
   "Category defaults saved": "Đã lưu giá trị mặc định của danh mục",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "Danh mục nhóm các tác vụ để lọc và lưu trữ, đồng thời có thể lưu thông tin khởi tạo của một loại tác vụ; đổi tên và di chuyển tác vụ ở đây không bao giờ ảnh hưởng đến cách tác vụ chạy, còn xóa danh mục sẽ chuyển các tác vụ của nó sang Chưa phân loại.",
-  "Manage categories and their initialization info": "Quản lý các danh mục và thông tin khởi tạo của chúng"
+  "Manage categories and their initialization info": "Quản lý các danh mục và thông tin khởi tạo của chúng",
+  "Project": "Dự án",
+  "Project (optional)": "Dự án (tùy chọn)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "Hệ thống được kiểm thử. Địa chỉ của nó được đề xuất làm phạm vi, kho mã nguồn của nó được đưa vào mã nguồn của tác vụ và công ty của nó được liên kết; chưa có gì có hiệu lực cho đến khi tác vụ được tạo.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Danh mục này yêu cầu dự án của nó phải có: {resources}. Hãy chọn một dự án có các mục đó, hoặc bổ sung cho dự án ở trang dự án.",
+  "The category needs a project carrying: {resources}": "Danh mục này cần một dự án có: {resources}",
+  "Proposed scope": "Phạm vi được đề xuất",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Đánh dấu các địa chỉ mà tác vụ này được phép kiểm thử. Chúng trở thành phạm vi được người vận hành phê duyệt khi tác vụ được tạo; địa chỉ môi trường sản xuất vẫn không được đánh dấu trừ khi bạn tự đánh dấu.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "Dự án không ghi nhận địa chỉ hay tên gói nào, nên không có gì được đề xuất làm phạm vi.",
+  "Production address": "Địa chỉ môi trường sản xuất",
+  "No tasks yet": "Chưa có tác vụ nào",
+  "New task for this project": "Tác vụ mới cho dự án này"
 }

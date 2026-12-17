@@ -3165,5 +3165,16 @@
   "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.": "Les valeurs par défaut que conserve cette catégorie sont remplacées par ce que contient le formulaire actuellement. Les nouvelles tâches de la catégorie démarrent avec ces valeurs ; les tâches existantes ne sont pas modifiées.",
   "Category defaults saved": "Valeurs par défaut de la catégorie enregistrées",
   "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.": "Les catégories groupent des tâches pour les filtrer et les archiver, et peuvent porter les informations d'initialisation d'un type de tâche ; renommer et déplacer des tâches ici n'affecte jamais l'exécution d'une tâche, et supprimer une catégorie déplace ses tâches vers Non catégorisé.",
-  "Manage categories and their initialization info": "Gérer les catégories et leurs informations d'initialisation"
+  "Manage categories and their initialization info": "Gérer les catégories et leurs informations d'initialisation",
+  "Project": "Projet",
+  "Project (optional)": "Projet (facultatif)",
+  "The system under test. Its addresses are proposed as scope, its repository becomes a code source and its company is linked; none of it counts until the task is created.": "Le système testé. Ses adresses sont proposées comme périmètre, son dépôt devient une source de code et sa société est liée ; rien de tout cela ne compte tant que la tâche n'est pas créée.",
+  "This category expects its project to carry: {resources}. Choose a project that has them, or complete the project on the projects page.": "Cette catégorie attend que son projet fournisse : {resources}. Choisissez un projet qui les a, ou complétez le projet sur la page des projets.",
+  "The category needs a project carrying: {resources}": "La catégorie a besoin d'un projet qui fournisse : {resources}",
+  "Proposed scope": "Périmètre proposé",
+  "Tick the addresses this task may test. They become operator-approved scope when the task is created; production addresses stay unticked unless you tick them yourself.": "Cochez les adresses que cette tâche peut tester. Elles deviennent un périmètre approuvé par l'opérateur à la création de la tâche ; les adresses de production restent décochées sauf si vous les cochez vous-même.",
+  "The project records no address and no package name, so nothing is proposed as scope.": "Le projet n'enregistre ni adresse ni nom de paquet : rien n'est proposé comme périmètre.",
+  "Production address": "Adresse de production",
+  "No tasks yet": "Aucune tâche pour l'instant",
+  "New task for this project": "Nouvelle tâche pour ce projet"
 }
