@@ -1364,6 +1364,12 @@ ALTER TABLE findings ADD COLUMN IF NOT EXISTS confidence_rationale TEXT NOT NULL
 -- lessons still read status. Server whitelist, no CHECK (same as status).
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS report_state TEXT NOT NULL DEFAULT 'none';
 CREATE INDEX IF NOT EXISTS idx_findings_report_state ON findings (report_state, created_at DESC);
+-- The project of the task that recorded the finding. It outlives the task (a
+-- finding retained after its task was deleted keeps it) and is dropped when the
+-- project is deleted. Also added by migration 0047.
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS project_id BIGINT REFERENCES projects(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_findings_project ON findings (project_id, created_at DESC)
+    WHERE project_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS traffic_evidence_snapshots (
     id TEXT PRIMARY KEY,

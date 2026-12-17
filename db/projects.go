@@ -108,6 +108,16 @@ func (r ProjectResources) Missing(keys []string) []string {
 	return missing
 }
 
+// ProjectFindingCounts is the findings of one project, bucketed by severity:
+// what the project's tasks recorded, kept after those tasks are deleted.
+type ProjectFindingCounts struct {
+	Total    int `json:"total"`
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Medium   int `json:"medium"`
+	Low      int `json:"low"`
+}
+
 // Project is a row of the projects table.
 type Project struct {
 	ID          int64            `json:"id"`
@@ -117,9 +127,11 @@ type Project struct {
 	CompanyName string           `json:"company_name,omitempty"`
 	Description string           `json:"description"`
 	Resources   ProjectResources `json:"resources"`
-	CreatedBy   string           `json:"created_by,omitempty"`
-	CreatedAt   time.Time        `json:"created_at"`
-	UpdatedAt   time.Time        `json:"updated_at"`
+	// Findings is nil for a project without any finding; reads fill it in.
+	Findings  *ProjectFindingCounts `json:"findings,omitempty"`
+	CreatedBy string                `json:"created_by,omitempty"`
+	CreatedAt time.Time             `json:"created_at"`
+	UpdatedAt time.Time             `json:"updated_at"`
 }
 
 // ProjectInput is the create payload after normalization.
@@ -458,7 +470,46 @@ ORDER BY project.name, project.id`, companyID)
 		}
 		out = append(out, &project)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, d.attachProjectFindingCounts(ctx, out)
+}
+
+// attachProjectFindingCounts fills every project's finding counts with one
+// grouped read. A project without a finding keeps nil.
+func (d *DB) attachProjectFindingCounts(ctx context.Context, projects []*Project) error {
+	if len(projects) == 0 {
+		return nil
+	}
+	rows, err := d.QueryContext(ctx, `SELECT f.project_id, COUNT(*),
+	COUNT(*) FILTER (WHERE f.severity = 'critical'),
+	COUNT(*) FILTER (WHERE f.severity = 'high'),
+	COUNT(*) FILTER (WHERE f.severity = 'medium'),
+	COUNT(*) FILTER (WHERE f.severity = 'low')
+	FROM findings f WHERE f.project_id IS NOT NULL GROUP BY f.project_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byID := make(map[int64]ProjectFindingCounts, len(projects))
+	for rows.Next() {
+		var id int64
+		var counts ProjectFindingCounts
+		if err := rows.Scan(&id, &counts.Total, &counts.Critical, &counts.High, &counts.Medium, &counts.Low); err != nil {
+			return err
+		}
+		byID[id] = counts
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, project := range projects {
+		if counts, ok := byID[project.ID]; ok {
+			project.Findings = &counts
+		}
+	}
+	return nil
 }
 
 // GetProject returns nil when the id does not exist.
@@ -468,6 +519,9 @@ func (d *DB) GetProject(ctx context.Context, id int64) (*Project, error) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := d.attachProjectFindingCounts(ctx, []*Project{&project}); err != nil {
 		return nil, err
 	}
 	return &project, nil

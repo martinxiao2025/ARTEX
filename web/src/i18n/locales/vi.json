@@ -3176,5 +3176,8 @@
   "The project records no address and no package name, so nothing is proposed as scope.": "Dự án không ghi nhận địa chỉ hay tên gói nào, nên không có gì được đề xuất làm phạm vi.",
   "Production address": "Địa chỉ môi trường sản xuất",
   "No tasks yet": "Chưa có tác vụ nào",
-  "New task for this project": "Tác vụ mới cho dự án này"
+  "New task for this project": "Tác vụ mới cho dự án này",
+  "No project": "Không có dự án",
+  "{count} findings": "{count} phát hiện",
+  "Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}": "Nghiêm trọng: {critical} · Cao: {high} · Trung bình: {medium} · Thấp: {low}"
 }

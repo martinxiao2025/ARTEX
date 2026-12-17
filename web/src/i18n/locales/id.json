@@ -3176,5 +3176,8 @@
   "The project records no address and no package name, so nothing is proposed as scope.": "Proyek ini tidak mencatat alamat maupun nama paket, jadi tidak ada yang diusulkan sebagai cakupan.",
   "Production address": "Alamat produksi",
   "No tasks yet": "Belum ada tugas",
-  "New task for this project": "Tugas baru untuk proyek ini"
+  "New task for this project": "Tugas baru untuk proyek ini",
+  "No project": "Tanpa proyek",
+  "{count} findings": "{count} temuan",
+  "Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}": "Kritis: {critical} · Tinggi: {high} · Sedang: {medium} · Rendah: {low}"
 }

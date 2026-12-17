@@ -352,11 +352,34 @@ func TestTasksProjectMigration0046(t *testing.T) {
 
 // The project link is part of the archived task row: it comes back with the
 // task, and is dropped with a warning when the project was deleted meanwhile.
+// The archived findings come back with the same project as their task.
 func TestArchiveRestoreKeepsProjectLink(t *testing.T) {
 	d := openTargetDB(t)
 	ctx := context.Background()
 	project := deployedProject(t, d, fmt.Sprintf("Archived %d", time.Now().UnixNano()))
 	task := targetTask(t, d, TaskCreateOptions{ProjectID: project.ID})
+	const vulnclass = "__archive_project__"
+	finding, err := d.Exploration(task.ExplorationID).RecordFinding(ctx, RecordFindingInput{
+		TaskID: task.ID, ExplorationID: task.ExplorationID, VulnClass: vulnclass,
+		Name: "Finding of an archived project", Severity: "high", Summary: "summary", Evidence: "poc", Worker: "tester",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restoring leaves the task and its finding behind; the finding outlives the
+	// task's cleanup, so it is removed on its own.
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM findings WHERE vulnclass=$1`, vulnclass) })
+	projectOf := func(what string, kept bool) {
+		t.Helper()
+		got, err := d.GetFinding(finding.FindingID)
+		if err != nil || got == nil {
+			t.Fatalf("finding %s = %+v, %v", what, got, err)
+		}
+		hasProject := got.ProjectID != nil && *got.ProjectID == project.ID && got.ProjectName == project.Name
+		if hasProject != kept {
+			t.Fatalf("finding %s has project %v %q, want the project kept = %v", what, got.ProjectID, got.ProjectName, kept)
+		}
+	}
 
 	archiveID, snapshot, records := archiveTargetTask(t, d, task.ID)
 	if _, err := d.QueueTaskArchiveRestore(archiveID); err != nil {
@@ -375,6 +398,7 @@ func TestArchiveRestoreKeepsProjectLink(t *testing.T) {
 	if err != nil || live == nil || live.ProjectID == nil || *live.ProjectID != project.ID || live.ProjectName != project.Name {
 		t.Fatalf("restored task project: task=%+v err=%v", live, err)
 	}
+	projectOf("restored with its project", true)
 
 	archiveID, snapshot, records = archiveTargetTask(t, d, task.ID)
 	if err := deleteProjectRow(d, project.ID); err != nil {
@@ -402,4 +426,7 @@ func TestArchiveRestoreKeepsProjectLink(t *testing.T) {
 	}) {
 		t.Fatalf("warnings = %q, want the deleted project named", warnings)
 	}
+	// The archive still names the deleted project in its findings; the restore
+	// must follow the task rather than refuse on the missing row.
+	projectOf("restored after its project was deleted", false)
 }

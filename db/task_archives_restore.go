@@ -337,6 +337,13 @@ FROM task_archives a WHERE a.id=$1 AND a.task_id=s.task_id AND a.aggregate_stats
 	if err != nil {
 		return nil, err
 	}
+	// A finding keeps the project of its task, which the check above already
+	// settled: an archive written before projects, or one whose project was
+	// deleted meanwhile, restores its findings with none rather than refusing.
+	remappedTables["findings"], err = withArchiveFindingProject(remappedTables["findings"], taskRow["project_id"])
+	if err != nil {
+		return nil, err
+	}
 	// Insert graph rows in foreign-key order. The archived stub has no graph rows,
 	// so an ID conflict signals external corruption and must stop the restore.
 	for _, table := range []string{"exploration_nodes", "exploration_edges", "exploration_anchors", "task_constraints", "activity"} {

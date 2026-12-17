@@ -346,7 +346,7 @@ func TestFindingsCSVNeutralizesFormulas(t *testing.T) {
 		1: `'=HYPERLINK("http://evil.example/x","x")`,
 		2: `'+cmd`,
 		6: `'@SUM(1+1)`,
-		8: `'-2+3`,
+		9: `'-2+3`,
 	}
 	for i, prefix := range want {
 		if row[i] != prefix {

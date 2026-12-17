@@ -93,6 +93,19 @@ function TasksCell({ count }: { count: number | undefined }) {
   );
 }
 
+/** FindingsCell counts the findings a project's tasks recorded; the count leads to the findings filtered to the project. */
+function FindingsCell({ findings }: { findings: Project["findings"] }) {
+  const total = findings?.total ?? 0;
+  return (
+    <span
+      className="text-xs"
+      title={findings ? t("Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}", findings) : undefined}
+    >
+      {total === 0 ? t("No findings yet") : t("{count} findings", { count: total })}
+    </span>
+  );
+}
+
 function ProjectsTable({
   projects,
   taskCounts,
@@ -115,6 +128,7 @@ function ProjectsTable({
           <TableHead>{t("Production addresses")}</TableHead>
           <TableHead>{t("Owner")}</TableHead>
           <TableHead>{t("Tasks")}</TableHead>
+          <TableHead>{t("Findings")}</TableHead>
           <TableHead>{t("Updated")}</TableHead>
           {/* Sticky, as on the tasks page: the row actions stay reachable when the table scrolls. */}
           <TableHead className="sticky right-0 z-10 bg-card text-right shadow-[-1px_0_0_0_hsl(var(--border))]" />
@@ -177,6 +191,11 @@ function ProjectsTable({
             <TableCell>
               <Link href={`/function/tasks?project=${project.id}`} className="underline-offset-4 hover:underline">
                 <TasksCell count={taskCounts && (taskCounts.get(project.id) ?? 0)} />
+              </Link>
+            </TableCell>
+            <TableCell>
+              <Link href={`/function/findings?project=${project.id}`} className="underline-offset-4 hover:underline">
+                <FindingsCell findings={project.findings} />
               </Link>
             </TableCell>
             <TableCell className="text-xs">{formatShortDateTime(project.updated_at, { year: true })}</TableCell>

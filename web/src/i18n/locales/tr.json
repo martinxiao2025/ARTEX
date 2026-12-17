@@ -3176,5 +3176,8 @@
   "The project records no address and no package name, so nothing is proposed as scope.": "Proje hiçbir adres ve paket adı kaydetmiyor, bu yüzden kapsam olarak önerilen bir şey yok.",
   "Production address": "Üretim adresi",
   "No tasks yet": "Henüz görev yok",
-  "New task for this project": "Bu proje için yeni görev"
+  "New task for this project": "Bu proje için yeni görev",
+  "No project": "Proje yok",
+  "{count} findings": "{count} bulgu",
+  "Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}": "Kritik: {critical} · Yüksek: {high} · Orta: {medium} · Düşük: {low}"
 }

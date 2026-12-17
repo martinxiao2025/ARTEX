@@ -512,7 +512,29 @@ function mockAssetMatchesDSL(asset: Asset, dsl: string): boolean {
   return query.split(/\s+/).every((term) => haystack.includes(term));
 }
 
-// mockFilterFindings applies the findings page's common filters (severity/status/type/task/keyword); asset
+// mockFindingProject resolves a finding's project through its task — the same rule as the backend:
+// a finding carries the project of the task that recorded it, and keeps it when the task is gone.
+function mockFindingProject(finding: (typeof mockFindings)[number]): { project_id?: number; project_name?: string } {
+  const owner = mockTasks.find((candidate) => candidate.id === finding.task_id);
+  if (owner?.project_id == null) return {};
+  return { project_id: owner.project_id, project_name: owner.project_name ?? "" };
+}
+
+// mockProjectFindingCounts buckets a project's findings by severity, the shape the backend
+// attaches to Project.findings; undefined means the project has none.
+function mockProjectFindingCounts(projectID: number) {
+  const items = mockFindings.filter((finding) => mockFindingProject(finding).project_id === projectID);
+  if (items.length === 0) return undefined;
+  return {
+    total: items.length,
+    critical: items.filter((finding) => finding.severity === "critical").length,
+    high: items.filter((finding) => finding.severity === "high").length,
+    medium: items.filter((finding) => finding.severity === "medium").length,
+    low: items.filter((finding) => finding.severity === "low").length,
+  };
+}
+
+// mockFilterFindings applies the findings page's common filters (severity/status/type/task/project/keyword); asset
 // subtree filtering goes through mockApplyAssetScope — the same division of labor as the backend FindingFilter.where().
 function mockFilterFindings(q: URLSearchParams): (typeof mockFindings)[number][] {
   let list = mockFindings.filter((finding) => mockFindingMatchesQuery(finding, q.get("q")));
@@ -520,6 +542,7 @@ function mockFilterFindings(q: URLSearchParams): (typeof mockFindings)[number][]
   const status = q.get("status");
   const vulnclass = q.get("vulnclass");
   const taskID = q.get("task_id");
+  const project = q.get("project");
   if (severity) list = list.filter((finding) => finding.severity === severity);
   if (status) list = list.filter((finding) => finding.status === status);
   const reportState = q.get("report_state");
@@ -527,6 +550,8 @@ function mockFilterFindings(q: URLSearchParams): (typeof mockFindings)[number][]
   if (vulnclass) list = list.filter((finding) => finding.vulnclass === vulnclass);
   if (taskID === "__unassigned__") list = list.filter((finding) => !finding.task_id);
   else if (taskID) list = list.filter((finding) => finding.task_id === taskID);
+  if (project === "__none__") list = list.filter((finding) => mockFindingProject(finding).project_id == null);
+  else if (project) list = list.filter((finding) => mockFindingProject(finding).project_id === Number(project));
   return list;
 }
 
@@ -1238,9 +1263,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   // ── projects ──
   if (path === "/projects" && m === "GET") {
     const companyID = q.get("company_id");
-    return {
-      projects: companyID ? mockProjects.filter((project) => project.company_id === Number(companyID)) : mockProjects,
-    };
+    const list = companyID ? mockProjects.filter((project) => project.company_id === Number(companyID)) : mockProjects;
+    return { projects: list.map((project) => ({ ...project, findings: mockProjectFindingCounts(project.id) })) };
   }
   if (path === "/projects" && m === "POST") {
     const name = normalizedName(b.name);
@@ -2045,20 +2069,32 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/exploration/frontier") return D.frontier;
   if (path === "/exploration/findings/stats") {
     const vulnclasses = Array.from(new Set(mockFindings.map((f) => f.vulnclass))).sort();
-    // "By task" dropdown: tasks with findings + description + count (mock task ids are strings, used directly as ids).
-    const taskMap = new Map<string, { name: string; description: string; count: number }>();
+    // "By task" dropdown: tasks with findings + description + project + count (mock task ids are strings, used directly as ids).
+    const taskMap = new Map<
+      string,
+      { name: string; description: string; project_id?: number; project_name?: string; count: number }
+    >();
     for (const f of mockFindings) {
       if (!f.task_id) continue;
       const owner = mockTasks.find((candidate) => candidate.id === f.task_id);
       const cur = taskMap.get(f.task_id) ?? {
         name: owner?.name ?? "",
         description: f.task_description ?? "",
+        project_id: owner?.project_id,
+        project_name: owner?.project_name,
         count: 0,
       };
       cur.count++;
       taskMap.set(f.task_id, cur);
     }
-    const tasks = Array.from(taskMap, ([id, v]) => ({ id, name: v.name, description: v.description, count: v.count }));
+    const tasks = Array.from(taskMap, ([id, v]) => ({
+      id,
+      name: v.name,
+      description: v.description,
+      project_id: v.project_id,
+      project_name: v.project_name,
+      count: v.count,
+    }));
     return {
       total: mockFindings.length,
       pending: mockFindings.filter((f) => f.status === "pending").length,
@@ -2114,6 +2150,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         task_name: owner?.name ?? "",
         task_description: owner?.description ?? items[0]?.task_description ?? "",
         task_status: owner?.status ?? "",
+        ...(owner?.project_id != null ? { project_id: owner.project_id, project_name: owner.project_name ?? "" } : {}),
         count: items.length,
         critical: items.filter((finding) => finding.severity === "critical").length,
         high: items.filter((finding) => finding.severity === "high").length,
@@ -2316,6 +2353,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     );
     return {
       ...f,
+      ...mockFindingProject(f),
       finding_id: f.id,
       traffic_count: mockTrafficCount(f.id),
       ...(inherited ? { inherited: true, source_task_id: f.task_id } : {}),
@@ -2326,6 +2364,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     // report is only returned by the detail endpoint and stripped from lists (consistent with the backend).
     const withFid = (f: (typeof mockFindings)[number]) => ({
       ...f,
+      ...mockFindingProject(f),
       report: undefined,
       finding_id: f.id,
       traffic_count: mockTrafficCount(f.id),

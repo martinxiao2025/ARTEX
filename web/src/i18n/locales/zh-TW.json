@@ -3176,5 +3176,8 @@
   "The project records no address and no package name, so nothing is proposed as scope.": "該專案沒有記錄位址和套件名稱，因此沒有可提議的範圍。",
   "Production address": "正式環境位址",
   "No tasks yet": "尚無任務",
-  "New task for this project": "為該專案新建任務"
+  "New task for this project": "為該專案新建任務",
+  "No project": "未關聯專案",
+  "{count} findings": "{count} 項發現",
+  "Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}": "嚴重：{critical} · 高危：{high} · 中危：{medium} · 低危：{low}"
 }

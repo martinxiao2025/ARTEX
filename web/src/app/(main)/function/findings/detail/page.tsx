@@ -274,6 +274,17 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
             ) : (
               <span>{t("— (task deleted)")}</span>
             )}
+            {finding.project_id != null && finding.project_name && (
+              <Link
+                href={`/function/findings?project=${finding.project_id}`}
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+                title={finding.project_name}
+              >
+                <span className="sr-only">{t("Project")} </span>
+                <span className="truncate">{finding.project_name}</span>
+                <ArrowUpRightIcon className="size-3 shrink-0" />
+              </Link>
+            )}
             <span>
               {t("Found at")}{" "}
               <time dateTime={finding.ts} className="tabular-nums">

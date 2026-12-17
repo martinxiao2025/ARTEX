@@ -35,7 +35,10 @@ func findingFilterFromQuery(q url.Values) db.FindingFilter {
 		VerificationStatus: normFilter(q.Get("verification_status")),
 		VulnClass:          normFilter(q.Get("vulnclass")),
 		// task_id (independent of the task param, which switches to the per-task-node branch): filters the global table by task.
-		TaskID:     normFilter(q.Get("task_id")),
+		TaskID: normFilter(q.Get("task_id")),
+		// project is a project id, or "__none__" for the findings of no project;
+		// "all" and empty mean no filter, like the other enum filters.
+		Project:    normFilter(q.Get("project")),
 		Query:      q.Get("q"),
 		Sort:       q.Get("sort"),
 		AssetScope: strings.TrimSpace(q.Get("asset_scope")),

@@ -619,6 +619,8 @@ export interface Finding {
   param_id?: string;
   task_id?: string;
   task_description?: string;
+  project_id?: number | null; // the project of the task that recorded the finding; absent/null = none
+  project_name?: string;
   source_task_id?: string;
   inherited?: boolean;
   assets?: FindingAsset[];
@@ -638,6 +640,8 @@ export interface FindingGroup {
   task_name?: string; // optional task name; empty/absent = untitled
   task_description: string;
   task_status: string;
+  project_id?: number | null; // the one project the group's findings share; absent/null = none or mixed
+  project_name?: string;
   count: number;
   critical: number;
   high: number;
@@ -681,6 +685,8 @@ export interface FindingTaskOption {
   id: string | number;
   name?: string; // optional task name; empty/absent = untitled
   description: string;
+  project_id?: number | null;
+  project_name?: string;
   count: number;
 }
 
@@ -694,6 +700,7 @@ export interface FindingQuery {
   verificationStatus?: "all" | VerificationStatus;
   vulnclass?: string;
   task?: string; // task id; "all"/empty = no task filter
+  project?: string; // project id, or "__none__" for findings of no project; "all"/empty = no project filter
   query?: string;
   sort?: "severity" | "time";
   // asset tree node key; selecting a node selects its whole subtree. Empty = no asset filter.
@@ -1664,6 +1671,8 @@ export type Project = {
   company_name?: string;
   description: string;
   resources: ProjectResources;
+  // Findings bucketed by severity: what the project's tasks recorded, kept after those tasks are deleted.
+  findings?: { total: number; critical: number; high: number; medium: number; low: number };
   created_by?: string;
   created_at: string;
   updated_at: string;

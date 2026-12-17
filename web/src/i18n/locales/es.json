@@ -3176,5 +3176,8 @@
   "The project records no address and no package name, so nothing is proposed as scope.": "El proyecto no registra direcciones ni nombre de paquete, así que no se propone nada como alcance.",
   "Production address": "Dirección de producción",
   "No tasks yet": "Aún no hay tareas",
-  "New task for this project": "Nueva tarea para este proyecto"
+  "New task for this project": "Nueva tarea para este proyecto",
+  "No project": "Sin proyecto",
+  "{count} findings": "{count} hallazgos",
+  "Critical: {critical} · High: {high} · Medium: {medium} · Low: {low}": "Crítica: {critical} · Alta: {high} · Media: {medium} · Baja: {low}"
 }
