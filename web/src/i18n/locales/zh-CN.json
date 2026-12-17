@@ -3103,5 +3103,18 @@
   "Fetch the task's code again first": "先重新拉取任务代码",
   "Each repository is fetched again and the retest verifies the fix against the new revision. A running task is paused for the fetch.": "每个仓库都会重新拉取，复测将基于新修订版本验证修复。运行中的任务会因拉取而暂停。",
   "Fetching the task's code again; the retest starts once it is in place.": "正在重新拉取任务代码；代码就位后复测随即开始。",
-  "The archive exceeds the 256 MiB upload limit.": "压缩包超过 256 MiB 上传限制。"
+  "The archive exceeds the 256 MiB upload limit.": "压缩包超过 256 MiB 上传限制。",
+  "Automated verification": "自动验证",
+  "Copy report": "复制报告",
+  "Table of contents": "目录",
+  "Back to top": "返回顶部",
+  "Could not load the report.": "无法加载报告。",
+  "Refresh failed. Showing the previous report.": "刷新失败。当前显示的是上一次加载的报告。",
+  "Formatted": "格式化",
+  "Recorded by {name}": "记录者：{name}",
+  "Steps": "步骤",
+  "Traffic IDs": "流量 ID",
+  "Fact IDs": "事实 ID",
+  "View the full value in Raw.": "切换到原始视图以查看完整内容。",
+  "PoE L{level}": "PoE 等级 {level}"
 }

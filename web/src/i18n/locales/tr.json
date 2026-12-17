@@ -3103,5 +3103,18 @@
   "Fetch the task's code again first": "Önce görevin kodu yeniden çekilsin",
   "Each repository is fetched again and the retest verifies the fix against the new revision. A running task is paused for the fetch.": "Her depo yeniden çekilir ve yeniden test, düzeltmeyi yeni sürüme karşı doğrular. Çalışan bir görev çekme için duraklatılır.",
   "Fetching the task's code again; the retest starts once it is in place.": "Görevin kodu yeniden çekiliyor; yerleşince yeniden test başlar.",
-  "The archive exceeds the 256 MiB upload limit.": "Arşiv, 256 MiB yükleme sınırını aşıyor."
+  "The archive exceeds the 256 MiB upload limit.": "Arşiv, 256 MiB yükleme sınırını aşıyor.",
+  "Automated verification": "Otomatik doğrulama",
+  "Copy report": "Raporu kopyala",
+  "Table of contents": "İçindekiler",
+  "Back to top": "Başa dön",
+  "Could not load the report.": "Rapor yüklenemedi.",
+  "Refresh failed. Showing the previous report.": "Yenileme başarısız oldu. Önceki rapor gösteriliyor.",
+  "Formatted": "Biçimlendirilmiş",
+  "Recorded by {name}": "Kaydeden: {name}",
+  "Steps": "Adımlar",
+  "Traffic IDs": "Trafik kimlikleri",
+  "Fact IDs": "Olgu kimlikleri",
+  "View the full value in Raw.": "Değerin tamamını ham görünümde inceleyin.",
+  "PoE L{level}": "PoE düzeyi {level}"
 }

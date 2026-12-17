@@ -3103,5 +3103,18 @@
   "Fetch the task's code again first": "Lấy lại mã của tác vụ trước",
   "Each repository is fetched again and the retest verifies the fix against the new revision. A running task is paused for the fetch.": "Từng kho được lấy lại và tái kiểm tra xác minh bản sửa lỗi theo phiên bản mới. Tác vụ đang chạy sẽ bị tạm dừng để lấy mã.",
   "Fetching the task's code again; the retest starts once it is in place.": "Đang lấy lại mã của tác vụ; tái kiểm tra sẽ bắt đầu khi mã đã sẵn sàng.",
-  "The archive exceeds the 256 MiB upload limit.": "Gói nén vượt quá giới hạn tải lên 256 MiB."
+  "The archive exceeds the 256 MiB upload limit.": "Gói nén vượt quá giới hạn tải lên 256 MiB.",
+  "Automated verification": "Xác minh tự động",
+  "Copy report": "Sao chép báo cáo",
+  "Table of contents": "Mục lục",
+  "Back to top": "Về đầu trang",
+  "Could not load the report.": "Không thể tải báo cáo.",
+  "Refresh failed. Showing the previous report.": "Không thể làm mới. Báo cáo trước đó vẫn đang được hiển thị.",
+  "Formatted": "Đã định dạng",
+  "Recorded by {name}": "Người ghi nhận: {name}",
+  "Steps": "Các bước",
+  "Traffic IDs": "ID lưu lượng",
+  "Fact IDs": "ID dữ kiện",
+  "View the full value in Raw.": "Xem giá trị đầy đủ ở chế độ thô.",
+  "PoE L{level}": "PoE cấp {level}"
 }

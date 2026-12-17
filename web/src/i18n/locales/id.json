@@ -3103,5 +3103,18 @@
   "Fetch the task's code again first": "Ambil ulang kode tugas terlebih dahulu",
   "Each repository is fetched again and the retest verifies the fix against the new revision. A running task is paused for the fetch.": "Setiap repositori diambil ulang dan pengujian ulang memverifikasi perbaikan terhadap revisi baru. Tugas yang berjalan dijeda selama pengambilan.",
   "Fetching the task's code again; the retest starts once it is in place.": "Mengambil ulang kode tugas; pengujian ulang dimulai setelah kodenya siap.",
-  "The archive exceeds the 256 MiB upload limit.": "Arsip melebihi batas unggah 256 MiB."
+  "The archive exceeds the 256 MiB upload limit.": "Arsip melebihi batas unggah 256 MiB.",
+  "Automated verification": "Verifikasi otomatis",
+  "Copy report": "Salin laporan",
+  "Table of contents": "Daftar isi",
+  "Back to top": "Kembali ke atas",
+  "Could not load the report.": "Laporan gagal dimuat.",
+  "Refresh failed. Showing the previous report.": "Gagal memuat ulang. Laporan sebelumnya tetap ditampilkan.",
+  "Formatted": "Terformat",
+  "Recorded by {name}": "Dicatat oleh {name}",
+  "Steps": "Langkah",
+  "Traffic IDs": "ID lalu lintas",
+  "Fact IDs": "ID fakta",
+  "View the full value in Raw.": "Lihat nilai lengkap dalam tampilan mentah.",
+  "PoE L{level}": "PoE L{level}"
 }

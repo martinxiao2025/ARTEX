@@ -27,7 +27,7 @@ uploads, the failure codes, and the API.
   and the Helm chart share it. On Docker Desktop layer `docker-compose.desktop.yml`, which gives the
   runner the panel's data volume; without it every worker gets an empty workspace and an upload
   fails with code `not_found`.
-- Migration `0040_code_sources.sql` adds `git_credentials`, `git_host_keys`, `task_code_sources` and
+- Migration `0042_code_sources.sql` adds `git_credentials`, `git_host_keys`, `task_code_sources` and
   `task_code_source_revisions`. The private key and its passphrase are sealed at rest like the other
   secrets (`db/secrets.go`).
 

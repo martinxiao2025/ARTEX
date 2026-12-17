@@ -3103,5 +3103,18 @@
   "Fetch the task's code again first": "Récupérer d'abord à nouveau le code de la tâche",
   "Each repository is fetched again and the retest verifies the fix against the new revision. A running task is paused for the fetch.": "Chaque dépôt est récupéré à nouveau et le retest vérifie la correction contre la nouvelle révision. Une tâche en cours est mise en pause pour le fetch.",
   "Fetching the task's code again; the retest starts once it is in place.": "Le code de la tâche est récupéré à nouveau ; le retest démarre une fois qu'il est en place.",
-  "The archive exceeds the 256 MiB upload limit.": "L'archive dépasse la limite de téléversement de 256 Mio."
+  "The archive exceeds the 256 MiB upload limit.": "L'archive dépasse la limite de téléversement de 256 Mio.",
+  "Automated verification": "Vérification automatique",
+  "Copy report": "Copier le rapport",
+  "Table of contents": "Sommaire",
+  "Back to top": "Retour en haut",
+  "Could not load the report.": "Impossible de charger le rapport.",
+  "Refresh failed. Showing the previous report.": "Échec de l’actualisation. Le rapport précédent reste affiché.",
+  "Formatted": "Formaté",
+  "Recorded by {name}": "Consigné par {name}",
+  "Steps": "Étapes",
+  "Traffic IDs": "Identifiants de trafic",
+  "Fact IDs": "Identifiants des faits",
+  "View the full value in Raw.": "Passez en vue brute pour lire la valeur complète.",
+  "PoE L{level}": "PoE niv. {level}"
 }
