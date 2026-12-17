@@ -6,6 +6,9 @@ FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f
 WORKDIR /src
 ARG TARGETOS=linux
 ARG TARGETARCH
+# Go module proxy override for restricted networks (set GOPROXY in .env, e.g.
+# https://goproxy.cn,direct). Empty/undefined keeps Go's default proxy.
+ARG GOPROXY
 # Keep FFUF_VERSION and checksums in sync with Dockerfile.
 ARG FFUF_VERSION=v2.3.0
 ARG FFUF_SHA256_AMD64=b2a3c725fcb9da175159682f54d6e9149f2905b00d84d155e7efc5d599975ceb
@@ -106,13 +109,22 @@ RUN set -eux; \
 RUN python3 -X pycache_prefix=/usr/local/lib/artex-pycache -m compileall -q -j0 \
       $(python3 -c 'import os, sysconfig; dirs = [sysconfig.get_path("stdlib"), sysconfig.get_path("purelib"), sysconfig.get_path("platlib"), "/usr/lib/python3/dist-packages"]; print(" ".join(dict.fromkeys(d for d in dirs if d and os.path.isdir(d))))')
 
+# Base URL of the Android SDK repository, for restricted networks that cannot
+# reach dl.google.com (set ANDROID_REPOSITORY_BASE in .env, e.g.
+# https://mirrors.cloud.tencent.com/AndroidSDK). The download is still verified
+# against ANDROID_PLATFORM_TOOLS_SHA256, so a mirror must serve the same bytes.
+# The default is applied in the shell below, not on the ARG line: an empty
+# build argument replaces an ARG default, and compose passes an empty value
+# when .env does not set the variable.
+ARG ANDROID_REPOSITORY_BASE
 # Pinned platform-tools adb client. Google publishes Linux platform-tools only
 # for amd64; on arm64 the shim stays installed and reports the missing client.
 RUN set -eux; \
+    : "${ANDROID_REPOSITORY_BASE:=https://dl.google.com/android/repository}"; \
     mkdir -p /usr/local/lib/artex-adb; \
     if [ "${TARGETARCH:-amd64}" = "amd64" ]; then \
       curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
-        "https://dl.google.com/android/repository/platform-tools_r${ANDROID_PLATFORM_TOOLS_VERSION}-linux.zip" \
+        "${ANDROID_REPOSITORY_BASE}/platform-tools_r${ANDROID_PLATFORM_TOOLS_VERSION}-linux.zip" \
         -o /tmp/platform-tools.zip; \
       echo "${ANDROID_PLATFORM_TOOLS_SHA256}  /tmp/platform-tools.zip" | sha256sum -c -; \
       python3 -c "import zipfile; zipfile.ZipFile('/tmp/platform-tools.zip').extract('platform-tools/adb', '/tmp/pt')"; \

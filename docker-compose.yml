@@ -209,6 +209,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
+      args:
+        GOPROXY: ${GOPROXY:-}
+        ANDROID_REPOSITORY_BASE: ${ANDROID_REPOSITORY_BASE:-}
     image: artex-worker:local
     profiles: ["build-only"]
 
@@ -216,6 +219,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.egress-proxy
+      args:
+        GOPROXY: ${GOPROXY:-}
     image: artex-egress-proxy:local
     profiles: ["build-only"]
 

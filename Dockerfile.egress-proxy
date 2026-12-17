@@ -8,6 +8,9 @@ COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/artex-egress-proxy/ ./cmd/artex-egress-proxy/
 ARG TARGETOS=linux
 ARG TARGETARCH
+# Go module proxy override for restricted networks (set GOPROXY in .env, e.g.
+# https://goproxy.cn,direct). Empty/undefined keeps Go's default proxy.
+ARG GOPROXY
 # Fail closed if BuildKit did not supply the target architecture. An empty
 # TARGETARCH would let Go fall back to the build host architecture, which is
 # how an amd64 binary can end up in a linux/arm64 image (#1458). The
