@@ -3116,5 +3116,11 @@
   "Traffic IDs": "ID lalu lintas",
   "Fact IDs": "ID fakta",
   "View the full value in Raw.": "Lihat nilai lengkap dalam tampilan mentah.",
-  "PoE L{level}": "PoE L{level}"
+  "PoE L{level}": "PoE L{level}",
+  "Import private key file": "Impor berkas kunci privat",
+  "Imported from {name}": "Diimpor dari {name}",
+  "The file is larger than {max} bytes": "Berkas melebihi {max} byte",
+  "The file is empty": "Berkas kosong",
+  "The file is not a text private key (PuTTY .ppk files need converting with puttygen)": "Berkas ini bukan kunci privat teks (berkas .ppk PuTTY perlu dikonversi dengan puttygen)",
+  "Could not read the file: {error}": "Gagal membaca berkas: {error}"
 }

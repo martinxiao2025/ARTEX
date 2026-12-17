@@ -3116,5 +3116,11 @@
   "Traffic IDs": "Trafik kimlikleri",
   "Fact IDs": "Olgu kimlikleri",
   "View the full value in Raw.": "Değerin tamamını ham görünümde inceleyin.",
-  "PoE L{level}": "PoE düzeyi {level}"
+  "PoE L{level}": "PoE düzeyi {level}",
+  "Import private key file": "Özel anahtar dosyasını içe aktar",
+  "Imported from {name}": "{name} dosyasından içe aktarıldı",
+  "The file is larger than {max} bytes": "Dosya {max} bayttan büyük",
+  "The file is empty": "Dosya boş",
+  "The file is not a text private key (PuTTY .ppk files need converting with puttygen)": "Dosya metin biçiminde bir özel anahtar değil (PuTTY .ppk dosyalarının puttygen ile dönüştürülmesi gerekir)",
+  "Could not read the file: {error}": "Dosya okunamadı: {error}"
 }

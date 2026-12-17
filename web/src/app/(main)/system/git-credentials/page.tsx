@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PencilIcon, PlusIcon, ShieldCheckIcon, TrashIcon } from "lucide-react";
+import { FileUpIcon, PencilIcon, PlusIcon, ShieldCheckIcon, TrashIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CopyButton } from "@/components/copy-button";
@@ -47,10 +47,24 @@ import {
   gitCredentialsPageReducer,
   hostKeyPayload,
   initialGitCredentialsPageState,
+  MAX_PRIVATE_KEY_BYTES,
+  type PrivateKeyImportError,
 } from "./_state/git-credentials-page.reducer";
 
 const keysQuery = () => ({ queryKey: queryKeys.gitCredentials(), queryFn: () => api.gitCredentials() });
 const hostKeysQuery = () => ({ queryKey: queryKeys.gitHostKeys(), queryFn: api.gitHostKeys });
+
+/** importErrorText is the message shown for a key file that was refused. */
+function importErrorText(error: PrivateKeyImportError): string {
+  switch (error) {
+    case "tooLarge":
+      return t("The file is larger than {max} bytes", { max: MAX_PRIVATE_KEY_BYTES });
+    case "empty":
+      return t("The file is empty");
+    case "binary":
+      return t("The file is not a text private key (PuTTY .ppk files need converting with puttygen)");
+  }
+}
 
 // firstKeyLine is the first known_hosts line of a pinned host key, for the table's one line.
 function firstKeyLine(keys: string): string {
@@ -247,9 +261,26 @@ function HostKeysTable({
 
 export default function GitCredentialsPage() {
   const [state, dispatch] = React.useReducer(gitCredentialsPageReducer, initialGitCredentialsPageState);
-  const { dialog, form, hostKey } = state;
+  const { dialog, form, hostKey, importError } = state;
   const queryClient = useQueryClient();
   const ids = React.useId();
+  const keyFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  // importKeyFile reads a picked private key file into the form. One that is too large to be a
+  // key is refused by its size alone, without being read.
+  async function importKeyFile(file: File | undefined) {
+    if (!file) return;
+    let text = "";
+    if (file.size <= MAX_PRIVATE_KEY_BYTES) {
+      try {
+        text = await file.text();
+      } catch (e) {
+        toast.error(t("Could not read the file: {error}", { error: (e as Error).message }));
+        return;
+      }
+    }
+    dispatch({ type: "privateKeyFileImported", name: file.name, size: file.size, text });
+  }
 
   const keys = useQuery(keysQuery());
   const pinned = useQuery(hostKeysQuery());
@@ -446,7 +477,29 @@ export default function GitCredentialsPage() {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor={`${ids}-key`}>{t("Private key")}</FieldLabel>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor={`${ids}-key`}>{t("Private key")}</FieldLabel>
+                <div className="flex items-center gap-2">
+                  {form.privateKeyFileName && (
+                    <span className="text-muted-foreground text-xs">
+                      {t("Imported from {name}", { name: form.privateKeyFileName })}
+                    </span>
+                  )}
+                  <input
+                    ref={keyFileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      void importKeyFile(e.target.files?.[0]);
+                      e.target.value = ""; // allow the same file to be picked again
+                    }}
+                  />
+                  <Button type="button" variant="ghost" size="sm" onClick={() => keyFileInputRef.current?.click()}>
+                    <FileUpIcon data-icon="inline-start" />
+                    {t("Import private key file")}
+                  </Button>
+                </div>
+              </div>
               <Textarea
                 id={`${ids}-key`}
                 rows={5}
@@ -457,6 +510,7 @@ export default function GitCredentialsPage() {
                 value={form.privateKey}
                 onChange={(e) => dispatch({ type: "formChanged", patch: { privateKey: e.target.value } })}
               />
+              {importError ? <p className="text-destructive text-sm">{importErrorText(importError)}</p> : null}
             </Field>
             <Field>
               <FieldLabel htmlFor={`${ids}-passphrase`}>{t("Passphrase (optional)")}</FieldLabel>

@@ -3116,5 +3116,11 @@
   "Traffic IDs": "ID lưu lượng",
   "Fact IDs": "ID dữ kiện",
   "View the full value in Raw.": "Xem giá trị đầy đủ ở chế độ thô.",
-  "PoE L{level}": "PoE cấp {level}"
+  "PoE L{level}": "PoE cấp {level}",
+  "Import private key file": "Nhập tệp khóa riêng",
+  "Imported from {name}": "Đã nhập từ {name}",
+  "The file is larger than {max} bytes": "Tệp lớn hơn {max} byte",
+  "The file is empty": "Tệp trống",
+  "The file is not a text private key (PuTTY .ppk files need converting with puttygen)": "Tệp không phải là khóa riêng dạng văn bản (các tệp .ppk của PuTTY cần được chuyển đổi bằng puttygen)",
+  "Could not read the file: {error}": "Không thể đọc tệp: {error}"
 }

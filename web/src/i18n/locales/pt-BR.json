@@ -3116,5 +3116,11 @@
   "Traffic IDs": "IDs de tráfego",
   "Fact IDs": "IDs de fatos",
   "View the full value in Raw.": "Confira o valor completo na visualização bruta.",
-  "PoE L{level}": "PoE N{level}"
+  "PoE L{level}": "PoE N{level}",
+  "Import private key file": "Importar arquivo de chave privada",
+  "Imported from {name}": "Importada de {name}",
+  "The file is larger than {max} bytes": "O arquivo tem mais de {max} bytes",
+  "The file is empty": "O arquivo está vazio",
+  "The file is not a text private key (PuTTY .ppk files need converting with puttygen)": "O arquivo não é uma chave privada em formato texto (arquivos .ppk do PuTTY precisam ser convertidos com puttygen)",
+  "Could not read the file: {error}": "Não foi possível ler o arquivo: {error}"
 }

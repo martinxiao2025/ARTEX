@@ -3116,5 +3116,11 @@
   "Traffic IDs": "流量 ID",
   "Fact IDs": "事實 ID",
   "View the full value in Raw.": "切換至原始檢視以查看完整內容。",
-  "PoE L{level}": "PoE 等級 {level}"
+  "PoE L{level}": "PoE 等級 {level}",
+  "Import private key file": "匯入私鑰檔案",
+  "Imported from {name}": "已從 {name} 匯入",
+  "The file is larger than {max} bytes": "檔案超過 {max} 位元組",
+  "The file is empty": "檔案是空的",
+  "The file is not a text private key (PuTTY .ppk files need converting with puttygen)": "該檔案不是文字格式的私鑰（PuTTY 的 .ppk 檔案需先用 puttygen 轉換）",
+  "Could not read the file: {error}": "無法讀取檔案：{error}"
 }
