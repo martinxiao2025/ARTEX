@@ -25,6 +25,20 @@
 # The default docker-compose.yml is left untouched, so native-Linux installs,
 # where host bind mounts work, keep their ./data, ./keys and ./skills directories.
 #
+# The runner has to see the panel's data too. A task's workspace is the panel's
+# /app/data/tasks/<id>, which the runner binds into the task's worker as
+# /workspace. The base file gives the runner the host's ./data/tasks for that,
+# which is not where the panel's data is once it lives in a named volume: with
+# only the panel's mounts swapped, every worker got an empty workspace, and
+# what the panel puts into a task's workspace (an uploaded code source archive,
+# a retest's copy of the checkouts) was not there. So the runner mounts the
+# panel's data volume itself, and is told where that volume lives on the
+# Docker host, <docker root>/volumes/<project>_data/_data, which is the path
+# it binds for the workers. Compose names the volume after the project and
+# resolves COMPOSE_PROJECT_NAME to that project, so the two always agree.
+# ARTEX_DOCKER_ROOT is the daemon's data root ("docker info", Docker Root
+# Dir), /var/lib/docker on Docker Desktop.
+#
 # Named volumes persist across rebuilds. /app/skills is seeded from the image's
 # baked skills the first time the volume is created; later image skill updates do
 # not overwrite it. Inspect or refresh the volumes from the host with, e.g.:
@@ -39,6 +53,18 @@ services:
       - data:/app/data
       - keys:/app/keys
       - skills:/app/skills
+
+  artex-runner:
+    # The data volume replaces ./data/tasks and ./data/egress-audit. The runner
+    # holds the engine socket already, so the rest of the volume is nothing it
+    # could not reach; the key volume stays out of it.
+    volumes: !override
+      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - data:/app/data
+    environment:
+      ARTEX_HOST_WORKSPACE_ROOT: ${ARTEX_HOST_WORKSPACE_ROOT:-${ARTEX_DOCKER_ROOT:-/var/lib/docker}/volumes/${COMPOSE_PROJECT_NAME}_data/_data/tasks}
+      ARTEX_HOST_AUDIT_ROOT: ${ARTEX_HOST_AUDIT_ROOT:-${ARTEX_DOCKER_ROOT:-/var/lib/docker}/volumes/${COMPOSE_PROJECT_NAME}_data/_data/egress-audit}
+      ARTEX_HOST_KEYS_ROOT: ${ARTEX_HOST_KEYS_ROOT:-${ARTEX_DOCKER_ROOT:-/var/lib/docker}/volumes/${COMPOSE_PROJECT_NAME}_keys/_data}
 
 volumes:
   data:

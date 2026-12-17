@@ -268,20 +268,50 @@ func (c *cappedBuffer) Write(p []byte) {
 // hostile peer and fails the exec before its payload is read into memory.
 const kubeExecReadLimit = 4 << 20
 
+// kubeStdinFrameBytes bounds one stdin frame. The API server relays output in
+// frames of at most a few tens of KiB, so an input of that size is ordinary.
+const kubeStdinFrameBytes = 16 << 10
+
+// writeExecStdin sends stdin as binary messages on channel 0 and then closes
+// the command's input with an empty message on that channel, as both v4 and v5
+// define it. A write failure names no payload.
+func writeExecStdin(conn *websocket.Conn, stdin []byte) error {
+	if len(stdin) == 0 {
+		return nil
+	}
+	for len(stdin) > 0 {
+		n := min(len(stdin), kubeStdinFrameBytes)
+		frame := append([]byte{0}, stdin[:n]...)
+		if err := conn.WriteMessage(websocket.BinaryMessage, frame); err != nil {
+			return fmt.Errorf("exec: send stdin: %w", err)
+		}
+		stdin = stdin[n:]
+	}
+	if err := conn.WriteMessage(websocket.BinaryMessage, []byte{0}); err != nil {
+		return fmt.Errorf("exec: close stdin: %w", err)
+	}
+	return nil
+}
+
 // podExec runs argv in the pod's worker container over the Kubernetes exec
 // WebSocket (channel.k8s.io v5/v4) and returns stdout, stderr and the exit code.
-func (c *kubeClient) podExec(ctx context.Context, pod string, argv []string, maxBytes int) (stdout, stderr string, truncated bool, exitCode int, err error) {
-	return c.containerExec(ctx, pod, kubeWorkerName, argv, maxBytes)
+func (c *kubeClient) podExec(ctx context.Context, pod string, argv []string, maxBytes int, stdin []byte) (stdout, stderr string, truncated bool, exitCode int, err error) {
+	return c.containerExec(ctx, pod, kubeWorkerName, argv, maxBytes, stdin)
 }
 
 // containerExec runs argv over pods/exec. The API only takes the command as
 // command= query parameters, so the URL carries argv (and the env(1) arguments):
 // it is never put in an error or a log line, and API error bodies are dropped.
-func (c *kubeClient) containerExec(ctx context.Context, pod, container string, argv []string, maxBytes int) (stdout, stderr string, truncated bool, exitCode int, err error) {
+// A non-empty stdin is sent on channel 0 before any output is read, and an
+// empty message on that channel closes the command's input.
+func (c *kubeClient) containerExec(ctx context.Context, pod, container string, argv []string, maxBytes int, stdin []byte) (stdout, stderr string, truncated bool, exitCode int, err error) {
 	q := url.Values{}
 	q.Set("container", container)
 	q.Set("stdout", "true")
 	q.Set("stderr", "true")
+	if len(stdin) > 0 {
+		q.Set("stdin", "true")
+	}
 	for _, a := range argv {
 		q.Add("command", a)
 	}
@@ -325,6 +355,9 @@ func (c *kubeClient) containerExec(ctx context.Context, pod, container string, a
 	conn.SetReadLimit(kubeExecReadLimit)
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
+	if err := writeExecStdin(conn, stdin); err != nil {
+		return "", "", false, -1, err
+	}
 
 	out := &cappedBuffer{max: maxBytes}
 	errb := &cappedBuffer{max: maxBytes}

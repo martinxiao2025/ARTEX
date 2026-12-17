@@ -86,30 +86,30 @@ func TestKubeClientExecStream(t *testing.T) {
 	}
 	// v5 CLOSE on stdout: later stdout frames are ignored.
 	set([][]byte{{1, 'a'}, {255, 1}, {1, 'b'}}, func(string, []string) (string, string, int) { return "", "", 0 })
-	if out, _, _, code, err := c.podExec(ctx, "p1", []string{"x"}, 1024); err != nil || out != "a" || code != 0 {
+	if out, _, _, code, err := c.podExec(ctx, "p1", []string{"x"}, 1024, nil); err != nil || out != "a" || code != 0 {
 		t.Fatalf("v5 close: %q %d %v", out, code, err)
 	}
 	// A frame over the read limit fails the exec instead of being buffered.
 	set([][]byte{append([]byte{1}, make([]byte, kubeExecReadLimit+1)...)}, nil)
-	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"x"}, 1024); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"x"}, 1024, nil); err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("oversized frame = %v", err)
 	}
 	// The status message (which can quote the command) is not passed on.
 	set(nil, func(string, []string) (string, string, int) { return "", "", -1 })
-	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"secret-arg"}, 1024); err == nil ||
+	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"secret-arg"}, 1024, nil); err == nil ||
 		strings.Contains(err.Error(), "container not found") || strings.Contains(err.Error(), "secret-arg") {
 		t.Fatalf("exec failure = %v", err)
 	}
 	// Exit codes come from the status channel.
 	set(nil, func(string, []string) (string, string, int) { return "o", "e", 3 })
-	if out, serr, _, code, err := c.podExec(ctx, "p1", []string{"x"}, 1024); err != nil || out != "o" || serr != "e" || code != 3 {
+	if out, serr, _, code, err := c.podExec(ctx, "p1", []string{"x"}, 1024, nil); err != nil || out != "o" || serr != "e" || code != 3 {
 		t.Fatalf("exit 3: %q %q %d %v", out, serr, code, err)
 	}
 	// Only the channel.k8s.io v5/v4 subprotocols are accepted.
 	f.mu.Lock()
 	f.subprotocols = []string{"base64.channel.k8s.io"}
 	f.mu.Unlock()
-	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"x"}, 1024); err == nil || !strings.Contains(err.Error(), "subprotocol") {
+	if _, _, _, _, err := c.podExec(ctx, "p1", []string{"x"}, 1024, nil); err == nil || !strings.Contains(err.Error(), "subprotocol") {
 		t.Fatalf("unsupported subprotocol = %v", err)
 	}
 }

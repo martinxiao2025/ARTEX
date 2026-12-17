@@ -75,6 +75,7 @@ func TestMultipartCapCoversEveryUploadHandler(t *testing.T) {
 		"chat upload":      maxChatUpload + chatUploadMultipartOverhead,
 		"workspace upload": maxWorkspaceUpload,
 		"skill zip":        maxSkillZipBytes,
+		"code source":      codeSourceUploadLimit,
 	} {
 		if limit > maxMultipartBodyBytes {
 			t.Fatalf("%s limit %d exceeds maxMultipartBodyBytes %d: real uploads would be refused", name, limit, maxMultipartBodyBytes)

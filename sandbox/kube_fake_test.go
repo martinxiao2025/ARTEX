@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -27,8 +28,10 @@ type fakeKubeAPI struct {
 	objs  map[string]map[string]map[string]any // kind -> name -> object
 	ops   []string                             // "create pods/artex-w-..." in order
 	execs [][]string                           // argv of every exec
-	// container of every exec, parallel to execs
+	// container and standard input of every exec, parallel to execs (nil for
+	// an exec that was given no stdin)
 	execContainers []string
+	execStdin      [][]byte
 	nextIP         int
 	podMode        map[string]string // pod name -> "ready" (default) | "pull-error" | "pending"
 
@@ -242,7 +245,8 @@ func (f *fakeKubeAPI) serveExec(w http.ResponseWriter, r *http.Request, pod stri
 		http.Error(w, "unexpected container "+c, http.StatusBadRequest)
 		return
 	}
-	if q.Get("stdout") != "true" || q.Get("stderr") != "true" || q.Has("stdin") || q.Has("tty") {
+	wantStdin := q.Get("stdin") == "true"
+	if q.Get("stdout") != "true" || q.Get("stderr") != "true" || (q.Has("stdin") && !wantStdin) || q.Has("tty") {
 		http.Error(w, "unexpected exec query "+r.URL.RawQuery, http.StatusBadRequest)
 		return
 	}
@@ -250,6 +254,8 @@ func (f *fakeKubeAPI) serveExec(w http.ResponseWriter, r *http.Request, pod stri
 	f.mu.Lock()
 	f.execs = append(f.execs, argv)
 	f.execContainers = append(f.execContainers, q.Get("container"))
+	f.execStdin = append(f.execStdin, nil)
+	execIndex := len(f.execs) - 1
 	fn, pre := f.execFn, f.preFrames
 	if strings.Contains(strings.Join(argv, " "), kubeProbeBlocked) {
 		fn = f.denyFn
@@ -264,6 +270,24 @@ func (f *fakeKubeAPI) serveExec(w http.ResponseWriter, r *http.Request, pod stri
 		return
 	}
 	defer conn.Close()
+	if wantStdin {
+		// Binary frames on channel 0, ended by an empty one that closes stdin.
+		_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		var stdin []byte
+		for {
+			typ, msg, err := conn.ReadMessage()
+			if err != nil || typ != websocket.BinaryMessage || len(msg) < 1 || msg[0] != 0 {
+				return
+			}
+			if len(msg) == 1 {
+				break
+			}
+			stdin = append(stdin, msg[1:]...)
+		}
+		f.mu.Lock()
+		f.execStdin[execIndex] = stdin
+		f.mu.Unlock()
+	}
 	for _, fr := range pre {
 		if conn.WriteMessage(websocket.BinaryMessage, fr) != nil {
 			return
@@ -344,6 +368,16 @@ func (f *fakeKubeAPI) lastExec() []string {
 		return nil
 	}
 	return f.execs[len(f.execs)-1]
+}
+
+// lastExecStdin is the standard input of the most recent exec.
+func (f *fakeKubeAPI) lastExecStdin() []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.execStdin) == 0 {
+		return nil
+	}
+	return f.execStdin[len(f.execStdin)-1]
 }
 
 // dig walks nested map/slice JSON values: dig(o, "spec", "containers", 0, "name").

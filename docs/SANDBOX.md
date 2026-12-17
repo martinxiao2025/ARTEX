@@ -190,7 +190,10 @@ operator-approved egress scope through the same scope builder as normal tasks.
 Finding evidence, retest notes and conversation approval pins do not grant
 egress. A finding without a source task or approved scope can run local commands
 in the worker, but its network access remains denied by default. The conversation's
-target approval gate still applies.
+target approval gate still applies. The source task's Git code sources are part of
+that inherited egress, and their checkouts are copied into the retest's workspace
+(`sources/<name>`) when the retest starts, so a fix is verified in the code as the
+task holds it ([code-sources.md](code-sources.md)).
 
 The worker, proxy and network are removed when the retest finishes, fails or is
 cancelled; workspace files and the conversation transcript are retained. A new
@@ -262,6 +265,8 @@ ARTEX_SANDBOX_DOCKER_TEST=1 go test ./sandbox -run TestDockerTimeoutRemovesDetac
 - **Traffic capture and the panel tools**: with traffic capture on, `WebFetch` and http tools with `use_recording_proxy` go through the recording proxy (`traffic.ProxyAddr()`, `127.0.0.1:8788` by default). The sandbox dialer opens exactly that `host:port` as a proxy hop, registered by the panel at startup (`agent.SetSandboxRecordingProxy`), and only for a call whose proxy it is; the target URL and every redirect hop are checked against the task's `sandbox.EgressPolicy` before the proxy is asked for them, as behind any proxy. The recording proxy has no destination check and would resolve the name again, so the dialer also pins each connection it opens to the proxy (`traffic.PinUpstream`): the proxy sends every upstream connection of that client connection to a loopback leg of the panel, where the same policy (the task's current one at each connection) resolves, checks and dials the target. The address it approves is opened the way the recording proxy leaves the panel: through the global egress proxy when one is set, directly otherwise. A name that rebinds to loopback or a metadata address between the URL check and the dial is refused there. Without a registered pin there is no hop. Loopback is not added to the task scope, and any other loopback address, port or proxy is still checked as a target.
 
 - **No scope drift (`approved_by_operator`)**: Only operator-approved `task_scope` rows (`approved_by_operator = true`, set exclusively via the operator API/UI or `TaskCreateOptions.CompanyIDs`) and operator `task_intercept_rules` grant sandbox egress to Bash, `WebFetch`, and the shared browser. Agent-added (`add_task_scope`), auto-added (`insert_assets`), and expanded rows are coverage-only (`approved_by_operator = false`). Tasks with no approved scope deny all egress by default.
+
+- **Code source hosts are an egress grant and nothing else**: the host of each Git repository a task audits (`task_code_sources.host`) is added to the task's egress policy, a name as a domain entry and an address as a single-address CIDR, so the platform's own fetch reaches it through the task's egress proxy. The host is never a scope row and never enters the asset graph, so it is not a target; as with any grant, the worker can then reach it for every command. The deploy key is not in the worker's reach: it is handed to the one fetch command on its standard input. See [code-sources.md](code-sources.md).
 
 ### Worker memory limits
 

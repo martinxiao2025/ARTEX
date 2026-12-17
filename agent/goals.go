@@ -175,6 +175,12 @@ func DecomposeGoalsWithProvider(ctx context.Context, prov llm.Provider, dataDir,
 	if d := strings.TrimSpace(desc); d != "" {
 		userMsg += "\n\nTask description (background information, may include target scope / flag count / engagement notes; for reference only — do not invent anything it does not mention):\n" + d
 	}
+	// A task with code sources decomposes with them in view: the platform
+	// fetched them before this call, so the goals can name what to check in
+	// the code and where it is.
+	if block := tsx.codeSourcesPrompt(); block != "" {
+		userMsg += "\n\n" + block
+	}
 	// Use captureRunSession on one session so a single strict retry keeps any
 	// prior tool results (constraints/scope) and shows the model its prior output.
 	captureEmit := func(r db.Activity) {

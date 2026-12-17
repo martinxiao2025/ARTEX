@@ -46,6 +46,13 @@ func (s *Server) startTaskEngine(t *Task) {
 	if ctx.Err() != nil || s.engine.IsDeleting(t.ID) {
 		return
 	}
+	// The task's code sources are in place before the goals are decomposed:
+	// the first round already reads this revision, and no agent process is
+	// running yet that could be reading a checkout while it is replaced.
+	s.fetchPendingCodeSources(ctx, t)
+	if ctx.Err() != nil || s.engine.IsDeleting(t.ID) {
+		return
+	}
 	s.engine.emitActivity(t, db.Activity{Worker: "planner", Kind: "round",
 		Summary: "round 0 goal decomposition"})
 	goals, err := s.createGoals(ctx, t, func(r db.Activity) {

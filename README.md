@@ -354,6 +354,30 @@ worker remains confined to the intent it claimed.
   </details>
 - **Task categories, templates, relations and archives** for repeatable engagements.
 
+### Code sources
+
+- **Git repositories and uploaded archives a task audits**: declare a repository with the task (SSH
+  with a managed deploy key, or HTTP(S)), or upload an archive. The platform fetches it into the
+  task sandbox before the first agent round, pinned to a commit, and records every fetch as a
+  revision. After a fix, fetch again or upload the fixed code and retest the finding against the
+  new revision, with the changed files in the retest's context. The private key is stored sealed and
+  reaches the sandbox on one command's standard input only; each Git server's SSH host key is
+  learned on first use and pinned.
+
+  <details>
+  <summary>Using code sources</summary>
+
+  - Under **Administration → Git SSH keys**, add the private key of a deploy key pair and install
+    the public key on the Git server, read-only.
+  - In *New task*, under **Code sources (optional)**, add the repository URL, a branch or tag and
+    the deploy key; or upload a `.zip`, `.tar`, `.tar.gz` or `.tgz` archive.
+  - On the task's **Code sources** tab, fetch again, upload the fixed archive, and read each
+    revision with the files it changed. The retest dialog offers to fetch the code again first.
+  - Requires `ARTEX_SANDBOX=required` and current worker and runner images. Details, limits and the
+    API: [docs/code-sources.md](docs/code-sources.md).
+
+  </details>
+
 ### Platform
 
 - **LLM profiles with failover**: Anthropic, OpenAI, OpenAI-compatible relays and keyless Ollama;
@@ -512,7 +536,13 @@ cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind m
 
 Layer `docker-compose.desktop.yml` over the base file to swap those three host bind mounts for
 Docker-managed named volumes, which live inside the VM's own filesystem where the server's
-permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`):
+permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`).
+The overlay also gives the runner the panel's `data` volume: a task's workspace is the panel's
+`/app/data/tasks/<id>`, which the runner binds into the task's worker as `/workspace`, so the two
+have to be the same directory (an uploaded code source archive and a retest's copy of the checkouts
+travel through it). The runner is told where the volume lives inside the VM
+(`<docker root>/volumes/<project>_data/_data`); if your daemon's data root is not `/var/lib/docker`,
+set `ARTEX_DOCKER_ROOT` to it:
 
 If you are migrating an **existing bind-mount deployment** whose Postgres database already holds
 encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set

@@ -25,8 +25,10 @@ var (
 
 // goalGateCheck returns a descriptive error when the goal is too ambiguous to
 // dispatch workers against. Order: explicit opt-out, length floor, target
-// presence (URL, domain, IPv4, localhost:port, or absolute path).
-func goalGateCheck(goal string) error {
+// presence (URL, domain, IPv4, localhost:port, or absolute path). A task that
+// declares code sources has its targets in them, the checkouts its agents are
+// told to audit, so its goal need not name one; the length floor stays.
+func goalGateCheck(goal string, codeSources bool) error {
 	g := strings.TrimSpace(goal)
 	if goalTargetlessRE.MatchString(g) {
 		return nil
@@ -34,7 +36,7 @@ func goalGateCheck(goal string) error {
 	if len(g) < goalMinLen {
 		return errors.New("goal is too short to carry a testable objective (min 80 chars): name the target and what counts as success; add the literal marker [targetless] only for genuinely target-less analysis tasks")
 	}
-	if goalURLRE.MatchString(g) || goalDomainRE.MatchString(g) ||
+	if codeSources || goalURLRE.MatchString(g) || goalDomainRE.MatchString(g) ||
 		goalIPv4RE.MatchString(g) || goalLocalhostRE.MatchString(g) || goalPathRE.MatchString(g) {
 		return nil
 	}

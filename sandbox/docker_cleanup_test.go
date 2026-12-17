@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -33,6 +35,16 @@ type fakeDocker struct {
 	streamReady          chan struct{}
 	streamStarted        bool
 	execDelay            time.Duration // delay before the exec stream answers, as a running command would
+	// execCreate is the decoded body of the last POST /containers/{id}/exec.
+	execCreate map[string]any
+	// execStdin, when not nil, makes the exec start hijack the connection like
+	// the daemon does and read that many standard input bytes before answering;
+	// execStdinGot is what arrived.
+	execStdin    []byte
+	execStdinGot []byte
+	// execStdinClosed reports that the exec's write side was closed after the
+	// input, the EOF a command reads at the end of its standard input.
+	execStdinClosed bool
 }
 
 func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -49,10 +61,23 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(f.execStatus)
 			return
 		}
+		var body map[string]any
+		if json.NewDecoder(r.Body).Decode(&body) == nil {
+			f.mu.Lock()
+			f.execCreate = body
+			f.mu.Unlock()
+		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"Id": "exec-1"})
 	case r.Method == http.MethodPost && strings.HasPrefix(p, "/exec/") && strings.HasSuffix(p, "/start"):
 		if f.execStartCode != 0 {
 			w.WriteHeader(f.execStartCode)
+			return
+		}
+		f.mu.Lock()
+		stdin := f.execStdin
+		f.mu.Unlock()
+		if stdin != nil {
+			f.serveHijackedExec(w, r, stdin)
 			return
 		}
 		time.Sleep(f.execDelay)
@@ -114,6 +139,54 @@ func (f *fakeDocker) seen(prefix string) bool {
 		}
 	}
 	return false
+}
+
+// serveHijackedExec answers an exec start the way the daemon does: it reads
+// the request whole first, then, for a client that asked for the upgrade,
+// takes the connection over, reads the command's standard input from it and
+// puts the multiplexed output on the same socket. The output echoes the
+// input. A client that did not ask gets the output alone: what it writes
+// after its request is not the command's input.
+func (f *fakeDocker) serveHijackedExec(w http.ResponseWriter, r *http.Request, stdin []byte) {
+	_, _ = io.Copy(io.Discard, r.Body)
+	if r.Header.Get("Upgrade") == "" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	conn, rw, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := conn.Write([]byte("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.multiplexed-stream\r\n\r\n")); err != nil {
+		return
+	}
+	got := make([]byte, len(stdin))
+	if _, err := io.ReadFull(rw, got); err != nil {
+		return
+	}
+	// The input ends with the write side closed, so a command that reads to
+	// the end of its standard input gets an EOF instead of waiting.
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, err = rw.ReadByte()
+	closed := err == io.EOF
+	frame := make([]byte, 8+len(got))
+	frame[0] = 1
+	binary.BigEndian.PutUint32(frame[4:8], uint32(len(got)))
+	copy(frame[8:], got)
+	if _, err := conn.Write(frame); err != nil {
+		return
+	}
+	f.mu.Lock()
+	f.execStdinGot = got
+	f.execStdinClosed = closed
+	f.mu.Unlock()
 }
 
 func newFakeDockerBackend(t *testing.T, f http.Handler) *DockerBackend {

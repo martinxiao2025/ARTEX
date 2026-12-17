@@ -578,6 +578,13 @@ func (t *ToolSet) overviewTaskFields(ctx context.Context) map[string]any {
 		out["task_credentials"] = creds
 		out["task_credentials_note"] = "test accounts for this task; use the matching entry for authenticated testing instead of registering a new account; entries with an empty password mean you must register that account first (strong unique password) and record it via save_task_credential; ALWAYS record accounts you register via save_task_credential"
 	}
+	// Code sources: the repositories the task audits, checked out in the task
+	// sandbox. In every round, so a re-fetch (a new revision, with the files
+	// that changed) is seen without a new task.
+	if sources := t.codeSourcesOverview(); sources != nil {
+		out["code_sources"] = sources
+		out["code_sources_note"] = codeSourcesNote
+	}
 	return out
 }
 

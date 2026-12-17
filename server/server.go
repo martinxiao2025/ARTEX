@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/netip"
@@ -113,6 +114,10 @@ type Server struct {
 	concMu sync.Mutex
 
 	readyPG readyCache
+
+	// fetchHolds pauses a running task for the fetches of its code sources
+	// and resumes it once the last of those fetches is over (code_sources.go).
+	fetchHolds fetchHolds
 
 	cfgMu     sync.Mutex
 	chatAgent *agent.ChatAgent // conversational runner for the chat page; nil w/o LLM
@@ -928,6 +933,16 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/tasks/{id}/credentials", perm.Authenticated, s.listTaskCredentials)
 	s.handle(mux, "POST /api/tasks/{id}/credentials", perm.Authenticated, s.addTaskCredential)
 	s.handle(mux, "DELETE /api/tasks/{id}/credentials/{cid}", perm.Authenticated, s.deleteTaskCredential)
+	s.handle(mux, "GET /api/tasks/{id}/code-sources", perm.Authenticated, s.listTaskCodeSources)
+	s.handle(mux, "POST /api/tasks/{id}/code-sources/upload", perm.Authenticated, s.uploadTaskCodeSource)
+	s.handle(mux, "POST /api/tasks/{id}/code-sources/{sid}/fetch", perm.Authenticated, s.fetchTaskCodeSource)
+	s.handle(mux, "GET /api/git-credentials", perm.Authenticated, s.listGitCredentials)
+	s.handle(mux, "POST /api/git-credentials", perm.Authenticated, s.createGitCredential)
+	s.handle(mux, "PUT /api/git-credentials/{id}", perm.Authenticated, s.updateGitCredential)
+	s.handle(mux, "DELETE /api/git-credentials/{id}", perm.Authenticated, s.deleteGitCredential)
+	s.handle(mux, "GET /api/git-host-keys", perm.Authenticated, s.listGitHostKeys)
+	s.handle(mux, "PUT /api/git-host-keys", perm.Authenticated, s.setGitHostKey)
+	s.handle(mux, "DELETE /api/git-host-keys", perm.Authenticated, s.deleteGitHostKey)
 	s.handle(mux, "POST /api/tasks/{id}/archive", perm.Authenticated, s.queueTaskArchive)
 	s.handle(mux, "POST /api/tasks/archive/batch", perm.Authenticated, s.queueTaskArchivesBatch)
 	s.handle(mux, "POST /api/task-archives/{id}/restore", perm.Authenticated, s.queueTaskArchiveRestore)
@@ -2015,6 +2030,25 @@ type createTaskReq struct {
 	// Credentials: test accounts declared at creation (#3). An empty password means
 	// "agent generates": the agent registers that account and records it back.
 	Credentials []taskCredentialReq `json:"credentials,omitempty"`
+	// Sources: the code the task audits, declared at creation and put into
+	// the task sandbox before the first agent round: Git repositories, and
+	// archives uploaded with this request.
+	Sources []codeSourceReq `json:"sources,omitempty"`
+}
+
+// codeSourceReq is one code source declared with a task: a Git repository
+// (URL), or an uploaded archive (Upload).
+type codeSourceReq struct {
+	URL string `json:"url"`
+	// Upload names an archive of a multipart task creation by its file name;
+	// the archive is unpacked into the task sandbox instead of a clone.
+	Upload string `json:"upload,omitempty"`
+	// Ref is a branch or tag; empty takes the remote's default branch.
+	Ref  string `json:"ref,omitempty"`
+	Name string `json:"name,omitempty"`
+	// CredentialID is the deploy key for an SSH URL; 0 for none.
+	CredentialID int64 `json:"credential_id,omitempty"`
+	FullHistory  bool  `json:"full_history,omitempty"`
 }
 
 type taskCredentialReq struct {
@@ -2026,7 +2060,15 @@ type taskCredentialReq struct {
 
 func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	var req createTaskReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// A request that carries uploaded archives is multipart: the JSON in a
+	// "payload" part and each archive as a file (readCreateTaskMultipart).
+	var archives []*multipart.FileHeader
+	if isMultipart(r) {
+		var ok bool
+		if req, archives, ok = readCreateTaskMultipart(w, r); !ok {
+			return
+		}
+	} else if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
@@ -2040,7 +2082,9 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if err := goalGateCheck(req.Goal); err != nil {
+	// A task that declares code sources audits those checkouts: its goal need
+	// not name a target of its own.
+	if err := goalGateCheck(req.Goal, len(req.Sources) > 0); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -2075,6 +2119,54 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	interceptRules, err := buildTaskInterceptRules(req.InterceptRules)
 	if err != nil {
 		writeErr(w, 400, "invalid task-level intercept rules: "+err.Error())
+		return
+	}
+	// Code sources are checked before anything is created, so a bad URL, an
+	// archive of the wrong type or a key that is missing or belongs to
+	// another host leaves no half-configured task behind. Two checkouts may
+	// not have names that differ only by case: on some file systems they
+	// would be one directory.
+	codeSources := make([]db.CodeSourceSpec, 0, len(req.Sources))
+	uploads := make([]codeSourceUpload, 0, len(req.Sources))
+	seenNames := map[string]bool{}
+	for _, src := range req.Sources {
+		if src.Upload != "" {
+			up, name, err := uploadCodeSourceOf(src, archives)
+			switch {
+			case err != nil:
+			case seenNames[strings.ToLower(name)]:
+				err = db.ErrCodeSourceNameTaken
+			}
+			if err != nil {
+				writeErr(w, codeSourceUploadStatus(err), "invalid code source: "+err.Error())
+				return
+			}
+			seenNames[strings.ToLower(name)] = true
+			uploads = append(uploads, up)
+			continue
+		}
+		spec, err := db.CodeSourceInput{URL: src.URL, Ref: src.Ref, Name: src.Name, CredentialID: src.CredentialID, FullHistory: src.FullHistory}.Normalize()
+		switch {
+		case err != nil:
+		case seenNames[strings.ToLower(spec.Name)]:
+			err = db.ErrCodeSourceNameTaken
+		case spec.CredentialID > 0:
+			var cred db.GitCredential
+			if cred, err = s.m.PG().GitCredential(r.Context(), spec.CredentialID); err == nil && cred.Host != spec.Host {
+				err = fmt.Errorf("%w (the source is on %s, the credential on %s)", db.ErrTaskCredentialHost, spec.Host, cred.Host)
+			} else if errors.Is(err, db.ErrGitCredentialNotFound) {
+				err = db.ErrTaskCredentialMissing
+			}
+		}
+		if err != nil {
+			writeErr(w, 400, "invalid code source: "+err.Error())
+			return
+		}
+		seenNames[strings.ToLower(spec.Name)] = true
+		codeSources = append(codeSources, spec)
+	}
+	if len(codeSources)+len(uploads) > db.MaxCodeSources {
+		writeErr(w, 400, fmt.Sprintf("at most %d code sources may be declared", db.MaxCodeSources))
 		return
 	}
 	if err := s.checkSandboxReady(r.Context()); err != nil {
@@ -2124,6 +2216,30 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "invalid credential for "+c.Domain+": "+err.Error())
 				return
 			}
+		}
+	}
+	// Code sources: stored with the task before it launches; the launch puts
+	// them into the sandbox before the first agent round, fetching each
+	// repository and unpacking each archive. A key that is missing or belongs
+	// to another host fails the whole request like a bad credential does.
+	taskNum, _ := strconv.ParseInt(t.ID, 10, 64)
+	if len(codeSources) > 0 {
+		if _, err := s.m.PG().InsertCodeSources(r.Context(), taskNum, codeSources); err != nil {
+			writeErr(w, 400, "invalid code sources: "+err.Error())
+			return
+		}
+	}
+	for _, up := range uploads {
+		// The archive is stored first and stays only if its source is: the
+		// launch is what unpacks it.
+		if err := s.storeCodeSourceArchive(taskNum, up); err != nil {
+			writeErr(w, 500, "the archive "+up.originalName+" could not be stored: "+err.Error())
+			return
+		}
+		if _, err := s.m.PG().AttachUploadCodeSource(r.Context(), taskNum, up.name, up.originalName); err != nil {
+			s.removeCodeSourceArchive(taskNum, db.CodeSource{Name: up.name, URL: up.originalName})
+			writeErr(w, 500, "the archive "+up.originalName+" could not be stored: "+err.Error())
+			return
 		}
 	}
 	// Shared post-create flow (seed + seed intent + background goal decomposition + engine.Run), reusing the same launchTask as spawn_task.

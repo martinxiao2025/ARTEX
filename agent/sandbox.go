@@ -163,6 +163,18 @@ func containerWorkdir(taskDir, workingDir string) string {
 // In ARTEX_SANDBOX=required mode it fails closed (no local fallback) and notifies
 // OnUnavailable when the runner cannot be reached so the engine pauses the task.
 func ExecInSandbox(ctx context.Context, argv []string, workingDir string, timeoutMS int, env []string) (sandbox.ExecResponse, error) {
+	return execInSandbox(ctx, argv, workingDir, timeoutMS, env, nil)
+}
+
+// ExecInSandboxWithStdin is ExecInSandbox from the task workspace, with a
+// standard input for the command. It is for what the panel runs in a task's
+// worker itself: the fetch of a code source, whose deploy key reaches its
+// helper this way because it must be in no argv, no environment and no output.
+func ExecInSandboxWithStdin(ctx context.Context, argv []string, timeoutMS int, stdin []byte) (sandbox.ExecResponse, error) {
+	return execInSandbox(ctx, argv, "", timeoutMS, nil, stdin)
+}
+
+func execInSandbox(ctx context.Context, argv []string, workingDir string, timeoutMS int, env []string, stdin []byte) (sandbox.ExecResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return sandbox.ExecResponse{}, err
 	}
@@ -195,6 +207,7 @@ func ExecInSandbox(ctx context.Context, argv []string, workingDir string, timeou
 		ScopeCIDRs:   info.ScopeCIDRs,
 		DenyRules:    info.DenyRules,
 		Capture:      sandboxCapture(ex),
+		Stdin:        stdin,
 	}
 	resp, err := ex.Runner.Exec(ctx, info.TaskID, req)
 	if err == nil {
