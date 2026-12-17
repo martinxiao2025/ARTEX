@@ -1,12 +1,200 @@
 import {
   archiveCheckoutName,
+  canSaveCategoryDefaults,
+  categoryDefaultsPayload,
+  categoryFormPatch,
+  categoryNeedsOverwriteConfirm,
   codeSourceInputs,
+  createTaskFormIsPristine,
   createTaskSheetReducer,
+  formTimeoutSeconds,
   initialCreateTaskSheetState,
   sshHost,
 } from "./create-task-sheet.reducer.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+
+const rule = { action: "block", kind: "domain_suffix", pattern: "example.com", note: "", enabled: true };
+const dast = {
+  id: 5,
+  name: "DAST",
+  task_count: 0,
+  description: "Test the running application from outside.",
+  goal: "Find runtime vulnerabilities.",
+  intercept_rules: [rule],
+  task_defaults: {
+    task_mode: "coverage",
+    coverage_profile: "recon_surface",
+    timeout_seconds: 5400,
+    seed_first_intent: true,
+  },
+  resource_fields: [{ key: "deploy_urls", required: true }],
+  created_at: "",
+  updated_at: "",
+};
+const label = {
+  ...dast,
+  id: 9,
+  name: "Plain label",
+  description: "",
+  goal: "",
+  intercept_rules: [],
+  task_defaults: {},
+  resource_fields: [],
+};
+
+test("choosing a category fills an untouched form with its initialization info", () => {
+  assert.equal(createTaskFormIsPristine(initialCreateTaskSheetState.form), true);
+  // The coverage feature was switched off beforehand: coverage mode needs it, so the category turns it back on.
+  const before = reduce([{ type: "formFieldChanged", patch: { coverageEnabled: false } }]);
+  assert.equal(before.form.coverageEnabled, false);
+
+  const s = reduce([{ type: "categoryChosen", category: dast }], before);
+  assert.equal(s.form.categoryID, 5);
+  assert.equal(s.form.description, dast.description);
+  assert.equal(s.form.goal, dast.goal);
+  assert.deepEqual(s.form.interceptRules, [rule]);
+  assert.equal(s.form.taskMode, "coverage");
+  assert.equal(s.form.coverageProfile, "recon_surface");
+  assert.equal(s.form.coverageEnabled, true);
+  assert.equal(s.form.seedFirstIntent, true);
+  assert.equal(s.form.timeoutMin, "90");
+  assert.equal(s.pendingCategory, null);
+  // turbo and the target gate are the task's own decisions: a category never presets them.
+  assert.equal(s.form.turbo, true);
+  assert.equal(s.form.targetGateMode, "auto");
+});
+
+test("a form that holds something is not overwritten before the operator answers", () => {
+  const typed = reduce([{ type: "formFieldChanged", patch: { description: "My own notes" } }]);
+  assert.equal(createTaskFormIsPristine(typed.form), false);
+  assert.equal(categoryNeedsOverwriteConfirm(typed.form, dast), true);
+  // A plain label overwrites nothing, so it never asks.
+  assert.equal(categoryNeedsOverwriteConfirm(typed.form, label), false);
+  assert.equal(categoryNeedsOverwriteConfirm(initialCreateTaskSheetState.form, dast), false);
+
+  const asked = reduce([{ type: "categoryOverwriteRequested", category: dast }], typed);
+  assert.equal(asked.pendingCategory, dast);
+  assert.equal(asked.form.description, "My own notes");
+  const dismissed = reduce([{ type: "categoryOverwriteDismissed" }], asked);
+  assert.equal(dismissed.pendingCategory, null);
+  assert.equal(dismissed.form.description, "My own notes");
+
+  // A plain label chosen over a category with info keeps the text: a label overwrites nothing.
+  const switched = reduce(
+    [{ type: "categoryChosen", category: label }],
+    reduce([{ type: "categoryChosen", category: dast }]),
+  );
+  assert.equal(switched.form.categoryID, 9);
+  assert.equal(switched.form.description, dast.description);
+  assert.equal(switched.form.taskMode, "coverage");
+});
+
+test("a plain category only groups the task; one that leaves a setting out returns the form to its default", () => {
+  const withDast = reduce([{ type: "categoryChosen", category: dast }]);
+  const partial = {
+    ...dast,
+    id: 6,
+    description: "Another text",
+    goal: "Another goal",
+    intercept_rules: [],
+    task_defaults: {},
+  };
+  const s = reduce([{ type: "categoryChosen", category: partial }], withDast);
+  assert.equal(s.form.description, "Another text");
+  assert.equal(s.form.goal, "Another goal");
+  assert.deepEqual(s.form.interceptRules, []);
+  assert.equal(s.form.taskMode, "goal");
+  assert.equal(s.form.coverageProfile, "web_api");
+  assert.equal(s.form.coverageEnabled, true);
+  assert.equal(s.form.seedFirstIntent, false);
+  assert.equal(s.form.timeoutMin, "");
+  assert.equal(s.form.categoryID, 6);
+});
+
+test("closing the sheet forgets a pending overwrite, and so does a creation", () => {
+  const asked = reduce([
+    { type: "openChanged", open: true },
+    { type: "formFieldChanged", patch: { description: "notes" } },
+    { type: "categoryOverwriteRequested", category: dast },
+    { type: "openChanged", open: false },
+  ]);
+  assert.equal(asked.pendingCategory, null);
+  const created = reduce([
+    { type: "openChanged", open: true },
+    { type: "categoryOverwriteRequested", category: dast },
+    { type: "taskCreated" },
+  ]);
+  assert.equal(created.pendingCategory, null);
+  assert.deepEqual(created.form, initialCreateTaskSheetState.form);
+});
+
+test("the form is saved as its category's defaults without touching what is not the form's", () => {
+  const s = reduce([
+    { type: "categoryChosen", category: dast },
+    {
+      type: "formFieldChanged",
+      patch: {
+        interceptRules: [
+          { ...rule, pattern: "  example.org " },
+          { ...rule, pattern: "  " },
+        ],
+      },
+    },
+  ]);
+  assert.equal(canSaveCategoryDefaults(s.form), true);
+  const payload = categoryDefaultsPayload(s.form);
+  assert.equal(payload.description, dast.description);
+  assert.equal(payload.goal, dast.goal);
+  assert.deepEqual(payload.intercept_rules, [{ ...rule, pattern: "example.org" }]);
+  assert.deepEqual(payload.task_defaults, {
+    task_mode: "coverage",
+    coverage_profile: "recon_surface",
+    seed_first_intent: true,
+    timeout_seconds: 5400,
+  });
+  // The name and the declared project resources are left out of the patch, so the server keeps them.
+  assert.equal("name" in payload, false);
+  assert.equal("resource_fields" in payload, false);
+
+  // A form left at its own defaults presets nothing but its text.
+  const plain = reduce([
+    { type: "categoryChosen", category: label },
+    { type: "formFieldChanged", patch: { description: "  Text  ", goal: " Goal " } },
+  ]);
+  assert.deepEqual(categoryDefaultsPayload(plain.form), {
+    description: "Text",
+    goal: "Goal",
+    intercept_rules: [],
+    task_defaults: {},
+  });
+  // The feature switched off is a preset worth keeping: it is not the default.
+  assert.deepEqual(
+    categoryDefaultsPayload(reduce([{ type: "formFieldChanged", patch: { coverageEnabled: false } }]).form)
+      .task_defaults,
+    { coverage_enabled: false },
+  );
+});
+
+test("the defaults of a category need a chosen category and a complete text", () => {
+  const s = reduce([
+    { type: "categoryChosen", category: label },
+    { type: "formFieldChanged", patch: { description: "Text", goal: "Goal" } },
+  ]);
+  assert.equal(canSaveCategoryDefaults(s.form), true);
+  assert.equal(canSaveCategoryDefaults({ ...s.form, goal: "  " }), false);
+  assert.equal(canSaveCategoryDefaults({ ...s.form, categoryID: undefined }), false);
+});
+
+test("the timeout of the form is sent in whole minutes; one that is not a number is no limit", () => {
+  assert.equal(formTimeoutSeconds(""), 0);
+  assert.equal(formTimeoutSeconds("90"), 5400);
+  assert.equal(formTimeoutSeconds("1.9"), 60);
+  assert.equal(formTimeoutSeconds("-5"), 0);
+  assert.equal(formTimeoutSeconds("abc"), 0);
+  // A category's preset comes back in minutes for the form.
+  assert.equal(categoryFormPatch({ ...dast, task_defaults: { timeout_seconds: 7200 } }).timeoutMin, "120");
+});
 
 const reduce = (actions, state = initialCreateTaskSheetState) => actions.reduce(createTaskSheetReducer, state);
 

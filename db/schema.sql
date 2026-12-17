@@ -524,7 +524,7 @@ CREATE TABLE IF NOT EXISTS llm_profile_health (
 -- =====================================================================
 -- D. Task layer
 -- =====================================================================
--- Global task categories are intentionally independent from task templates.
+-- Global task categories group tasks and, since migration 0044, can carry the initialization info of one kind of task.
 -- Deleting a category only moves its tasks back to the uncategorized bucket.
 CREATE TABLE IF NOT EXISTS task_categories (
     id         BIGSERIAL PRIMARY KEY,
@@ -658,8 +658,8 @@ DROP TRIGGER IF EXISTS trg_task_archives_upd ON task_archives;
 CREATE TRIGGER trg_task_archives_upd BEFORE UPDATE ON task_archives
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Reusable task description/goal presets. nkey is the normalized, case-insensitive
--- identity used to reject visually equivalent duplicate names.
+-- Task templates are the predecessor of a category's initialization info; migration 0044 folded each into the
+-- category of its name. Nothing reads or writes this table any more. nkey is the normalized, case-insensitive identity.
 CREATE TABLE IF NOT EXISTS task_templates (
     id          BIGSERIAL PRIMARY KEY,
     name        TEXT NOT NULL,

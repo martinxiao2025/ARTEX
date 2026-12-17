@@ -49,7 +49,6 @@ import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-ed
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
-import { TaskTemplateControls, type TaskTemplateDrafts } from "@/components/task-template-controls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -153,8 +152,12 @@ import {
   initialConcurrencySettingsDialogState,
 } from "./_state/concurrency-settings-dialog.reducer";
 import {
+  canSaveCategoryDefaults,
+  categoryDefaultsPayload,
+  categoryNeedsOverwriteConfirm,
   codeSourceInputs,
   createTaskSheetReducer,
+  formTimeoutSeconds,
   initialCreateTaskSheetState,
 } from "./_state/create-task-sheet.reducer";
 import { initialTaskArchivesPanelState, taskArchivesPanelReducer } from "./_state/task-archives-panel.reducer";
@@ -2571,7 +2574,7 @@ function CategoryPicker({
     }
     setCreating(true);
     try {
-      const created = await api.createTaskCategory(trimmed);
+      const created = await api.createTaskCategory({ name: trimmed });
       setLocalExtra((prev) => [...prev, created]);
       onValueChange(created.id);
       setInputValue("");
@@ -2893,12 +2896,12 @@ function CategoryManagementSheet({
     dispatch({ type: "request/started", key: "save" });
     try {
       if (selectedView === "new") {
-        const created = await api.createTaskCategory(name);
+        const created = await api.createTaskCategory({ name });
         newCategoryDraft.current = null;
         dispatch({ type: "viewSelected", view: created.id, draftName: created.name });
         toast.success(t("Category created"));
       } else {
-        const updated = await api.renameTaskCategory(selectedView, name);
+        const updated = await api.patchTaskCategory(selectedView, { name });
         dispatch({ type: "draftNameChanged", draftName: updated.name });
         toast.success(t("Category updated"));
       }
@@ -2991,9 +2994,12 @@ function CategoryManagementSheet({
             <SheetTitle>{t("Task category management")}</SheetTitle>
             <SheetDescription>
               {t(
-                "Categories are used for task filtering and archiving; edits never affect task execution, and deletion moves tasks to Uncategorized.",
+                "Categories group tasks for filtering and archiving, and can carry the initialization info of a kind of task; renaming and moving tasks here never affect how a task runs, and deletion moves tasks to Uncategorized.",
               )}
             </SheetDescription>
+            <Button variant="outline" size="sm" className="w-fit" asChild>
+              <Link href="/function/task-categories">{t("Manage categories and their initialization info")}</Link>
+            </Button>
           </SheetHeader>
           <DndContext
             sensors={sensors}
@@ -3192,7 +3198,6 @@ function CreateTaskSheet({
     categoryID,
     description,
     goal,
-    selectedTemplateID,
     sourceTaskIDs,
     companyIDs,
     llmProfileIDs,
@@ -3212,14 +3217,40 @@ function CreateTaskSheet({
   } = form;
   const { profiles, companies, gitCredentials } = state.options;
   const { pending: creating } = state.requests.create;
+  // A category whose initialization info would replace what the form holds, until the operator answers.
+  const { pendingCategory } = state;
+  // Confirmation of "Save as category defaults": it replaces the defaults the category stores.
+  const [saveDefaultsOpen, setSaveDefaultsOpen] = React.useState(false);
+  const selectedCategory = categoryID === undefined ? undefined : categories.find((c) => c.id === categoryID);
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
   const { pending: uploading } = state.requests.upload;
   const { count: uploadCount } = state.upload;
   const draftIdRef = React.useRef<string>("");
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const sheetContentRef = React.useRef<HTMLDivElement>(null);
-  // Template controls unmount with the sheet content; keep their drafts here.
-  const templateDrafts = React.useRef<TaskTemplateDrafts>({ newDraft: null, seedDraft: null });
+
+  // Choosing a category copies its initialization info into the form. A form that already holds something is
+  // not replaced before the operator answers; a category that is only a label never asks.
+  const chooseCategory = (id?: number) => {
+    const category = id === undefined ? undefined : categories.find((c) => c.id === id);
+    if (category && categoryNeedsOverwriteConfirm(form, category)) {
+      dispatch({ type: "categoryOverwriteRequested", category });
+      return;
+    }
+    dispatch({ type: "categoryChosen", category: category ?? null });
+  };
+
+  async function saveCategoryDefaults() {
+    if (!selectedCategory) return;
+    setSaveDefaultsOpen(false);
+    try {
+      await api.patchTaskCategory(selectedCategory.id, categoryDefaultsPayload(form));
+      toast.success(t("Category defaults saved"));
+      onCategoriesChanged();
+    } catch (e) {
+      toast.error(t("Save failed: {error}", { error: (e as Error).message }));
+    }
+  }
 
   // load LLM profiles once for the create-task profile picker.
   React.useEffect(() => {
@@ -3273,7 +3304,7 @@ function CreateTaskSheet({
     }
     dispatch({ type: "request/started", key: "create" });
     try {
-      const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
+      const timeoutSec = formTimeoutSeconds(timeoutMin);
       const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // minimum 10min, matching the backend's normalization
       await api.createTask(
         {
@@ -3342,29 +3373,38 @@ function CreateTaskSheet({
 
         <div className="flex-1 overflow-y-auto p-6">
           <div className="grid gap-5">
-            <TaskTemplateControls
-              drafts={templateDrafts}
-              description={description}
-              goal={goal}
-              categoryID={categoryID}
-              interceptRules={interceptRules}
-              selectedTemplateID={selectedTemplateID}
-              onSelectedTemplateIDChange={(id) =>
-                dispatch({ type: "formFieldChanged", patch: { selectedTemplateID: id } })
-              }
-              onApply={(template) => {
-                dispatch({
-                  type: "templateApplied",
-                  template: {
-                    description: template.description,
-                    goal: template.goal,
-                    categoryID: template.category_id ?? undefined,
-                    interceptRules: template.intercept_rules ?? [],
-                  },
-                });
-              }}
-              portalContainer={sheetContentRef}
-            />
+            <Field>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel htmlFor="task-category">{t("Task category")}</FieldLabel>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!canSaveCategoryDefaults(form)}
+                  title={
+                    canSaveCategoryDefaults(form)
+                      ? undefined
+                      : t("Choose a category, and fill in the description and the goal.")
+                  }
+                  onClick={() => setSaveDefaultsOpen(true)}
+                >
+                  <SaveIcon data-icon="inline-start" />
+                  {t("Save as category defaults")}
+                </Button>
+              </div>
+              <CategoryPicker
+                categories={categories}
+                value={categoryID}
+                onValueChange={chooseCategory}
+                onCategoryCreated={onCategoriesChanged}
+                portalContainer={sheetContentRef}
+              />
+              <FieldDescription>
+                {t(
+                  "Optional, single category. A category with initialization info fills the description, goal, task-level rules and settings of this form with it; the task keeps what the form holds when it is created, and a category that is only a label just groups the task.",
+                )}
+              </FieldDescription>
+            </Field>
             <div className="grid gap-2">
               <Label htmlFor="name">{t("Name (optional)")}</Label>
               <Input
@@ -3374,21 +3414,6 @@ function CreateTaskSheet({
                 onChange={(e) => dispatch({ type: "formFieldChanged", patch: { name: e.target.value } })}
               />
             </div>
-            <Field>
-              <FieldLabel htmlFor="task-category">{t("Task category")}</FieldLabel>
-              <CategoryPicker
-                categories={categories}
-                value={categoryID}
-                onValueChange={(id) => dispatch({ type: "formFieldChanged", patch: { categoryID: id } })}
-                onCategoryCreated={onCategoriesChanged}
-                portalContainer={sheetContentRef}
-              />
-              <FieldDescription>
-                {t(
-                  "Optional, single category; used for task list filtering and archiving, never affecting agent execution.",
-                )}
-              </FieldDescription>
-            </Field>
             <div className="grid gap-2">
               <Label htmlFor="description">{t("Description")}</Label>
               <Textarea
@@ -3758,6 +3783,52 @@ function CreateTaskSheet({
           </Button>
         </SheetFooter>
       </SheetContent>
+
+      {/* The confirmations are children of the sheet's root, which renders nothing of its own. */}
+      <AlertDialog
+        open={pendingCategory != null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) dispatch({ type: "categoryOverwriteDismissed" });
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Use category "{name}"?', { name: pendingCategory?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "The description, goal, task-level rules and settings already filled in will be replaced by the defaults of this category.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => pendingCategory && dispatch({ type: "categoryChosen", category: pendingCategory })}
+            >
+              {t("Overwrite and use")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={saveDefaultsOpen} onOpenChange={setSaveDefaultsOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('Save as the defaults of category "{name}"?', { name: selectedCategory?.name ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "The defaults this category stores are replaced by what the form holds now. New tasks of the category start from these values; existing tasks are not changed.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void saveCategoryDefaults()}>{t("Save")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   );
 }

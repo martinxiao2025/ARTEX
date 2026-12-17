@@ -1384,12 +1384,13 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 	return t, nil
 }
 
-// RenameTaskCategory persists a category name and refreshes every live task DTO
-// that references it. taskStateMu keeps this ordered with task reassignment.
-func (m *Manager) RenameTaskCategory(id int64, name string) (*pgdb.TaskCategory, error) {
+// UpdateTaskCategory persists a change to one category and refreshes every live
+// task DTO that references it, so a renamed category reads the same everywhere.
+// taskStateMu keeps this ordered with task reassignment.
+func (m *Manager) UpdateTaskCategory(id int64, patch pgdb.TaskCategoryPatch) (*pgdb.TaskCategory, error) {
 	m.taskStateMu.Lock()
 	defer m.taskStateMu.Unlock()
-	category, err := m.pg.RenameTaskCategory(id, name)
+	category, err := m.pg.PatchTaskCategory(id, patch)
 	if err != nil {
 		return nil, err
 	}

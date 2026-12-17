@@ -65,6 +65,13 @@ type ProjectResources struct {
 	Contact     string   `json:"contact"`
 }
 
+// ProjectResourceKeys lists the keys of ProjectResources in form order. It is
+// the fixed vocabulary of a task category's resource_fields: what a category
+// may ask a project to carry.
+var ProjectResourceKeys = []string{
+	"repo_url", "repo_ref", "repo_credential_id", "deploy_urls", "prod_urls", "package_name", "owner", "contact",
+}
+
 // Project is a row of the projects table.
 type Project struct {
 	ID          int64            `json:"id"`

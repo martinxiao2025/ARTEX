@@ -30,7 +30,6 @@ import type {
   TaskCategory,
   TaskLLMResolution,
   TaskScopeRow,
-  TaskTemplate,
   TrafficEvidenceRole,
   TrafficEvidenceSnapshot,
 } from "../types";
@@ -72,7 +71,6 @@ export function getMockTargetGatePosture(
 }
 const mockFindings = structuredClone(D.findings);
 const mockLLMRecords = structuredClone(D.llmRecords);
-const mockTaskTemplates = structuredClone(D.taskTemplates);
 const mockTaskCategories = structuredClone(D.taskCategories);
 const mockConversations = structuredClone(D.conversations);
 const mockRetests: FindingRetest[] = [];
@@ -1019,11 +1017,27 @@ function sortMockTasks() {
   });
 }
 
-function normalizedTemplateName(value: unknown): string {
+function normalizedName(value: unknown): string {
   return String(value ?? "")
     .trim()
     .split(/\s+/)
     .join(" ");
+}
+
+// The initialization info a category write carries. The description and the goal go together, as on the server.
+function mockCategoryInfo(
+  b: Record<string, unknown>,
+): Pick<TaskCategory, "description" | "goal" | "intercept_rules" | "task_defaults" | "resource_fields"> {
+  const description = String(b.description ?? "").trim();
+  const goal = String(b.goal ?? "").trim();
+  if ((description === "") !== (goal === "")) throw new Error("description and goal go together");
+  return {
+    description,
+    goal,
+    intercept_rules: Array.isArray(b.intercept_rules) ? b.intercept_rules : [],
+    task_defaults: (b.task_defaults ?? {}) as TaskCategory["task_defaults"],
+    resource_fields: Array.isArray(b.resource_fields) ? b.resource_fields : [],
+  };
 }
 
 function parseBody(body?: BodyInit | null): Record<string, unknown> {
@@ -1274,7 +1288,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   }
   if (path === "/task-categories" && m === "GET") return { categories: mockTaskCategorySnapshot() };
   if (path === "/task-categories" && m === "POST") {
-    const name = normalizedTemplateName(b.name);
+    const name = normalizedName(b.name);
     if (!name) throw new Error("category name cannot be empty");
     if (mockTaskCategories.some((category) => category.name.toLowerCase() === name.toLowerCase())) {
       throw new Error("category name already exists");
@@ -1283,6 +1297,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const category: TaskCategory = {
       id: mockTaskCategories.reduce((maximum, item) => Math.max(maximum, item.id), 0) + 1,
       name,
+      ...mockCategoryInfo(b),
       task_count: 0,
       created_at: now,
       updated_at: now,
@@ -1293,16 +1308,30 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "task-categories" && seg.length === 2 && m === "PATCH") {
     const category = mockTaskCategories.find((item) => item.id === Number(seg[1]));
     if (!category) throw new Error("task category not found");
-    const name = normalizedTemplateName(b.name);
-    if (!name) throw new Error("category name cannot be empty");
-    if (mockTaskCategories.some((item) => item.id !== category.id && item.name.toLowerCase() === name.toLowerCase())) {
-      throw new Error("category name already exists");
+    if (b.name !== undefined) {
+      const name = normalizedName(b.name);
+      if (!name) throw new Error("category name cannot be empty");
+      if (
+        mockTaskCategories.some((item) => item.id !== category.id && item.name.toLowerCase() === name.toLowerCase())
+      ) {
+        throw new Error("category name already exists");
+      }
+      category.name = name;
+      for (const task of mockTasks) {
+        if (task.category_id === category.id) task.category_name = name;
+      }
     }
-    category.name = name;
+    // Only the keys present are written; an explicit empty value clears what it names.
+    if (b.description !== undefined) category.description = String(b.description).trim();
+    if (b.goal !== undefined) category.goal = String(b.goal).trim();
+    if ((category.description === "") !== (category.goal === "")) throw new Error("description and goal go together");
+    if (b.intercept_rules !== undefined)
+      category.intercept_rules = Array.isArray(b.intercept_rules) ? b.intercept_rules : [];
+    if (b.task_defaults !== undefined)
+      category.task_defaults = (b.task_defaults ?? {}) as TaskCategory["task_defaults"];
+    if (b.resource_fields !== undefined)
+      category.resource_fields = Array.isArray(b.resource_fields) ? b.resource_fields : [];
     category.updated_at = new Date().toISOString();
-    for (const task of mockTasks) {
-      if (task.category_id === category.id) task.category_name = name;
-    }
     return { ...category, task_count: mockTasks.filter((task) => task.category_id === category.id).length };
   }
   if (seg[0] === "task-categories" && seg.length === 2 && m === "DELETE") {
@@ -1345,57 +1374,6 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     task.category_id = category?.id;
     task.category_name = category?.name;
     return task;
-  }
-  if (path === "/task-templates" && m === "GET") return { templates: mockTaskTemplates };
-  if (path === "/task-templates" && m === "POST") {
-    const now = new Date().toISOString();
-    const name = normalizedTemplateName(b.name);
-    const description = String(b.description ?? "").trim();
-    const goal = String(b.goal ?? "").trim();
-    if (!name || !description || !goal) throw new Error("fill in the template name, description and goal");
-    if (
-      mockTaskTemplates.some((template) => normalizedTemplateName(template.name).toLowerCase() === name.toLowerCase())
-    ) {
-      throw new Error("template name already exists");
-    }
-    const nextID = mockTaskTemplates.reduce((max, template) => Math.max(max, template.id), 0) + 1;
-    const created: TaskTemplate = {
-      id: nextID,
-      name,
-      description,
-      goal,
-      created_at: now,
-      updated_at: now,
-    };
-    mockTaskTemplates.unshift(created);
-    return created;
-  }
-  if (seg[0] === "task-templates" && seg.length === 2 && m === "PATCH") {
-    const template = mockTaskTemplates.find((item) => item.id === Number(seg[1]));
-    if (!template) return {};
-    const name = typeof b.name === "string" ? normalizedTemplateName(b.name) : template.name;
-    const description = typeof b.description === "string" ? b.description.trim() : template.description;
-    const goal = typeof b.goal === "string" ? b.goal.trim() : template.goal;
-    if (!name || !description || !goal) throw new Error("fill in the template name, description and goal");
-    if (
-      mockTaskTemplates.some(
-        (item) => item.id !== template.id && normalizedTemplateName(item.name).toLowerCase() === name.toLowerCase(),
-      )
-    ) {
-      throw new Error("template name already exists");
-    }
-    template.name = name;
-    template.description = description;
-    template.goal = goal;
-    template.updated_at = new Date().toISOString();
-    mockTaskTemplates.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id);
-    return template;
-  }
-  if (seg[0] === "task-templates" && seg.length === 2 && m === "DELETE") {
-    const id = Number(seg[1]);
-    const index = mockTaskTemplates.findIndex((item) => item.id === id);
-    if (index >= 0) mockTaskTemplates.splice(index, 1);
-    return { deleted: id };
   }
   if (seg[0] === "tasks" && seg.length === 2 && m === "GET") {
     const task = mockTasks.find((item) => item.id === seg[1]);

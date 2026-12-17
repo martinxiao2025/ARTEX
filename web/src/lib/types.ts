@@ -58,24 +58,41 @@ export interface TaskPlanning {
   next_check_at: string | null; // RFC3339; null while waiting for new input or a Resume
 }
 
+// A grouping label for tasks that can also carry the initialization info of one kind of task. The info is copied
+// into the create-task form when the category is chosen; it reaches a task no other way, so editing a category
+// never changes an existing task.
 export interface TaskCategory {
   id: number;
   name: string;
   task_count: number;
+  // The text a new task of this kind starts from; both are empty for a category that only groups tasks.
+  description: string;
+  goal: string;
+  intercept_rules: AssetInterceptRuleInput[]; // preset task-level rules
+  task_defaults: TaskCategoryDefaults;
+  resource_fields: TaskCategoryResourceField[]; // the project resources a task of this kind expects
   created_at: string;
   updated_at: string;
 }
 
-export interface TaskTemplate {
-  id: number;
-  name: string;
-  description: string;
-  goal: string;
-  category_id?: number | null; // preset category; null/absent = none
-  intercept_rules?: AssetInterceptRuleInput[]; // preset task-level interception/allow rules
-  created_at: string;
-  updated_at: string;
-}
+// The task settings a category presets; one it leaves out keeps the task's own default. The approval switches
+// (turbo, target gate) are never presets: a task decides them itself.
+export type TaskCategoryDefaults = {
+  task_mode?: TaskMode;
+  coverage_profile?: CoverageProfile; // only with task_mode "coverage"
+  coverage_enabled?: boolean;
+  seed_first_intent?: boolean;
+  timeout_seconds?: number; // 0 = no limit
+};
+
+// One key of a project's resources (ProjectResources) that a task of the category expects its project to carry.
+export type TaskCategoryResourceField = { key: ProjectResourceKey; required: boolean };
+
+export type TaskCategoryInput = Pick<TaskCategory, "name"> &
+  Partial<Pick<TaskCategory, "description" | "goal" | "intercept_rules" | "task_defaults" | "resource_fields">>;
+
+// A change to a category: only the keys present are written, and an explicit empty value clears what it names.
+export type TaskCategoryPatch = Partial<TaskCategoryInput>;
 
 export interface DeleteTaskOptions {
   delete_assets: boolean;
@@ -1627,6 +1644,9 @@ export type ProjectResources = {
   owner: string;
   contact: string;
 };
+
+// The keys of ProjectResources; a task category names the ones it expects a project to carry.
+export type ProjectResourceKey = keyof ProjectResources;
 
 // A project is context, never a grant: nothing in its resources reaches a task's scope unless the
 // operator chooses it when the task is created. company_id is null for a standalone system.

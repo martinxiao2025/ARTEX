@@ -4,10 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+// TestProjectResourceKeysMatchCatalog pins ProjectResourceKeys to the JSON tags
+// of ProjectResources: a task category names project resources by these keys,
+// so a key that is listed but no longer exists could never be filled.
+func TestProjectResourceKeysMatchCatalog(t *testing.T) {
+	catalog := reflect.TypeOf(ProjectResources{})
+	want := make([]string, 0, catalog.NumField())
+	for i := range catalog.NumField() {
+		want = append(want, catalog.Field(i).Tag.Get("json"))
+	}
+	if !slices.Equal(want, ProjectResourceKeys) {
+		t.Fatalf("ProjectResourceKeys=%v, want the ProjectResources keys in form order %v", ProjectResourceKeys, want)
+	}
+}
 
 func TestNormalizeTargetAddress(t *testing.T) {
 	accepted := []struct{ raw, want string }{

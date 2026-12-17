@@ -113,6 +113,8 @@ import type {
   TaskAssetMutation,
   TaskAssetScopeMutation,
   TaskCategory,
+  TaskCategoryInput,
+  TaskCategoryPatch,
   TaskConstraint,
   TaskCredential,
   TaskCredentialInput,
@@ -121,7 +123,6 @@ import type {
   TaskLLMResolutions,
   TaskNode,
   TaskScopeRow,
-  TaskTemplate,
   TokenTotal,
   TokenUsage,
   Tool,
@@ -508,7 +509,9 @@ export const api = {
   setTaskTurbo: (id: string, turbo: boolean) => patch<Task>(`/tasks/${id}`, { turbo }),
   renameTask: (id: string, name: string) => patch<Task>(`/tasks/${id}`, { name }),
   pinTask: (id: string, pinned: boolean) => patch<Task>(`/tasks/${id}`, { pinned }),
-  createTaskCategory: (name: string) => post<TaskCategory>("/task-categories", { name }),
+  createTaskCategory: (input: TaskCategoryInput) => post<TaskCategory>("/task-categories", input),
+  // Changes a category: only the keys present are written, and an explicit empty value clears what it names.
+  patchTaskCategory: (id: number, changes: TaskCategoryPatch) => patch<TaskCategory>(`/task-categories/${id}`, changes),
   taskCredentials: (id: string) => get<TaskCredential[]>(`/tasks/${id}/credentials`).then((r) => arr(r)),
   addTaskCredential: (id: string, input: TaskCredentialInput) =>
     post<TaskCredential>(`/tasks/${id}/credentials`, input),
@@ -556,7 +559,6 @@ export const api = {
   createProject: (input: ProjectInput) => post<Project>("/projects", input),
   updateProject: (id: number, input: ProjectInput) => patch<Project>(`/projects/${id}`, input),
   deleteProject: (id: number) => del<{ deleted: number }>(`/projects/${id}`),
-  renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>
     patch<Task>(`/tasks/${taskId}/category`, { category_id: categoryId ?? null }),
@@ -566,15 +568,6 @@ export const api = {
       task_ids: taskIds,
       category_id: categoryId ?? null,
     }),
-  taskTemplates: () => get<{ templates: TaskTemplate[] }>("/task-templates").then((r) => arr(r.templates)),
-  createTaskTemplate: (
-    input: Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">,
-  ) => post<TaskTemplate>("/task-templates", input),
-  updateTaskTemplate: (
-    id: number,
-    input: Partial<Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">>,
-  ) => patch<TaskTemplate>(`/task-templates/${id}`, input),
-  deleteTaskTemplate: (id: number) => del<{ deleted: number }>(`/task-templates/${id}`),
   updateTaskLLMProfiles: (id: string, llmProfileIds: number[], activeLLMProfileId?: number, llmRotate?: boolean) =>
     put<{
       id: string;

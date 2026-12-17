@@ -22,6 +22,7 @@ import {
   Settings2,
   ShieldAlert,
   Sparkles,
+  Tags,
   Target,
   Terminal,
   Wrench,
@@ -81,6 +82,8 @@ export const sidebarItems: NavGroup[] = [
     label: t("Engagements"),
     items: [
       { id: "projects", title: t("Projects"), url: "/function/projects", icon: FolderKanban },
+      // Between the projects and the tasks, in the order a task is created: project, category, task.
+      { id: "task-categories", title: t("Task categories"), url: "/function/task-categories", icon: Tags },
       { id: "tasks", title: t("Tasks"), url: "/function/tasks", icon: Target },
       { id: "findings", title: t("Findings"), url: "/function/findings", icon: Bug },
       { id: "assets", title: t("Assets"), url: "/function/assets", icon: Network },

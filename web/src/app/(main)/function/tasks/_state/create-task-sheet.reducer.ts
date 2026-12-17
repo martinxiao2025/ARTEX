@@ -1,3 +1,4 @@
+import { categoryHasInit, cleanInterceptRules, timeoutMinutes } from "@/components/_state/category-init";
 import {
   createRequests,
   isRequestAction,
@@ -13,6 +14,8 @@ import type {
   CoverageProfile,
   GitCredential,
   LLMProfile,
+  TaskCategory,
+  TaskCategoryPatch,
   TaskCredentialInput,
   TaskMode,
 } from "@/lib/types";
@@ -59,7 +62,6 @@ export type CreateTaskForm = {
   categoryID: number | undefined;
   description: string;
   goal: string;
-  selectedTemplateID: number | null;
   sourceTaskIDs: string[];
   companyIDs: number[];
   llmProfileIDs: string[];
@@ -112,15 +114,18 @@ export type CreateTaskSheetState = {
   options: CreateTaskOptions;
   upload: CreateTaskUpload;
   requests: Requests<CreateTaskRequest>;
+  // A category whose initialization info would overwrite what the form holds, waiting for the operator's answer.
+  pendingCategory: TaskCategory | null;
 };
-
-export type CreateTaskTemplate = Pick<CreateTaskForm, "description" | "goal" | "categoryID" | "interceptRules">;
 
 export type CreateTaskSheetAction =
   | RequestAction<CreateTaskRequest>
   | { type: "openChanged"; open: boolean }
   | { type: "formFieldChanged"; patch: Partial<CreateTaskForm> }
-  | { type: "templateApplied"; template: CreateTaskTemplate }
+  // Choosing a category: one with initialization info fills the form with it, a plain label only groups the task.
+  | { type: "categoryChosen"; category: TaskCategory | null }
+  | { type: "categoryOverwriteRequested"; category: TaskCategory }
+  | { type: "categoryOverwriteDismissed" }
   | { type: "credentialAdded" }
   | { type: "credentialChanged"; index: number; patch: Partial<TaskCredentialInput> }
   | { type: "credentialRemoved"; index: number }
@@ -141,7 +146,6 @@ export const initialCreateTaskForm: CreateTaskForm = {
   categoryID: undefined,
   description: "",
   goal: "",
-  selectedTemplateID: null,
   sourceTaskIDs: [],
   companyIDs: [],
   llmProfileIDs: [],
@@ -166,10 +170,82 @@ export const initialCreateTaskSheetState: CreateTaskSheetState = {
   options: { profiles: [], companies: [], gitCredentials: [] },
   upload: { count: 0 },
   requests: createRequests(["upload", "create"]),
+  pendingCategory: null,
 };
 
 function withForm(state: CreateTaskSheetState, patch: Partial<CreateTaskForm>): CreateTaskSheetState {
   return { ...state, form: { ...state.form, ...patch } };
+}
+
+/** withCategorySettings keeps a category's presets consistent as the form requires: coverage mode needs the coverage feature. */
+function withCategorySettings(form: CreateTaskForm): CreateTaskForm {
+  return form.taskMode === "coverage" ? { ...form, coverageEnabled: true } : form;
+}
+
+/**
+ * categoryFormPatch is what choosing a category writes into the create-task form: its initialization info, each
+ * setting it leaves out returning the form to its own default.
+ */
+export function categoryFormPatch(category: TaskCategory): Partial<CreateTaskForm> {
+  const defaults = category.task_defaults ?? {};
+  return {
+    categoryID: category.id,
+    description: category.description ?? "",
+    goal: category.goal ?? "",
+    interceptRules: (category.intercept_rules ?? []).map((rule) => ({ ...rule })),
+    taskMode: defaults.task_mode === "coverage" ? "coverage" : "goal",
+    coverageProfile: defaults.coverage_profile ?? "web_api",
+    coverageEnabled: defaults.coverage_enabled ?? true,
+    seedFirstIntent: defaults.seed_first_intent ?? false,
+    timeoutMin: timeoutMinutes(defaults.timeout_seconds),
+  };
+}
+
+/** createTaskFormIsPristine reports a form that holds nothing a category presets, so applying one overwrites no work. */
+export function createTaskFormIsPristine(form: CreateTaskForm): boolean {
+  return (
+    form.description.trim() === "" &&
+    form.goal.trim() === "" &&
+    form.interceptRules.length === 0 &&
+    form.timeoutMin === "" &&
+    !form.seedFirstIntent &&
+    form.coverageEnabled &&
+    form.taskMode === "goal"
+  );
+}
+
+/** categoryNeedsOverwriteConfirm reports a choice that would replace what the form already holds. */
+export function categoryNeedsOverwriteConfirm(form: CreateTaskForm, category: TaskCategory): boolean {
+  return categoryHasInit(category) && !createTaskFormIsPristine(form);
+}
+
+/** formTimeoutSeconds is the task timeout of a form, in minutes, as the API takes it in seconds; 0 = no limit. */
+export function formTimeoutSeconds(timeoutMin: string): number {
+  return Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
+}
+
+/**
+ * categoryDefaultsPayload is the form saved as the defaults of its category: what a new task of the category
+ * starts from. The name and the declared project resources are not the form's and are left out, so they stay.
+ */
+export function categoryDefaultsPayload(form: CreateTaskForm): TaskCategoryPatch {
+  const timeoutSeconds = formTimeoutSeconds(form.timeoutMin);
+  return {
+    description: form.description.trim(),
+    goal: form.goal.trim(),
+    intercept_rules: cleanInterceptRules(form.interceptRules),
+    task_defaults: {
+      ...(form.taskMode === "coverage" ? { task_mode: "coverage", coverage_profile: form.coverageProfile } : {}),
+      ...(form.coverageEnabled ? {} : { coverage_enabled: false }),
+      ...(form.seedFirstIntent ? { seed_first_intent: true } : {}),
+      ...(timeoutSeconds > 0 ? { timeout_seconds: timeoutSeconds } : {}),
+    },
+  };
+}
+
+/** canSaveCategoryDefaults reports a form that can become its category's defaults: a category is chosen, and the text is complete. */
+export function canSaveCategoryDefaults(form: CreateTaskForm): boolean {
+  return form.categoryID !== undefined && form.description.trim() !== "" && form.goal.trim() !== "";
 }
 
 export function createTaskSheetReducer(
@@ -181,7 +257,7 @@ export function createTaskSheetReducer(
   switch (action.type) {
     case "openChanged":
       if (action.open === state.open) return state;
-      return { ...state, open: action.open };
+      return { ...state, open: action.open, pendingCategory: action.open ? state.pendingCategory : null };
     case "formFieldChanged": {
       const next = { ...state.form, ...action.patch };
       if (action.patch.taskMode === "coverage") {
@@ -191,9 +267,20 @@ export function createTaskSheetReducer(
       }
       return { ...state, form: next };
     }
-    case "templateApplied":
-      // A template replaces the description, so the uploaded-files note no longer applies.
-      return { ...withForm(state, action.template), upload: { ...state.upload, count: 0 } };
+    case "categoryChosen":
+      // The category's info replaces what the form held, so the uploaded-files note no longer applies.
+      if (action.category && categoryHasInit(action.category)) {
+        return {
+          ...withForm(state, withCategorySettings({ ...state.form, ...categoryFormPatch(action.category) })),
+          upload: { ...state.upload, count: 0 },
+          pendingCategory: null,
+        };
+      }
+      return { ...withForm(state, { categoryID: action.category?.id }), pendingCategory: null };
+    case "categoryOverwriteRequested":
+      return { ...state, pendingCategory: action.category };
+    case "categoryOverwriteDismissed":
+      return { ...state, pendingCategory: null };
     case "credentialAdded":
       return withForm(state, {
         credentials: [...state.form.credentials, { domain: "", username: "", password: "", note: "" }],
@@ -247,7 +334,13 @@ export function createTaskSheetReducer(
         upload: { ...state.upload, count: state.upload.count + action.manifestLines.length },
       };
     case "taskCreated":
-      return { ...state, open: false, form: initialCreateTaskForm, upload: { ...state.upload, count: 0 } };
+      return {
+        ...state,
+        open: false,
+        form: initialCreateTaskForm,
+        upload: { ...state.upload, count: 0 },
+        pendingCategory: null,
+      };
   }
 }
 
